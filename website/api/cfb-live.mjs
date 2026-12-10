@@ -1,8 +1,31 @@
-import { createPublishedDataReader } from '../lib/published-data.mjs';
+import { readFile } from 'node:fs/promises';
+import { createPublishedDataReaderWithLocalLoader } from '../lib/published-data-core.mjs';
 import { attachCfbOdds, espnCfbQuotes } from '../../scripts/odds/cfb.mjs';
 import { normalize } from '../../scripts/cfb/core.mjs';
 import { fetchScoreboardRange } from '../../scripts/cfb/espn-scoreboard.mjs';
-export async function fetchLive(fetcher=fetch,now=Date.now(),readOdds=()=>createPublishedDataReader()('odds_ncaaf.json')) {
+
+// Literal file references keep Vercel's file tracer out of the other sports' data.
+async function loadLocalCfbDataset(file) {
+  try {
+    switch (file) {
+      case 'odds_ncaaf.json':
+        return JSON.parse(await readFile(new URL('../data/odds_ncaaf.json', import.meta.url), 'utf8'));
+      case 'cfb_board.json':
+        return JSON.parse(await readFile(new URL('../data/cfb_board.json', import.meta.url), 'utf8'));
+      default:
+        throw new Error('Unsupported college football dataset');
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  }
+}
+
+function readCfbPublishedData(file) {
+  return createPublishedDataReaderWithLocalLoader({loadLocal: loadLocalCfbDataset})(file);
+}
+
+export async function fetchLive(fetcher=fetch,now=Date.now(),readOdds=()=>readCfbPublishedData('odds_ncaaf.json')) {
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
   const start=new Date(`${today}T12:00Z`);start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
   const end=new Date(start);end.setUTCDate(end.getUTCDate()+6);
@@ -25,7 +48,7 @@ export async function fetchLive(fetcher=fetch,now=Date.now(),readOdds=()=>create
     source:'ESPN scores · RapidAPI and ESPN sportsbook prices',quoteTimestampAvailable:games.some(game=>game.sportsbookQuotes.some(quote=>quote.timestampKind==='quote')),games};
 }
 async function publishedModel(){
-  const board=await createPublishedDataReader()('cfb_board.json');
+  const board=await readCfbPublishedData('cfb_board.json');
   if(board?.schemaVersion!==1||!Array.isArray(board.games)||!Number.isFinite(Date.parse(board.generatedAt)))throw Error('Invalid published model');
   const {schemaVersion,generatedAt,weekStart,weekEnd,calibration,games}=board;
   return {schemaVersion,generatedAt,weekStart,weekEnd,calibration,games:games.map(game=>({...game,sportsbookQuotes:undefined,market:null,leans:[]}))};
