@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "postinstall": "node scripts/check-vercel-bundles.mjs --vercel-only",
+    "postinstall": "node scripts/check-vercel-bundles.mjs --vercel-only && npm run cfb:test && npm run data:test && npm run nba:test && npm run nhl:test && npm run ncaam:test && node scripts/verify-live-preview.mjs && node scripts/verify-bundle-guard-rejection.mjs",
     "deploy:check-bundles": "node scripts/check-vercel-bundles.mjs",
     "data:audit": "node scripts/audit-data-freshness.mjs",
     "data:test": "node --test tests/data-freshness.test.mjs tests/member-data-freshness.test.mjs",
