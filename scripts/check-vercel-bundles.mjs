@@ -114,7 +114,7 @@ async function main() {
   }
 }
 
-main().catch(error => {
+if (!process.argv.includes('--vercel-only') || process.env.VERCEL === '1' || process.env.VERCEL_ENV) main().catch(error => {
   console.error(error.message);
   process.exitCode = 1;
 });
