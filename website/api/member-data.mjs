@@ -3,7 +3,7 @@ import { buildMarketLines } from '../../scripts/nba/build_nba_market_lines.mjs';
 import { loadNflWorkspace } from '../lib/nfl-live.mjs';
 import { prepareCurrentMarkets } from '../lib/current-markets.mjs';
 import { loadNhlLiveBoard } from '../lib/nhl-live.mjs';
-import { createPublishedDataReader } from '../lib/published-data.mjs';
+import { createReleaseBackedPublishedDataReader } from '../lib/published-data-core.mjs';
 import path from "node:path";
 import { canServeDelayedDataset, verifyCurrentDataset } from "../lib/data-freshness.mjs";
 import { loadNbaLiveFile } from "../lib/nba-live.mjs";
@@ -121,7 +121,7 @@ export async function authorize(request) {
   return { allowed: true };
 }
 
-export function createMemberDataHandler({ readerFactory = createPublishedDataReader } = {}) {
+export function createMemberDataHandler({ readerFactory = createReleaseBackedPublishedDataReader } = {}) {
 return async function handler(request, response) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.setHeader("Allow", "GET, HEAD");
