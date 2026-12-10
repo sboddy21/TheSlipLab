@@ -11,5 +11,5 @@
       "maxDuration": 60
     }
   },
-  "installCommand": "npm ci --no-audit --no-fund && npm run deploy:check-bundles"
+  "installCommand": "npm ci --no-audit --no-fund && npm run deploy:check-bundles && npm run cfb:test && npm run data:test && npm run nba:test && npm run nhl:test && npm run ncaam:test && node \"$(npm prefix)/scripts/verify-live-preview.mjs\" && node \"$(npm prefix)/scripts/verify-bundle-guard-rejection.mjs\""
 }
