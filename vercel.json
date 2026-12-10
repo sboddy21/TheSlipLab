@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "node scripts/vercel-ignore-build.mjs",
+  "ignoreCommand": "node \"$(npm prefix)/scripts/vercel-ignore-build.mjs\"",
   "outputDirectory": "website",
   "functions": {
     "website/api/ncaam-ai-analysis.mjs": {
@@ -8,8 +8,8 @@
       "maxDuration": 45
     },
     "website/api/member-data.mjs": {
-      "maxDuration": 60,
-      "excludeFiles": "{website/data/**,data/**}"
+      "maxDuration": 60
     }
-  }
+  },
+  "installCommand": "npm ci --no-audit --no-fund && npm run deploy:check-bundles"
 }
