@@ -2,7 +2,8 @@ import { authorize } from './member-data.mjs';
 import { json } from '../lib/account-server.mjs';
 import { checkDataFreshness } from '../lib/data-freshness.mjs';
 import { loadNcaamLiveBoard } from '../lib/ncaam-live.mjs';
-import { createPublishedDataReader } from '../lib/published-data.mjs';
+import { readFile } from 'node:fs/promises';
+import { createPublishedDataReaderWithLocalLoader } from '../lib/published-data-core.mjs';
 
 const cache = new Map();
 const schema = {
@@ -16,7 +17,10 @@ const schema = {
 };
 
 async function loadBoard() {
-  const read = createPublishedDataReader();
+  const read = createPublishedDataReaderWithLocalLoader({async loadLocal() {
+    try { return JSON.parse(await readFile(new URL('../data/ncaam_board.json', import.meta.url), 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }});
   return loadNcaamLiveBoard(() => read('ncaam_board.json'));
 }
 

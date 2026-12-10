@@ -1,5 +1,5 @@
 import { loadNcaamLiveBoard } from '../lib/ncaam-live.mjs';
-import { buildMarketLines } from '../../scripts/nba/build_nba_market_lines.mjs';
+import { buildMarketLines } from '../../scripts/nba/market-lines-core.mjs';
 import { loadNflWorkspace } from '../lib/nfl-live.mjs';
 import { prepareCurrentMarkets } from '../lib/current-markets.mjs';
 import { loadNhlLiveBoard } from '../lib/nhl-live.mjs';

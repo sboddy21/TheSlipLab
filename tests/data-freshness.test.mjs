@@ -140,7 +140,7 @@ test("landing page updates season navigation across date changes", () => {
 
 test("NHL refresh runs at least hourly in season and every 15 minutes overnight", () => {
   const workflow = fs.readFileSync(".github/workflows/nhl-refresh.yml", "utf8");
-  const refresh = fs.readFileSync("scripts/nhl/refresh.mjs", "utf8");
+  const refresh = fs.readFileSync("scripts/nhl/live-board.mjs", "utf8");
   assert.match(workflow, /17 7-21 \* 9-12,1-6 \*/);
   assert.match(workflow, /2,17,32,47 22-23,0-6 \* 9-12,1-6 \*/);
   assert.match(refresh, /maxAgeHours: 1/);

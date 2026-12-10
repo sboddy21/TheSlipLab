@@ -1,4 +1,4 @@
-import { buildBoard } from '../../scripts/nhl/refresh.mjs';
+import { buildBoard } from '../../scripts/nhl/live-board.mjs';
 import { easternDate } from '../../scripts/nhl/core.mjs';
 let cached;
 export async function loadNhlLiveBoard({ now=Date.now(), build=buildBoard }={}) {
