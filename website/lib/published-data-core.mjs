@@ -1,5 +1,9 @@
+import { ENCRYPTED_SUFFIX, decryptDataFile, isProtectedDataFile, readDataKey } from './data-vault.mjs';
+
 const ORIGIN = 'https://raw.githubusercontent.com/sboddy21/TheSlipLab/main/website/data/';
 const cache = new Map();
+// Where each served file last came from (encrypted, plain or public), for the response header.
+const sources = new Map();
 const releaseCache = new Map();
 // Rebuilding an output must not make older source evidence outrank a newer feed.
 const observed = (payload, now) => {
@@ -8,9 +12,30 @@ const observed = (payload, now) => {
   return Math.min(...times);
 };
 
+// Member data is published as <file>.enc. Read the encrypted copy whenever the
+// key is configured; fall back to a plain file only while one still exists (before
+// the cut-over). After the cut-over a missing key fails closed: nothing is served.
+export async function fetchPublishedDataset(base, file, {fetcher=fetch, env=process.env, init={}, onSource}={}) {
+  const key = isProtectedDataFile(file) ? readDataKey(env) : null;
+  if (key) {
+    const response = await fetcher(`${base}${file}${ENCRYPTED_SUFFIX}${init.query||''}`, init.options);
+    if (response.ok) {
+      const payload = JSON.parse(decryptDataFile(file, await response.text(), key).toString('utf8'));
+      onSource?.('encrypted');
+      return {ok:true, payload};
+    }
+    if (response.status !== 404) return {ok:false};
+  }
+  const response = await fetcher(`${base}${file}${init.query||''}`, init.options);
+  if (!response.ok) return {ok:false};
+  const payload = await response.json();
+  onSource?.(isProtectedDataFile(file) ? 'plain' : 'public');
+  return {ok:true, payload};
+}
+
 // Read current published data independently of the last website build. Keep
 // original source timestamps; the caller still enforces source freshness.
-export function createPublishedDataReaderWithLocalLoader({fetcher=fetch, now=Date.now, loadLocal, remote=true}={}) {
+export function createPublishedDataReaderWithLocalLoader({fetcher=fetch, now=Date.now, loadLocal, remote=true, env=process.env}={}) {
   const request = new Map();
   async function read(file) {
     if (!/^[A-Za-z0-9_./-]+\.json$/.test(file) || file.split('/').includes('..') || file.startsWith('/')) throw Error('Invalid dataset');
@@ -27,9 +52,9 @@ export function createPublishedDataReaderWithLocalLoader({fetcher=fetch, now=Dat
       let entry=cache.get(key);
       if(!entry || time-entry.at>=30000 || time<entry.at) {
         const promise=(async()=>{
-          const response=await fetcher(`${ORIGIN}${file}?current=${Math.floor(time/30000)}`,{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'});
-          if(!response.ok)throw Error('Published source unavailable');
-          return response.json();
+          const result=await fetchPublishedDataset(ORIGIN,file,{fetcher,env,onSource:source=>sources.set(file,source),init:{query:`?current=${Math.floor(time/30000)}`,options:{headers:{Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error'}}});
+          if(!result.ok)throw Error('Published source unavailable');
+          return result.payload;
         })();
         entry={at:time,promise};cache.set(key,entry);
         if(cache.size>256)cache.delete(cache.keys().next().value);
@@ -44,6 +69,7 @@ export function createPublishedDataReaderWithLocalLoader({fetcher=fetch, now=Dat
     })();
     request.set(file,pending);return pending;
   }
+  read.sourceOf = file => sources.get(file) || null;
   return read;
 }
 
@@ -61,12 +87,12 @@ export function createReleaseBackedPublishedDataReader({
     const url = base + file;
     if (releaseCache.has(url)) return releaseCache.get(url);
     try {
-      const response = await fetcher(url, {
+      const result = await fetchPublishedDataset(base, file, {fetcher, onSource:source=>sources.set(file,source), init:{options:{
         headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000), redirect: 'error'
-      });
-      if (!response.ok) return undefined;
-      const body = await response.text();
-      const payload = JSON.parse(body);
+      }}});
+      if (!result.ok) return undefined;
+      const payload = result.payload;
+      const body = JSON.stringify(payload);
       // Cache only small immutable JSON documents; large archives stay request-scoped.
       if (body.length <= 256_000) {
         releaseCache.set(url, payload);

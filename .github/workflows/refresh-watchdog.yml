@@ -12,6 +12,8 @@ concurrency:
 jobs:
   recover:
     runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
       - name: Check recovery safeguards
         run: node --test tests/refresh-watchdog.test.mjs
       - name: Recover missing or expired feeds year-round

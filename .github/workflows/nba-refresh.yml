@@ -19,6 +19,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
     timeout-minutes: 20
 
     steps:
@@ -32,6 +34,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
 
       - name: Run NBA refresh only
         timeout-minutes: 16
@@ -47,7 +51,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Sportsbook workflow alone publishes nba_market_lines and nba_verified_markets.
-          git add website/data/nba_*.json ':!website/data/nba_market_lines.json' ':!website/data/nba_verified_markets.json' data/nba/first_basket_history.json
+          node scripts/data-vault.mjs lock
+          node scripts/data-vault.mjs stage website/data/nba_*.json ':!website/data/nba_market_lines.json' ':!website/data/nba_verified_markets.json' data/nba/first_basket_history.json
           git commit -m "Refresh NBA data" || echo "No changes to commit"
 
           node scripts/publish-refresh.mjs

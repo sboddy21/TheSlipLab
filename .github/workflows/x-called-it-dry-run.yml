@@ -13,6 +13,8 @@ concurrency:
 jobs:
   build-called-it-queue:
     runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
 
     steps:
       - name: Checkout repository
@@ -25,6 +27,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
 
       - name: Install dependencies
         run: npm install
@@ -40,7 +44,8 @@ jobs:
         run: |
           git config --global user.name "TheSlipLabBot"
           git config --global user.email "bot@thesliplab.com"
-          git add website/data/mlb_results.json website/data/content/x_called_it_queue.json exports/content/x_called_it_queue.json || true
+          node scripts/data-vault.mjs lock
+          node scripts/data-vault.mjs stage website/data/mlb_results.json website/data/content/x_called_it_queue.json exports/content/x_called_it_queue.json || true
           git diff --cached --quiet || git commit -m "Build Called It X dry-run queue"
 
       - name: Push updates

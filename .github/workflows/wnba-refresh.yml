@@ -18,6 +18,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
     timeout-minutes: 10
     steps:
       - name: Checkout repo
@@ -29,6 +31,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
       - name: Install dependencies
         run: npm ci --ignore-scripts
       - name: Verify betting market safeguards
@@ -43,6 +47,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add website/data/wnba_market_lines.json website/data/wnba_games_today.json website/data/wnba_player_baselines.json website/data/wnba_team_baselines.json website/data/wnba_projection_board.json website/data/wnba_projection_history.json website/data/wnba_calibration.json website/data/wnba_live_snapshot.json website/data/wnba_change_feed.json website/data/wnba_verified_markets.json
+          node scripts/data-vault.mjs lock
+          node scripts/data-vault.mjs stage website/data/wnba_market_lines.json website/data/wnba_games_today.json website/data/wnba_player_baselines.json website/data/wnba_team_baselines.json website/data/wnba_projection_board.json website/data/wnba_projection_history.json website/data/wnba_calibration.json website/data/wnba_live_snapshot.json website/data/wnba_change_feed.json website/data/wnba_verified_markets.json
           git commit -m "Refresh WNBA data" || echo "No changes to commit"
           node scripts/publish-refresh.mjs

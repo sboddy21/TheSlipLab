@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { loadNcaamLiveBoard } from '../lib/ncaam-live.mjs';
 import { buildMarketLines } from '../../scripts/nba/market-lines-core.mjs';
 import { loadNflWorkspace } from '../lib/nfl-live.mjs';
@@ -7,29 +8,10 @@ import { createReleaseBackedPublishedDataReader } from '../lib/published-data-co
 import path from "node:path";
 import { canServeDelayedDataset, verifyCurrentDataset } from "../lib/data-freshness.mjs";
 import { loadNbaLiveFile } from "../lib/nba-live.mjs";
+import { PUBLIC_FILES } from "../lib/data-vault.mjs";
 
 const ACTIVE_STATUSES = new Set(["active", "trialing"]);
-const PUBLIC_FILES = new Set([
-  "health_status.json",
-  "nba_availability.json",
-  "nba_market_lines.json",
-  "nba_verified_markets.json",
-  "nba_results.json",
-  "nba_calibration.json",
-  "hr_calibration_report.json",
-  "hr_results_history.json",
-  "mlb_ball_carry_index.json",
-  "mlb_context_factors.json",
-  "mlb_games_today.json",
-  "mlb_park_factors.json",
-  "mlb_park_shapes.json",
-  "mlb_results.json",
-  "mlb_results_previous.json",
-  "mlb_weather.json"
-  ,"nfl_foundation.json"
-  ,"nfl_markets.json"
-  ,"nfl_public_status.json"
-]);
+
 
 function firstAvailable(names) {
   return names.map(name => process.env[name]).find(Boolean) || "";
@@ -55,7 +37,9 @@ function bearerToken(request) {
 function trustedService(request) {
   const supplied = String(request.headers["x-member-data-service-key"] || "");
   const { serviceKey } = supabaseConfig();
-  return Boolean(supplied && serviceKey && supplied === serviceKey);
+  if (!supplied || !serviceKey) return false;
+  const a = Buffer.from(supplied), b = Buffer.from(serviceKey);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 function json(response, status, payload) {
@@ -177,6 +161,8 @@ return async function handler(request, response) {
       });
     }
     response.setHeader("X-Data-Freshness", delayed ? "delayed" : "current");
+    const source = readPublished.sourceOf?.(file);
+    if (source) response.setHeader("X-Data-Source", source);
     if (delayed) {
       const sport = file.startsWith("nba_") ? "NBA" : "NFL";
       response.setHeader("Warning", `110 - "Using last verified ${sport} data while sources refresh"`);

@@ -12,7 +12,7 @@ test('latest published data replaces an expired deployment without changing sour
  try {
   await fs.writeFile(path.join(dir,'nba_points.json'),JSON.stringify({generatedAt:'2026-11-06T12:00:00Z'}));
   const payload={season:2026,generatedAt:'2026-11-06T15:59:00Z',players:[]};let calls=0;
-  const load=createPublishedDataReader({roots:[dir],now:()=>now,fetcher:async url=>{calls++;assert.match(url,/raw\.githubusercontent\.com\/sboddy21\/TheSlipLab\/main\/website\/data\//);return{ok:true,json:async()=>payload};}});
+  const load=createPublishedDataReader({env:{},roots:[dir],now:()=>now,fetcher:async url=>{calls++;assert.match(url,/raw\.githubusercontent\.com\/sboddy21\/TheSlipLab\/main\/website\/data\//);return{ok:true,json:async()=>payload};}});
   assert.deepEqual(await load('nba_points.json'),payload);assert.deepEqual(await load('nba_points.json'),payload);assert.equal(calls,1);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
@@ -20,7 +20,7 @@ test('failed published source never relabels an expired local snapshot',async()=
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'slip-delivery-'));
  try {
   await fs.writeFile(path.join(dir,'nfl_schedule.json'),JSON.stringify({sport:'NFL',season:2026,generatedAt:'2026-11-05T12:00:00Z'}));
-  const load=createPublishedDataReader({roots:[dir],now:()=>now,fetcher:async()=>{throw Error('offline');}});
+  const load=createPublishedDataReader({env:{},roots:[dir],now:()=>now,fetcher:async()=>{throw Error('offline');}});
   const payload=await load('nfl_schedule.json');
   assert.equal((await verifyCurrentDataset('nfl_schedule.json',payload,{now})).available,false);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
@@ -100,7 +100,7 @@ test('a scheduled NBA slate with no eligible model rows still publishes verified
  const local={dataAsOf:'2026-11-05T12:00:00Z',generatedAt:'2026-11-06T16:00:00Z'};
  const published={dataAsOf:'2026-11-06T15:58:00Z',generatedAt:'2026-11-06T15:59:00Z'};
  await fs.writeFile(path.join(dir,'source_order.json'),JSON.stringify(local));
- const load=createPublishedDataReader({roots:[dir],now:()=>now,fetcher:async()=>({ok:true,json:async()=>published})});
+ const load=createPublishedDataReader({env:{},roots:[dir],now:()=>now,fetcher:async()=>({ok:true,json:async()=>published})});
  assert.deepEqual(await load('source_order.json'),published);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
  });

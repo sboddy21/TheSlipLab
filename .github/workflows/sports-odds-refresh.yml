@@ -11,6 +11,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
       - run: npm ci
       - run: node --test tests/sports-odds.test.mjs tests/propline-normalization.test.mjs tests/cfb.test.mjs
       - name: Refresh current odds
@@ -37,7 +41,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # NCAAM owns odds_ncaam.json alongside its board and receipts.
-          git add website/data/odds_*.json ':!website/data/odds_ncaam.json' website/data/nba_market_lines.json website/data/nba_verified_markets.json
+          node scripts/data-vault.mjs lock
+          node scripts/data-vault.mjs stage website/data/odds_*.json ':!website/data/odds_ncaam.json' website/data/nba_market_lines.json website/data/nba_verified_markets.json
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Refresh sportsbook prices across sports"
           node scripts/publish-refresh.mjs

@@ -48,6 +48,8 @@ jobs:
           (github.event_name == 'schedule' ||
            needs.check_live_games.outputs.live_games == 'true') }}
     runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
     timeout-minutes: 12
     concurrency:
       group: refresh-mlb-${{ github.ref }}
@@ -64,6 +66,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
 
       - name: Install dependencies
         run: npm install
@@ -97,7 +101,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add website/data/mlb_context_factors.json website/data/mlb_results.json website/data/mlb_results_previous.json website/data/hr_results_history.json website/data/mlb_ball_carry_index.json website/data/hr_calibration_report.json website/data/hr_ai_hof.json || true
+          node scripts/data-vault.mjs lock
+
+          node scripts/data-vault.mjs stage website/data/mlb_context_factors.json website/data/mlb_results.json website/data/mlb_results_previous.json website/data/hr_results_history.json website/data/mlb_ball_carry_index.json website/data/hr_calibration_report.json website/data/hr_ai_hof.json || true
           git commit -m "Update HR results" || echo "No changes to commit"
 
           node scripts/publish-refresh.mjs

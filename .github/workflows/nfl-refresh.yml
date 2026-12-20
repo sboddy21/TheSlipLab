@@ -18,6 +18,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
     timeout-minutes: 15
     steps:
       - name: Checkout repo
@@ -29,6 +31,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
       - name: Verify complete NFL data and model safeguards
         run: node --test tests/nfl-*.test.mjs
       - name: Refresh NFL signals, live stats, and final results
@@ -39,6 +43,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add website/data/nfl_*.json data/nfl/current_usage_games.json
+          node scripts/data-vault.mjs lock
+          node scripts/data-vault.mjs stage website/data/nfl_*.json data/nfl/current_usage_games.json
           git commit -m "Refresh NFL data" || echo "No changes to commit"
           node scripts/publish-refresh.mjs

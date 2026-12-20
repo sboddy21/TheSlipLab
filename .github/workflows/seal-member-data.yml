@@ -1,0 +1,45 @@
+name: Seal Member Data (one-time)
+
+# Run this once, by hand, after the website is confirmed to be reading the
+# encrypted copies (the X-Data-Source check in docs/member-data-protection.md).
+# It stops Git from tracking plain member data. Undo: revert the commit it makes.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type SEAL to confirm the website already shows X-Data-Source: encrypted'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: seal-member-data
+  cancel-in-progress: false
+
+jobs:
+  seal:
+    if: inputs.confirm == 'SEAL'
+    runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the encryption tools
+        run: node --test tests/data-vault.test.mjs
+      - name: Seal and publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          node scripts/data-vault.mjs seal
+          git commit -m "Seal member data: stop tracking plain files"
+          node scripts/publish-refresh.mjs
+      - name: Confirm no plain member data remains tracked
+        run: node scripts/data-vault.mjs status
