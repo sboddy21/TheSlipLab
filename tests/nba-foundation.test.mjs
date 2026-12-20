@@ -72,8 +72,8 @@ test("NBA market projections apply opportunity factors and uncertainty ranges", 
 
 test("landing page opens the live NBA Decision Center", () => {
   const landing = fs.readFileSync("website/index.html", "utf8");
-  assert.match(landing, /<a class="league(?: live)?" href="\.\/nba\.html"[^>]*><strong>NBA<\/strong>/);
-  assert.doesNotMatch(landing, /<strong>NBA<\/strong><span>Not in season<\/span>/);
+  assert.match(landing, /<a class="tsl-card tsl-card--muted" href="\/nba\.html" data-season-sport="nba"><span class="tsl-h2">NBA<\/span>/);
+  assert.doesNotMatch(landing, /Not in season/);
 });
 
 test("generated NBA artifacts remain internally consistent", () => {

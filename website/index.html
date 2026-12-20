@@ -1,50 +1,105 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="The Slip Lab turns live sports data into a clear daily edge across MLB, NFL, college football, WNBA, NBA, NHL, and men’s college basketball.">
-  <meta name="theme-color" content="#07110c">
-  <title>The Slip Lab | See the Game Differently</title>
-  <link rel="icon" href="/favicon.ico">
-  <script src="./assets/member-data.js"></script>
-  <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
-  <script defer src="/_vercel/insights/script.js" data-tsl-vercel-analytics="true"></script>
-  <style>
-    :root{--ink:#07110c;--paper:#f3f0e6;--white:#fffef8;--acid:#c9ff38;--orange:#ff5a22;--muted:#aab6ad;--line:rgba(255,255,255,.14)}
-    *{box-sizing:border-box}html{scroll-behavior:smooth;background:var(--ink)}body{margin:0;overflow-x:hidden;background:var(--ink);color:var(--white);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}a{color:inherit}.wrap{width:min(1160px,calc(100% - 40px));margin-inline:auto}
-    .site-header{position:absolute;z-index:5;top:0;left:0;width:100%}.nav{min-height:74px;display:flex;align-items:center;gap:24px;border-bottom:1px solid var(--line)}.brand{text-decoration:none;font-size:21px;font-weight:950;letter-spacing:-.06em;text-transform:uppercase}.brand span{color:var(--orange)}.nav-note{color:var(--muted);font-size:12px;letter-spacing:.04em}.nav-actions{margin-left:auto;display:flex;align-items:center;gap:10px}.sign-in{padding:10px 4px;color:#d4ddd6;font-size:13px;font-weight:750;text-decoration:none}.button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 20px;border:1px solid rgba(255,255,255,.24);border-radius:999px;background:transparent;color:var(--white);font-size:13px;font-weight:900;text-decoration:none;transition:transform .2s ease,background .2s ease,color .2s ease}.button:hover{transform:translateY(-2px)}.button.primary{border-color:var(--acid);background:var(--acid);color:var(--ink)}
-    .hero{position:relative;min-height:720px;display:grid;align-items:center;overflow:hidden;padding:126px 0 78px;background:radial-gradient(circle at 78% 42%,rgba(201,255,56,.12),transparent 25%),radial-gradient(circle at 12% 82%,rgba(255,90,34,.12),transparent 27%),linear-gradient(135deg,#07110c 0%,#0b1710 50%,#07110c 100%)}.hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(102deg,transparent 0 88px,rgba(255,255,255,.025) 89px 90px)}.hero-grid{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.02fr) minmax(360px,.78fr);align-items:center;gap:clamp(44px,8vw,100px)}.eyebrow{display:flex;align-items:center;gap:10px;color:var(--acid);font-size:12px;font-weight:900;letter-spacing:.15em;text-transform:uppercase}.eyebrow::before{content:"";width:30px;height:2px;background:var(--orange)}h1{max-width:690px;margin:18px 0 22px;font-size:clamp(54px,7.4vw,94px);font-weight:950;letter-spacing:-.075em;line-height:.9;text-transform:uppercase}h1 span{display:block;color:var(--paper);font-family:Georgia,serif;font-style:italic;font-weight:400;text-transform:none}.hero-copy>p{max-width:590px;margin:0;color:#c2ccc4;font-size:18px;line-height:1.6}.hero-cta{display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin-top:28px}.hero-cta small{color:#89988d;font-size:12px}
-    .scoreboard{position:relative;min-height:470px;display:flex;flex-direction:column;justify-content:space-between;padding:28px;border:1px solid rgba(201,255,56,.45);border-radius:46% 54% 50% 50%/56% 46% 54% 44%;background:linear-gradient(145deg,rgba(18,36,25,.95),rgba(5,13,8,.98));box-shadow:0 40px 100px rgba(0,0,0,.42),inset 0 0 70px rgba(201,255,56,.04);transform:rotate(2deg)}.scoreboard::before,.scoreboard::after{content:"";position:absolute;pointer-events:none}.scoreboard::before{inset:9%;border:1px solid rgba(255,255,255,.09);border-radius:50%}.scoreboard::after{top:50%;left:9%;right:9%;height:1px;background:rgba(255,255,255,.1);transform:rotate(-8deg)}.board-top,.board-bottom{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center}.board-top{color:#b7c3ba;font-size:11px;font-weight:850;letter-spacing:.12em;text-transform:uppercase}.pulse{display:inline-flex;align-items:center;gap:7px;color:var(--acid)}.pulse::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--acid);box-shadow:0 0 15px rgba(201,255,56,.7)}.board-mark{position:relative;z-index:1;align-self:center;text-align:center;transform:rotate(-2deg)}.board-mark strong{display:block;font-size:clamp(86px,12vw,144px);font-weight:950;letter-spacing:-.1em;line-height:.74;color:var(--acid)}.board-mark span{display:block;margin-top:18px;color:var(--paper);font-family:Georgia,serif;font-size:20px;font-style:italic}.board-bottom{color:#91a095;font-size:11px;line-height:1.4}.board-bottom b{color:var(--white)}
-    .league-bar{position:relative;z-index:2;margin-top:-1px;background:var(--orange);color:#fff}.league-list{display:grid;grid-template-columns:repeat(7,1fr)}.league{min-height:76px;display:flex;align-items:center;justify-content:center;gap:10px;padding:15px 10px;border-right:1px solid rgba(7,17,12,.24);text-decoration:none;transition:background .2s ease,color .2s ease}.league:first-child{border-left:1px solid rgba(7,17,12,.24)}.league:not(.off-season):hover{background:var(--acid);color:var(--ink)}.league strong{font-size:15px;letter-spacing:-.02em}.league span{opacity:.78;font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.league.live span::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--acid)}.league.live:hover span::before{background:var(--orange)}.league.offseason{cursor:default;opacity:.55}.league.offseason:hover{background:transparent;color:inherit}
-    .value{padding:88px 0 82px;background:var(--paper);color:var(--ink)}.value-grid{display:grid;grid-template-columns:.85fr 1.15fr;align-items:end;gap:clamp(48px,8vw,110px)}.value h2{margin:0;font:700 clamp(40px,5vw,66px)/.98 Georgia,serif;letter-spacing:-.055em}.value-copy>p{max-width:610px;margin:0 0 24px;color:#415048;font-size:17px;line-height:1.65}.proof{display:flex;flex-wrap:wrap;gap:9px 24px;margin-bottom:28px;color:#17261c;font-size:13px;font-weight:800}.proof span::before{content:"✓";margin-right:7px;color:#338900;font-weight:950}.value .button.primary{background:var(--ink);border-color:var(--ink);color:var(--acid)}
-    .pricing{padding:82px 0 90px;background:#0a150e}.pricing-head{max-width:660px;margin-bottom:42px}.pricing-head span{color:var(--acid);font-size:11px;font-weight:900;letter-spacing:.15em;text-transform:uppercase}.pricing h2{margin:10px 0 0;font:700 clamp(38px,5vw,62px)/1 Georgia,serif;letter-spacing:-.05em}.plans{display:grid;grid-template-columns:repeat(3,1fr);align-items:stretch;border-block:1px solid var(--line)}.plan{position:relative;display:flex;flex-direction:column;padding:32px clamp(22px,3vw,38px);border-right:1px solid var(--line)}.plan:first-child{border-left:1px solid var(--line)}.plan.recommended{margin:-14px 0;background:var(--acid);color:var(--ink);border:0;padding-top:46px;box-shadow:0 24px 70px rgba(0,0,0,.28)}.recommended-label{position:absolute;top:16px;left:clamp(22px,3vw,38px);font-size:10px;font-weight:950;letter-spacing:.12em;text-transform:uppercase}.plan h3{margin:0;font-size:14px;letter-spacing:.1em;text-transform:uppercase}.price{margin:16px 0 14px;font:700 48px/1 Georgia,serif;letter-spacing:-.05em}.price small{color:#829087;font:600 12px Inter,ui-sans-serif,sans-serif;letter-spacing:0}.recommended .price small{color:#46502e}.plan p{min-height:48px;margin:0 0 24px;color:#96a49a;font-size:13px;line-height:1.5}.recommended p{color:#34411c}.plan .button{width:100%;margin-top:auto}.recommended .button{border-color:var(--ink);background:var(--ink);color:var(--acid)}
-    .footer{padding:28px 0;background:#030806;border-top:1px solid var(--line)}.footer-row{display:flex;align-items:center;gap:24px}.footer p{margin:0;color:#7f8d82;font-size:11px}.footer-links{margin-left:auto;display:flex;flex-wrap:wrap;gap:18px}.footer-links a{color:#9eaba1;font-size:11px;text-decoration:none}.footer-links a:hover{color:var(--white)}
-    @media(max-width:920px){.hero{min-height:auto}.hero-grid,.value-grid{grid-template-columns:1fr}.scoreboard{width:min(520px,92%);min-height:390px;margin-inline:auto}.league-list{grid-template-columns:repeat(3,1fr)}.league:nth-child(3){border-right:0}.league:nth-child(-n+3){border-bottom:1px solid rgba(7,17,12,.24)}.plans{grid-template-columns:1fr;border:0}.plan,.plan:first-child{border:1px solid var(--line);border-bottom:0}.plan:last-child{border-bottom:1px solid var(--line)}.plan.recommended{margin:0}}
-    @media(max-width:620px){.wrap{width:min(100% - 28px,1160px)}.nav-note,.sign-in{display:none}h1{font-size:clamp(50px,16vw,72px)}.hero{padding:112px 0 58px}.hero-copy>p{font-size:16px}.scoreboard{width:100%;min-height:350px;padding:24px}.board-mark strong{font-size:100px}.league-list{display:flex;overflow-x:auto;scrollbar-width:none}.league{min-width:140px;border-bottom:0!important}.value,.pricing{padding:66px 0}.footer-row{align-items:flex-start;flex-direction:column}.footer-links{margin-left:0}}
-    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.button,.league{transition:none}}
-  .ncaam-feature{padding:38px 0;background:#142218;border-bottom:1px solid rgba(255,255,255,.14)}.ncaam-feature .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}.ncaam-feature h2{margin:8px 0;font-size:clamp(26px,4vw,40px);letter-spacing:-.04em}.ncaam-feature p{max-width:690px;color:#c2ccc4;line-height:1.6;margin:8px 0}.ncaam-feature .eyebrow{font-size:11px}.ncaam-feature small{color:#aab6ad;font-size:12px}
-  </style>
-  <link rel="stylesheet" href="./assets/landing-notebook.css?v=20261104-notebook1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sports research you can check · The Slip Lab</title>
+<meta name="description" content="Daily model forecasts for the NBA, NHL, NFL and college basketball. Every pick is locked before the game, graded from official box scores and kept on the record.">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/tsl/home.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
-<body class="landing-notebook">
-  <header class="site-header"><div class="nav wrap"><a class="brand" href="./index.html" aria-label="The Slip Lab home">The Slip <span>Lab</span></a><span class="nav-note">Sports intelligence, simplified.</span><div class="nav-actions"><a class="sign-in" href="./account.html" data-tsl-account-link>Sign in</a><a class="button primary" href="./account.html?mode=signup">Join free</a></div></div></header>
-  <main>
-    <section class="hero"><div class="hero-grid wrap"><div class="hero-copy"><div class="eyebrow">The game moves fast. Move with it.</div><h1>See the game. <span>Catch the edge.</span></h1><p>One clean notebook for the matchups, players, and current context that matter—without the clutter.</p><div class="hero-cta"><a class="button primary" href="./account.html?mode=signup">Create your free account</a><a class="button" href="./ncaam.html#picks">Explore college basketball</a><small>No credit card required for a free account.</small></div></div><div class="scoreboard" aria-label="The Slip Lab daily sports notebook"><div class="board-top"><span>Today’s notebook</span><span class="pulse">Current sports</span></div><div class="board-mark"><strong>01</strong><span>Pick a sport. Find the signal.</span></div><div class="board-bottom"><span><b>Simple pages.</b><br>Clear categories.</span><span>Built for quick<br>daily research.</span></div></div></div></section>
-    <nav class="league-bar" aria-label="Sports"><div class="league-list wrap"><a class="league offseason" aria-disabled="true" title="MLB is in the offseason" data-sport="mlb" data-season-href="./mlb.html"><strong>MLB</strong><span>Offseason</span></a><a class="league" href="./nfl.html" data-sport="nfl" data-season-href="./nfl.html"><strong>NFL</strong><span>Checking</span></a><a class="league" href="./cfb.html" data-sport="cfb" data-season-href="./cfb.html"><strong>CFB</strong><span>Checking</span></a><a class="league offseason" aria-disabled="true" title="WNBA is in the offseason" data-sport="wnba" data-season-href="./wnba.html"><strong>WNBA</strong><span>Offseason</span></a><a class="league" href="./nba.html" data-sport="nba" data-season-href="./nba.html" aria-label="Open the NBA Decision Center"><strong>NBA</strong><span>Checking</span></a><a class="league" href="./nhl.html#dashboard" data-sport="nhl" data-season-href="./nhl.html#dashboard" aria-label="Open the NHL Ice Lab"><strong>NHL</strong><span>Checking</span></a><a class="league live" data-sport="ncaam" data-season-href="./ncaam.html" href="./ncaam.html"><strong>NCAAM</strong><span>Live</span></a></div></nav>
-    <section class="ncaam-feature" aria-labelledby="ncaamTitle"><div class="wrap"><div><div class="eyebrow">NEW IN THE LAB / NCAAM</div><h2 id="ncaamTitle">College hoops. Model picks. Real receipts.</h2><p>Explore men’s college basketball winner forecasts, matchup context, and spreads, totals, and moneylines across sportsbooks.</p><small>78.3% correct across 3,517 qualifying historical winner forecasts. Historical accuracy does not establish betting profitability.</small></div><a class="button primary" href="./ncaam.html#picks">Enter the NCAAM Lab →</a></div></section>
-    <section class="value"><div class="value-grid wrap"><h2>Less noise.<br>More game.</h2><div class="value-copy"><p>The Slip Lab brings live context, clear analysis, and verified results into one place. Choose your sports, follow the players you care about, and get to the useful part faster.</p><div class="proof"><span>Personalized feed</span><span>Clear model reasoning</span><span>Verified results</span></div><a class="button primary" href="./account.html?mode=signup">Start free</a></div></div></section>
-    <section class="pricing" aria-labelledby="pricing-title"><div class="wrap"><div class="pricing-head"><span>Simple pricing</span><h2 id="pricing-title">Choose your membership</h2><p>Every paid plan unlocks the same tools. Plans renew automatically and you can cancel in My Account.</p></div><div class="plans"><article class="plan"><h3>Weekly</h3><div class="price">$5 <small>/ week</small></div><p>Full access with the shortest commitment.</p><a class="button" href="./account.html?plan=weekly" data-pricing-plan="weekly">Choose weekly</a></article><article class="plan recommended"><span class="recommended-label">Recommended</span><h3>Monthly</h3><div class="price">$15 <small>/ month</small></div><p>The best fit for staying current throughout the season.</p><a class="button" href="./account.html?plan=monthly" data-pricing-plan="monthly">Choose monthly</a></article><article class="plan"><h3>Annual</h3><div class="price">$99 <small>/ year</small></div><p>The lowest price for year-round access.</p><a class="button" href="./account.html?plan=annual" data-pricing-plan="annual">Choose annual</a></article></div></div></section>
+<body data-page="home">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-page">
+  <tsl-topbar></tsl-topbar>
+
+  <main id="main" class="tsl-stack">
+    <section class="tsl-split">
+      <div class="tsl-split__main tsl-card tsl-card--lg">
+        <span class="tsl-badge tsl-badge--accent">NBA · NHL · NFL · College basketball</span>
+        <h1 class="tsl-display tsl-mt-2">Your daily sports research, all in one place.</h1>
+        <p class="tsl-lead tsl-mt-2">Model forecasts, player research and game context. Every pick is locked before the game, graded from official box scores and kept on the record, wins and losses alike.</p>
+        <div class="tsl-row tsl-mt-3">
+          <a class="tsl-btn tsl-btn--primary" href="/account.html?mode=signup">Create a free account</a>
+          <a class="tsl-btn" href="/results.html">See the track record</a>
+        </div>
+      </div>
+
+      <div class="tsl-split__side">
+        <div class="tsl-card tsl-card--dark" data-preview="record" hidden>
+          <p class="tsl-meta">College basketball · this season</p>
+          <p class="tsl-stat__value tsl-mt-1" data-field="accuracy"></p>
+          <p class="tsl-text tsl-mt-1" data-field="record-meta"></p>
+        </div>
+        <article class="tsl-card" data-preview="pick" hidden>
+          <div class="tsl-row tsl-row--between">
+            <span class="tsl-h3">Tonight's top pick, free</span>
+            <span class="tsl-badge tsl-badge--good tsl-dot" data-field="updated"></span>
+          </div>
+          <div class="tsl-game tsl-mt-2">
+            <span class="tsl-ring" data-p="0"><span class="tsl-ring__value" data-field="percent"></span></span>
+            <div class="tsl-game__body">
+              <h2 class="tsl-h3" data-field="matchup"></h2>
+              <p class="tsl-meta" data-field="meta"></p>
+            </div>
+          </div>
+          <p class="tsl-fine tsl-mt-2">The model's chance the pick wins. Members see every game.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="sports" class="tsl-card tsl-card--lg">
+      <h2 class="tsl-h2">Sports</h2>
+      <div class="tsl-grid tsl-mt-2">
+        <a class="tsl-card tsl-card--muted" href="/nba.html" data-season-sport="nba"><span class="tsl-h2">NBA</span><p class="tsl-meta">Points, rebounds, assists and threes</p><span class="tsl-badge tsl-mt-1"></span></a>
+        <a class="tsl-card tsl-card--muted" href="/nhl.html" data-season-sport="nhl"><span class="tsl-h2">NHL</span><p class="tsl-meta">Goal scorers, shots and points</p><span class="tsl-badge tsl-mt-1"></span></a>
+        <a class="tsl-card tsl-card--muted" href="/nfl.html" data-season-sport="nfl"><span class="tsl-h2">NFL</span><p class="tsl-meta">Touchdown chances and player roles</p><span class="tsl-badge tsl-mt-1"></span></a>
+        <a class="tsl-card tsl-card--muted" href="/ncaam.html" data-season-sport="ncaam"><span class="tsl-h2">College basketball</span><p class="tsl-meta">Winner picks, with spreads and totals for context</p><span class="tsl-badge tsl-mt-1"></span></a>
+        <a class="tsl-card tsl-card--muted" href="/cfb.html" data-season-sport="cfb"><span class="tsl-h2">College football</span><p class="tsl-meta">Game projections</p><span class="tsl-badge tsl-mt-1"></span></a>
+        <a class="tsl-card tsl-card--muted" href="/mlb.html" data-season-sport="mlb"><span class="tsl-h2">MLB</span><p class="tsl-meta">Home run and hitter research</p><span class="tsl-badge tsl-mt-1"></span></a>
+        <a class="tsl-card tsl-card--muted" href="/wnba.html" data-season-sport="wnba"><span class="tsl-h2">WNBA</span><p class="tsl-meta">Player projections</p><span class="tsl-badge tsl-mt-1"></span></a>
+      </div>
+    </section>
+
+    <section class="tsl-grid tsl-grid--wide" aria-label="How every pick is kept honest">
+      <div class="tsl-card"><h2 class="tsl-h3">Locked before the game</h2><p class="tsl-text tsl-mt-1">Each forecast is saved before tip-off and can't be edited afterward.</p></div>
+      <div class="tsl-card"><h2 class="tsl-h3">Graded from official results</h2><p class="tsl-text tsl-mt-1">The league's own box scores decide every win and loss.</p></div>
+      <div class="tsl-card"><h2 class="tsl-h3">Checked every two hours</h2><p class="tsl-text tsl-mt-1">Boards are compared with an independent schedule. Anything stale or mismatched gets flagged.</p></div>
+    </section>
+
+    <section class="tsl-card tsl-card--lg">
+      <h2 class="tsl-h2">Do the percentages hold up?</h2>
+      <p class="tsl-text tsl-mt-1">Before going live, the college basketball model was tested on the full 2025–26 season, which it never saw: 78.3% of its 3,517 winner picks were correct. When it says a team has a 75% chance, that team should win about 75% of the time. Here's how that held up:</p>
+      <div class="tsl-grid tsl-mt-2">
+        <div class="tsl-card tsl-card--muted"><p class="tsl-meta">Shown 60–70%</p><p class="tsl-h2 tsl-num">won 67%</p></div>
+        <div class="tsl-card tsl-card--muted"><p class="tsl-meta">Shown 70–80%</p><p class="tsl-h2 tsl-num">won 74%</p></div>
+        <div class="tsl-card tsl-card--muted"><p class="tsl-meta">Shown 80–90%</p><p class="tsl-h2 tsl-num">won 83%</p></div>
+        <div class="tsl-card tsl-card--muted"><p class="tsl-meta">Shown 90% and up</p><p class="tsl-h2 tsl-num">won 92%</p></div>
+      </div>
+      <p class="tsl-fine tsl-mt-2">Accuracy and calibration don't mean a pick beats the sportsbook's price. The Slip Lab is research, not betting advice.</p>
+    </section>
+
+    <section id="pricing" class="tsl-card tsl-card--lg">
+      <h2 class="tsl-h2">Membership</h2>
+      <p class="tsl-text tsl-mt-1">Every plan includes every sport. Plans renew automatically; cancel anytime in My Account.</p>
+      <div class="tsl-grid tsl-grid--wide tsl-mt-2">
+        <div class="tsl-card tsl-card--muted"><p class="tsl-h3">Weekly</p><p class="tsl-stat__value tsl-stat__value--md tsl-mt-1">$5</p><p class="tsl-meta">per week</p><a class="tsl-btn tsl-btn--light tsl-btn--block tsl-mt-2" href="/account.html?plan=weekly" data-pricing-plan="weekly">Choose weekly</a></div>
+        <div class="tsl-card tsl-card--accent"><div class="tsl-row tsl-row--between"><p class="tsl-h3">Monthly</p><span class="tsl-badge">Most popular</span></div><p class="tsl-stat__value tsl-stat__value--md tsl-mt-1">$15</p><p class="tsl-meta">per month</p><a class="tsl-btn tsl-btn--light tsl-btn--block tsl-mt-2" href="/account.html?plan=monthly" data-pricing-plan="monthly">Choose monthly</a></div>
+        <div class="tsl-card tsl-card--muted"><div class="tsl-row tsl-row--between"><p class="tsl-h3">Annual</p><span class="tsl-badge tsl-badge--good">Save $81</span></div><p class="tsl-stat__value tsl-stat__value--md tsl-mt-1">$99</p><p class="tsl-meta">per year</p><a class="tsl-btn tsl-btn--light tsl-btn--block tsl-mt-2" href="/account.html?plan=annual" data-pricing-plan="annual">Choose annual</a></div>
+      </div>
+    </section>
+
+    <tsl-sponsor></tsl-sponsor>
   </main>
-  <footer class="footer"><div class="footer-row wrap"><p>© 2026 The Slip Lab. Sports analytics for informational use only.</p><nav class="footer-links" aria-label="Footer"><a href="./sponsor.html">Sponsor</a><a href="./account.html">My Account</a><a href="./how-to-use.html">How to Use</a><a href="./disclaimer.html">Disclaimer</a><a href="https://x.com/TheSlip_Lab">X ↗</a></nav></div></footer>
-  <script>
-    document.addEventListener("click", event => {
-      const planLink = event.target.closest("[data-pricing-plan]");
-      if (planLink) window.va("event", "plan_selected", { plan: planLink.dataset.pricingPlan, source: "homepage" });
-    });
-  </script>
-  <script type="module" src="./assets/landing-seasons.js"></script>
-  <script type="module" src="./assets/account-client.js"></script>
-  <script defer src="./assets/nfl-coming-soon.js?v=20260927-daily"></script>
+
+  <tsl-footer></tsl-footer>
+</div>
 </body>
 </html>

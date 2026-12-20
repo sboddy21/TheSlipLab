@@ -57,7 +57,8 @@ a { color: var(--tsl-accent); }
 a:hover { color: var(--tsl-accent-ink); }
 img { max-width: 100%; display: block; }
 :focus-visible { outline: 3px solid var(--tsl-accent); outline-offset: 2px; border-radius: 6px; }
-tsl-topbar, tsl-sidebar, tsl-footer { display: block; }
+tsl-topbar, tsl-sidebar, tsl-footer, tsl-sponsor { display: block; }
+[hidden] { display: none !important; }
 .tsl-skip { position: absolute; left: -9999px; }
 .tsl-skip:focus { left: 16px; top: 16px; z-index: 10; background: var(--tsl-surface); padding: 10px 14px; border-radius: var(--tsl-radius-sm); }
 
@@ -153,6 +154,11 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-footer { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; padding: 12px 8px 24px; font-size: 14px; color: var(--tsl-ink-3); line-height: 1.6; }
 .tsl-footer__links { display: flex; flex-wrap: wrap; gap: 16px; }
 
+/* Sponsor card. */
+.tsl-sponsor { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.tsl-sponsor__image { width: 124px; height: auto; border-radius: 12px; }
+.tsl-sponsor .tsl-stack { flex: 1 1 260px; min-width: 0; }
+
 /* 7 ─ Data ───────────────────────────────────────────────────────────── */
 .tsl-stat__value { margin: 0; font: 700 clamp(40px, 5vw, 64px)/1 var(--tsl-font-display); font-variant-numeric: tabular-nums; }
 .tsl-stat__value--md { font-size: 44px; }
@@ -160,7 +166,7 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-ring { --p: 0; flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: conic-gradient(var(--tsl-accent) calc(var(--p) * 1%), var(--tsl-line) 0); }
 .tsl-ring__value { width: 42px; height: 42px; border-radius: 50%; background: var(--tsl-surface); display: inline-flex; align-items: center; justify-content: center; font: 700 13px var(--tsl-font); font-variant-numeric: tabular-nums; }
 .tsl-game { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
-.tsl-game__body { flex: 1 1 180px; min-width: 0; }
+.tsl-game__body { flex: 1 1 120px; min-width: 0; }
 .tsl-game__lines { text-align: right; font-size: 14px; color: var(--tsl-ink-2); font-variant-numeric: tabular-nums; }
 .tsl-kv { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; margin: 0; }
 .tsl-kv > div { display: flex; justify-content: space-between; gap: 12px; }
@@ -175,7 +181,7 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-table .tsl-cell-num { text-align: right; white-space: nowrap; }
 
 /* 8 ─ States ─────────────────────────────────────────────────────────── */
-.tsl-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--tsl-radius-pill); font-size: 13px; font-weight: 600; background: var(--tsl-surface-muted); color: var(--tsl-ink-2); }
+.tsl-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--tsl-radius-pill); font-size: 13px; font-weight: 600; background: var(--tsl-surface-muted); color: var(--tsl-ink-2); }
 .tsl-badge--good { background: var(--tsl-good-soft); color: var(--tsl-good); }
 .tsl-badge--warn { background: var(--tsl-warn-soft); color: var(--tsl-warn); }
 .tsl-badge--bad { background: var(--tsl-bad-soft); color: var(--tsl-bad); }

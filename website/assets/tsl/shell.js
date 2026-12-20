@@ -4,7 +4,9 @@
 //   <tsl-topbar active="pricing"></tsl-topbar>   public pages
 //   <tsl-sidebar active="ncaam"></tsl-sidebar>   member pages
 //   <tsl-footer></tsl-footer>
+//   <tsl-sponsor></tsl-sponsor>                  featured sponsor card
 //   <span class="tsl-ring" data-p="85">…</span>  probability ring fill
+//   <span class="tsl-badge" data-season-sport="nba"></span>  in/offseason
 //
 // Load as a module in <head>: <script type="module" src="/assets/tsl/shell.js"></script>
 import { isSportInSeason } from '../../lib/sport-seasons.mjs';
@@ -64,7 +66,7 @@ class TslTopbar extends HTMLElement {
       brand(),
       el('nav', { class: 'tsl-topbar__nav', 'aria-label': 'Main' }, PUBLIC_LINKS.map(link => navLink(link, active))),
       el('div', { class: 'tsl-topbar__actions' }, [
-        el('a', { class: 'tsl-btn', href: '/account.html', text: 'Sign in' }),
+        el('a', { class: 'tsl-btn', href: '/account.html', text: 'Sign in', 'data-tsl-account-link': '' }),
         el('a', { class: 'tsl-btn tsl-btn--primary', href: '/account.html?mode=signup', text: 'Start free' })
       ])
     ]));
@@ -103,6 +105,45 @@ class TslFooter extends HTMLElement {
   }
 }
 
+// The featured sponsor, in one place. Shown as a card, never a pop-up.
+class TslSponsor extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = '1';
+    this.replaceChildren(el('aside', { class: 'tsl-card tsl-sponsor', 'aria-label': 'Featured sponsor' }, [
+      el('img', { class: 'tsl-sponsor__image', src: '/assets/tsl/grip-wipes-360.webp', alt: 'A pack of Grip Wipes golf grip cleaners', width: '124', height: '180', loading: 'lazy' }),
+      el('div', { class: 'tsl-stack' }, [
+        el('span', { class: 'tsl-label', text: 'Featured sponsor' }),
+        el('h2', { class: 'tsl-h3', text: 'Grip Wipes: your grips suck. Fix them.' }),
+        el('p', { class: 'tsl-text', text: 'Bag-ready golf grip cleaners that deep-clean, restore tack and dry fast. No sprays, no towels.' }),
+        el('div', { class: 'tsl-row' }, [
+          el('a', { class: 'tsl-btn tsl-btn--primary', href: 'https://www.instagram.com/gripwipes/', rel: 'noopener', target: '_blank', text: 'DM “GRIP” to order' }),
+          el('a', { class: 'tsl-btn', href: '/sponsor.html', text: 'About Grip Wipes' })
+        ])
+      ])
+    ]));
+  }
+}
+
+// Sport tiles and badges marked data-season-sport show live in/offseason status.
+export function paintSeasons(root = document, now = new Date()) {
+  for (const node of root.querySelectorAll('[data-season-sport]')) {
+    const live = isSportInSeason(node.dataset.seasonSport, now);
+    const badge = node.matches('.tsl-badge') ? node : node.querySelector('.tsl-badge');
+    if (!badge) continue;
+    badge.textContent = live ? 'In season' : 'Offseason';
+    badge.classList.toggle('tsl-badge--good', live);
+    badge.classList.toggle('tsl-dot', live);
+  }
+}
+
+// Vercel Web Analytics queue plus the plan-selection event the old pages sent.
+window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+document.addEventListener('click', event => {
+  const planLink = event.target.closest?.('[data-pricing-plan]');
+  if (planLink) window.va('event', 'plan_selected', { plan: planLink.dataset.pricingPlan, source: document.body.dataset.page || 'site' });
+});
+
 // Probability rings read data-p (0-100); pages never write inline styles.
 export function paintRings(root = document) {
   for (const ring of root.querySelectorAll('.tsl-ring[data-p]')) {
@@ -114,5 +155,10 @@ export function paintRings(root = document) {
 customElements.define('tsl-topbar', TslTopbar);
 customElements.define('tsl-sidebar', TslSidebar);
 customElements.define('tsl-footer', TslFooter);
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => paintRings());
-else paintRings();
+customElements.define('tsl-sponsor', TslSponsor);
+const paint = () => { paintRings(); paintSeasons(); };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint);
+else paint();
+// Tabs left open across a season boundary (or a sleeping laptop) stay correct.
+setInterval(() => paintSeasons(), 60_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) paintSeasons(); });

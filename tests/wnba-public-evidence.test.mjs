@@ -24,10 +24,11 @@ test('landing page does not advertise MLB or WNBA as live before current data is
  const landing=fs.readFileSync('website/index.html','utf8');
  assert.doesNotMatch(landing,/<strong>WNBA<\/strong><span>Live now<\/span>/);
  assert.doesNotMatch(landing,/<strong>MLB<\/strong><span>Live now<\/span>/);
- assert.match(landing,/landing-seasons\.js/);
- const seasons=fs.readFileSync('website/assets/landing-seasons.js','utf8');
- assert.match(seasons,/isSportInSeason/);
- assert.match(seasons,/Offseason/);
+ // Season badges start empty and are filled from the season calendar, never hard-coded.
+ for(const sport of ['mlb','wnba'])assert.match(landing,new RegExp(`data-season-sport="${sport}"><span class="tsl-h2">[^<]+</span><p class="tsl-meta">[^<]+</p><span class="tsl-badge tsl-mt-1"></span>`));
+ const shell=fs.readFileSync('website/assets/tsl/shell.js','utf8');
+ assert.match(shell,/isSportInSeason/);
+ assert.match(shell,/Offseason/);
 });
 test('scheduled refreshes cannot be blocked by presentation tests or hide attachment failures',()=>{
  const wnbaWorkflow=fs.readFileSync('.github/workflows/wnba-refresh.yml','utf8');

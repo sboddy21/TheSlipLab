@@ -123,19 +123,18 @@ test("sports refresh commits deploy immediately through the ignore command", () 
 });
 
 test("landing page does not depend on protected prediction feeds or display a global data outage", () => {
-  const source = fs.readFileSync("website/assets/landing-seasons.js", "utf8");
-  assert.match(source, /isSportInSeason/);
-  assert.doesNotMatch(source, /nba_decision_center|odds_nfl|current_data_unavailable/);
+  const page = fs.readFileSync("website/index.html", "utf8") + fs.readFileSync("website/assets/tsl/home.js", "utf8");
+  assert.doesNotMatch(page, /\/data\/|_board\.json|_picks\.json|odds_|current_data_unavailable/, "home reads only the public preview endpoint");
+  assert.match(page, /\/api\/home-preview/);
 });
 
-test("landing page updates season navigation across date changes", () => {
-  const source = fs.readFileSync("website/assets/landing-seasons.js", "utf8");
-  assert.match(source, /Offseason/);
-  assert.match(source, /In season/);
-  assert.match(source, /removeAttribute\('href'\)/);
-  assert.match(source, /aria-disabled/);
+test("landing page updates season status across date changes", () => {
+  const source = fs.readFileSync("website/assets/tsl/shell.js", "utf8");
+  assert.match(source, /isSportInSeason/);
+  assert.match(source, /'In season'/);
+  assert.match(source, /'Offseason'/);
   assert.match(source, /visibilitychange/);
-  assert.match(source, /setInterval/);
+  assert.match(source, /setInterval\(\(\) => paintSeasons\(\)/);
 });
 
 test("NHL refresh runs at least hourly in season and every 15 minutes overnight", () => {
