@@ -28,6 +28,7 @@ jobs:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /.gitignore
             /package.json
             /package-lock.json
             /scripts/
@@ -38,8 +39,11 @@ jobs:
             /website/lib/data-freshness.mjs
             /website/lib/ncaam-live.mjs
             /website/lib/current-season.mjs
+            /website/lib/data-vault.mjs
             /website/data/ncaam*.json
+            /website/data/ncaam*.json.enc
             /website/data/odds_ncaam.json
+            /website/data/odds_ncaam.json.enc
             /data/ncaam/current-history.json
             /data/ncaam/simulation-shadow.json
       - uses: actions/setup-node@v4
