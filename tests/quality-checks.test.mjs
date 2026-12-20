@@ -112,3 +112,11 @@ test('full run works offline, and the public summary shows statuses only', async
   const summary = publicSummary(report);
   assert.doesNotMatch(summary, /Duke/, 'no board contents in the public log');
 });
+
+test('public summary lines never include player names from failed checks', () => {
+  const games = [{ gameId: 1, away: { abbreviation: 'BOS' }, home: { abbreviation: 'TOR' } }];
+  const bad = checkNhlBoardIntegrity({ games, players: [{ playerId: 1, playerName: 'Secret Skater', team: 'MTL', gameId: 1, goalProbability: 10, shotsProjection: 2 }] });
+  const summary = publicSummary({ overall: 'fail', findings: [bad] });
+  assert.match(summary, /player listing problem/);
+  assert.doesNotMatch(summary, /Secret Skater/);
+});

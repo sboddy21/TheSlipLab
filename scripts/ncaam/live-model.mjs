@@ -2,8 +2,12 @@ import fs from 'node:fs/promises';
 import { forecast, update, enterSeason, hash } from './model.mjs';
 import { normalizeGame } from './core.mjs';
 import { enterScoreSeason, updateScore, projectScore, scoreDay, scoreConfig } from './score-model.mjs';
+import { calibratePrediction } from './calibration.mjs';
 const scoreArtifact = JSON.parse(await fs.readFile(new URL('./score-model.json', import.meta.url), 'utf8'));
 const config=JSON.parse(await fs.readFile(new URL('./model-config.json',import.meta.url),'utf8'));
+let calibration=null;try{calibration=JSON.parse(await fs.readFile(new URL('./calibration.json',import.meta.url),'utf8'));}catch{}
+// Apply the correction only if it was fitted for this exact Elo configuration.
+const activeCalibration=calibration?.accepted&&calibration.eloConfigHash===hash(config)?calibration:null;
 const dir=new URL('../../website/data/',import.meta.url),historyFile=new URL('../../data/ncaam/current-history.json',import.meta.url);
 export async function modelForSlate(games, date, fetchScoreboard, now=Date.now()) {
  const [report,artifact]=await Promise.all(['ncaam_validation.json','ncaam_model.json'].map(async name=>JSON.parse(await fs.readFile(new URL(name,dir),'utf8'))));
@@ -27,11 +31,12 @@ export async function modelForSlate(games, date, fetchScoreboard, now=Date.now()
  }
  const forecasts = new Map(games.map(game => {
    const prediction = forecast(game,state,config);
-   return [game.id,{ ...prediction, score:scoring ? projectScore(game,scores,prediction,config,scoreArtifact) : null }];
+   // The score model was trained on raw Elo output; members see the corrected probability.
+   return [game.id,{ ...calibratePrediction(prediction,activeCalibration), score:scoring ? projectScore(game,scores,prediction,config,scoreArtifact) : null }];
  }));
  await fs.mkdir(new URL('../../data/ncaam/',import.meta.url),{recursive:true});
  await fs.writeFile(historyFile,JSON.stringify({season,days:[...new Set([...cached.days,...days])],games:history})+'\n');
- return {report,model:{version:config.version,status:'validated_winner_forecasts',validatedThrough:report.config.holdoutWindow[1],scope:report.scope,scoreValidation:scoring ? scoreArtifact.evaluation : null,validation:{picks:report.picks,accuracy:report.accuracy,brier:report.brier,baselineBrier:report.baselineBrier,calibrationError:report.calibrationError}},forecasts};
+ return {report,model:{version:config.version,status:'validated_winner_forecasts',validatedThrough:report.config.holdoutWindow[1],scope:report.scope,scoreValidation:scoring ? scoreArtifact.evaluation : null,validation:{picks:report.picks,accuracy:report.accuracy,brier:report.brier,baselineBrier:report.baselineBrier,calibrationError:report.calibrationError},calibration:activeCalibration?{version:activeCalibration.version,fittedOn:activeCalibration.fittedOn,testedOn:activeCalibration.testedOn,heldOutPicks:activeCalibration.holdoutPicksAfter}:null},forecasts};
 }
 export function archivePicks(previous, games, now=Date.now()) {
  const rows=new Map((previous?.picks||[]).map(p=>[p.gameId,p]));

@@ -73,8 +73,11 @@ export async function runChecks({ now = Date.now(), fetcher = fetch, offline = f
   if (picks) {
     findings.push(checkNcaamPickGrading(picks));
     findings.push(checkUngraded('NCAAM', picks, { now, isPending: p => p.result === 'pending', kickoffOf: p => p.kickoff }));
-    findings.push(checkCalibration('NCAAM', 'winner picks', picks
-      .filter(p => ['win', 'loss'].includes(p.result) && Number.isFinite(p.probability))
+    // Once corrected probabilities are published, judge only those; earlier
+    // picks keep the raw numbers they were published with.
+    const graded = picks.filter(p => ['win', 'loss'].includes(p.result) && Number.isFinite(p.probability));
+    const corrected = graded.filter(p => String(p.modelVersion || '').includes('+'));
+    findings.push(checkCalibration('NCAAM', corrected.length ? 'winner picks (corrected)' : 'winner picks', (corrected.length ? corrected : graded)
       .map(p => ({ probability: p.probability, hit: p.result === 'win' }))));
   }
 
@@ -83,12 +86,15 @@ export async function runChecks({ now = Date.now(), fetcher = fetch, offline = f
   return { schemaVersion: 1, generatedAt: new Date(now).toISOString(), date: today, mode: 'report-only', overall: overallStatus(findings), findings };
 }
 
-// Public Actions logs: list statuses only, never board contents.
+// Public Actions logs: statuses and one-line summaries only. Summaries hold
+// counts, dates and percentages, never player names or board contents (those
+// live in details, which stay in the encrypted report).
 export function publicSummary(report) {
   const icon = { pass: '✅', warn: '⚠️', fail: '❌', unknown: '❔' };
-  return [`## Accuracy check: ${report.overall.toUpperCase()}`, '', '| Sport | Check | Result |', '| --- | --- | --- |',
-    ...report.findings.map(f => `| ${f.sport} | ${f.check} | ${icon[f.status]} ${f.status} |`), '',
-    'Details are in the encrypted quality report.'].join('\n');
+  const cell = text => String(text).replace(/\|/g, '/');
+  return [`## Accuracy check: ${report.overall.toUpperCase()}`, '', '| Sport | Check | Result | What it found |', '| --- | --- | --- | --- |',
+    ...report.findings.map(f => `| ${f.sport} | ${f.check} | ${icon[f.status]} ${f.status} | ${cell(f.summary)} |`), '',
+    'Per-row details are in the encrypted quality report.'].join('\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
