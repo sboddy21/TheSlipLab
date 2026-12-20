@@ -1,0 +1,118 @@
+// Shared page chrome for the rebuilt site: one definition of the top bar,
+// sidebar and footer, so every page and every sport matches.
+//
+//   <tsl-topbar active="pricing"></tsl-topbar>   public pages
+//   <tsl-sidebar active="ncaam"></tsl-sidebar>   member pages
+//   <tsl-footer></tsl-footer>
+//   <span class="tsl-ring" data-p="85">…</span>  probability ring fill
+//
+// Load as a module in <head>: <script type="module" src="/assets/tsl/shell.js"></script>
+import { isSportInSeason } from '../../lib/sport-seasons.mjs';
+
+// Order and labels used everywhere. Out-of-season sports drop out of the
+// sidebar automatically (website/lib/sport-seasons.mjs decides).
+export const SPORTS = [
+  { id: 'nba', label: 'NBA', href: '/nba.html' },
+  { id: 'nhl', label: 'NHL', href: '/nhl.html' },
+  { id: 'nfl', label: 'NFL', href: '/nfl.html' },
+  { id: 'ncaam', label: 'College basketball', href: '/ncaam.html' },
+  { id: 'mlb', label: 'MLB', href: '/mlb.html' },
+  { id: 'wnba', label: 'WNBA', href: '/wnba.html' },
+  { id: 'cfb', label: 'College football', href: '/cfb.html' }
+];
+
+const PUBLIC_LINKS = [
+  { id: 'sports', label: 'Sports', href: '/#sports' },
+  { id: 'results', label: 'Track record', href: '/results.html' },
+  { id: 'how', label: 'How it works', href: '/how-to-use.html' },
+  { id: 'pricing', label: 'Pricing', href: '/#pricing' }
+];
+
+const MEMBER_LINKS = [
+  { id: 'results', label: 'Track record', href: '/results.html' },
+  { id: 'account', label: 'My account', href: '/account.html' }
+];
+
+const el = (tag, attrs = {}, children = []) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'text') node.textContent = value; else node.setAttribute(key, value);
+  }
+  for (const child of [].concat(children)) if (child) node.append(child);
+  return node;
+};
+
+const brand = () => el('a', { class: 'tsl-brand', href: '/' }, [
+  el('span', { class: 'tsl-brand__mark', 'aria-hidden': 'true', text: 'SL' }), 'The Slip Lab'
+]);
+
+const navLink = (link, active) => el('a', {
+  class: 'tsl-navlink', href: link.href, 'aria-current': link.id === active ? 'page' : null
+}, [link.label, link.note ? el('span', { class: 'tsl-navlink__note', text: link.note }) : null]);
+
+export function sportsForNav(now = new Date()) {
+  return SPORTS.map(sport => ({ ...sport, inSeason: isSportInSeason(sport.id, now) }));
+}
+
+class TslTopbar extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = '1';
+    const active = this.getAttribute('active');
+    this.replaceChildren(el('header', { class: 'tsl-topbar' }, [
+      brand(),
+      el('nav', { class: 'tsl-topbar__nav', 'aria-label': 'Main' }, PUBLIC_LINKS.map(link => navLink(link, active))),
+      el('div', { class: 'tsl-topbar__actions' }, [
+        el('a', { class: 'tsl-btn', href: '/account.html', text: 'Sign in' }),
+        el('a', { class: 'tsl-btn tsl-btn--primary', href: '/account.html?mode=signup', text: 'Start free' })
+      ])
+    ]));
+  }
+}
+
+class TslSidebar extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = '1';
+    const active = this.getAttribute('active');
+    const sports = sportsForNav().filter(sport => sport.inSeason || sport.id === active)
+      .map(sport => ({ ...sport, note: sport.inSeason ? null : 'Offseason' }));
+    this.replaceChildren(el('nav', { class: 'tsl-sidebar', 'aria-label': 'Main' }, [
+      brand(),
+      el('div', { class: 'tsl-sidebar__group tsl-label', text: 'Sports' }),
+      ...sports.map(sport => navLink(sport, active)),
+      el('div', { class: 'tsl-sidebar__group tsl-label', text: 'You' }),
+      ...MEMBER_LINKS.map(link => navLink(link, active))
+    ]));
+  }
+}
+
+class TslFooter extends HTMLElement {
+  connectedCallback() {
+    if (this.dataset.ready) return;
+    this.dataset.ready = '1';
+    this.replaceChildren(el('footer', { class: 'tsl-footer' }, [
+      el('span', { text: `© ${new Date().getFullYear()} The Slip Lab. Research and analytics only. Not a sportsbook; we don't take bets. 21+. Gambling problem? Call or text 1-800-MY-RESET.` }),
+      el('span', { class: 'tsl-footer__links' }, [
+        el('a', { href: '/how-to-use.html', text: 'How to use' }),
+        el('a', { href: '/disclaimer.html', text: 'Disclaimer' }),
+        el('a', { href: '/account.html', text: 'My account' })
+      ])
+    ]));
+  }
+}
+
+// Probability rings read data-p (0-100); pages never write inline styles.
+export function paintRings(root = document) {
+  for (const ring of root.querySelectorAll('.tsl-ring[data-p]')) {
+    const p = Math.max(0, Math.min(100, Number(ring.dataset.p)));
+    if (Number.isFinite(p)) ring.style.setProperty('--p', String(p));
+  }
+}
+
+customElements.define('tsl-topbar', TslTopbar);
+customElements.define('tsl-sidebar', TslSidebar);
+customElements.define('tsl-footer', TslFooter);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => paintRings());
+else paintRings();

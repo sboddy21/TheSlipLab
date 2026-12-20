@@ -1,0 +1,28 @@
+name: Site Checks
+
+# Runs when site files change: blocks pages that drift from the shared design.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "website/**.html"
+      - "website/assets/tsl/**"
+      - "tests/design-system.test.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  design-system:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pages use only the shared design system
+        run: node --test tests/design-system.test.mjs

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Style guide · The Slip Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+</head>
+<body>
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="ncaam"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta">Design system · Clubhouse</p>
+        <h1 class="tsl-h1">Style guide</h1>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge tsl-badge--good tsl-dot">Updated 2 min ago</span>
+        <span class="tsl-badge">All checks passing</span>
+      </div>
+    </section>
+
+    <div class="tsl-notice tsl-notice--warn" role="status">
+      <div><strong>Under review</strong>This board didn't pass one of today's accuracy checks. It's shown so you can see it, but double-check before relying on it.</div>
+    </div>
+
+    <section class="tsl-card tsl-stack">
+      <h2 class="tsl-h2">Type</h2>
+      <p class="tsl-display">Display headline</p>
+      <h3 class="tsl-h1">Heading 1</h3>
+      <h3 class="tsl-h2">Heading 2</h3>
+      <h3 class="tsl-h3">Heading 3</h3>
+      <p class="tsl-lead">Lead paragraph for page introductions.</p>
+      <p class="tsl-text">Body text for explanations and descriptions.</p>
+      <p class="tsl-meta">Meta text for dates, sources and captions.</p>
+      <p class="tsl-fine">Fine print for disclaimers.</p>
+      <span class="tsl-label">Label</span>
+    </section>
+
+    <section class="tsl-card tsl-stack">
+      <h2 class="tsl-h2">Controls</h2>
+      <div class="tsl-row">
+        <a class="tsl-btn tsl-btn--primary" href="#">Primary action</a>
+        <a class="tsl-btn" href="#">Secondary action</a>
+        <button class="tsl-btn" type="button" disabled>Disabled</button>
+      </div>
+      <div class="tsl-row" role="group" aria-label="Filter games">
+        <button class="tsl-pill" type="button" aria-pressed="true">Model picks · 5</button>
+        <button class="tsl-pill" type="button" aria-pressed="false">All upcoming · 10</button>
+        <button class="tsl-pill" type="button" aria-pressed="false">Final · 22</button>
+      </div>
+      <div class="tsl-row">
+        <label class="tsl-field">Search players<input class="tsl-input" type="search" placeholder="Name or team"></label>
+        <label class="tsl-field">Team<select class="tsl-select"><option>All teams</option></select></label>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge tsl-badge--good tsl-dot">Live</span>
+        <span class="tsl-badge tsl-badge--accent">Model pick</span>
+        <span class="tsl-badge tsl-badge--warn">Under review</span>
+        <span class="tsl-badge tsl-badge--bad">Unavailable</span>
+        <span class="tsl-badge">Final</span>
+      </div>
+    </section>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main">
+        <h2 class="tsl-h2">Game card</h2>
+        <article class="tsl-card tsl-card--tight tsl-game">
+          <span class="tsl-ring" data-p="85"><span class="tsl-ring__value">85%</span></span>
+          <div class="tsl-game__body">
+            <h3 class="tsl-h3">(1) Illinois at Missouri</h3>
+            <p class="tsl-meta">Pick: Illinois · 7:30 PM</p>
+          </div>
+          <p class="tsl-game__lines">ILL −19.5<br>O/U 170.5</p>
+        </article>
+        <article class="tsl-card tsl-card--tight tsl-game">
+          <span class="tsl-ring" data-p="66"><span class="tsl-ring__value">66%</span></span>
+          <div class="tsl-game__body">
+            <h3 class="tsl-h3">Utah Tech at Fullerton</h3>
+            <p class="tsl-meta">Pick: Fullerton · 5:00 PM</p>
+          </div>
+          <p class="tsl-game__lines">FUL −8.5<br>O/U 169.5</p>
+        </article>
+        <p class="tsl-fine">Win chance is the model's estimate, not a sportsbook price. Lines are ESPN's consensus, shown for context.</p>
+
+        <h2 class="tsl-h2 tsl-mt-2">Table</h2>
+        <div class="tsl-table-wrap">
+          <table class="tsl-table">
+            <thead><tr><th scope="col">Player</th><th scope="col">Team</th><th scope="col" class="tsl-cell-num">Shots</th><th scope="col" class="tsl-cell-num">Goal chance</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Example player</th><td>BOS</td><td class="tsl-cell-num">3.6</td><td class="tsl-cell-num">31%</td></tr>
+              <tr><th scope="row">Example player</th><td>TOR</td><td class="tsl-cell-num">2.9</td><td class="tsl-cell-num">24%</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 class="tsl-h2 tsl-mt-2">Loading and empty</h2>
+        <div class="tsl-skeleton" aria-hidden="true"></div>
+        <div class="tsl-card tsl-empty"><h3 class="tsl-h3">No games today</h3><p class="tsl-meta">The next slate appears here after tomorrow's morning refresh.</p></div>
+      </div>
+
+      <aside class="tsl-split__side">
+        <div class="tsl-card tsl-card--dark">
+          <p class="tsl-meta">This season</p>
+          <p class="tsl-stat__value tsl-stat__value--md tsl-mt-1">81.8%</p>
+          <p class="tsl-text tsl-mt-1">985 right, 219 wrong</p>
+          <p class="tsl-mt-1"><a href="#">Every graded pick →</a></p>
+        </div>
+        <div class="tsl-card">
+          <h3 class="tsl-h3">Do the percentages hold up?</h3>
+          <p class="tsl-meta tsl-mt-1">Tested on a full season the model never saw.</p>
+          <dl class="tsl-kv tsl-mt-2">
+            <div><dt>Shown 60–70%</dt><dd>won 67%</dd></div>
+            <div><dt>Shown 70–80%</dt><dd>won 74%</dd></div>
+            <div><dt>Shown 80–90%</dt><dd>won 83%</dd></div>
+            <div><dt>Shown 90%+</dt><dd>won 92%</dd></div>
+          </dl>
+        </div>
+        <div class="tsl-card tsl-card--accent">
+          <p class="tsl-meta">Monthly</p>
+          <p class="tsl-stat__value tsl-stat__value--md">$15</p>
+          <a class="tsl-btn tsl-btn--light tsl-btn--block tsl-mt-2" href="#">Choose monthly</a>
+        </div>
+      </aside>
+    </div>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>
