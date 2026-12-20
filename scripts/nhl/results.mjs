@@ -19,7 +19,16 @@ export function updateNhlResults(history, board, boxes = [], now = Date.now()) {
     if (!box) continue;
     const players = ['awayTeam', 'homeTeam'].flatMap(side => ['forwards', 'defense'].flatMap(group => box.playerByGameStats?.[side]?.[group] || []));
     const matches = players.filter(player => String(player.playerId) === String(row.playerId));
-    if (matches.length !== 1) continue; // Missing participation is not a DNP.
+    // A player absent from a complete final box score didn't play (scratched or
+    // injured). Close the prediction as void rather than grading it as zeros;
+    // left pending, these rows filled the 40-game fetch window and stopped all
+    // grading after Dec 3, 2026. An incomplete box score proves nothing.
+    const completeBox = ['awayTeam', 'homeTeam'].every(side => ['forwards', 'defense'].reduce((n, group) => n + (box.playerByGameStats?.[side]?.[group]?.length || 0), 0) >= 10);
+    if (matches.length === 0 && completeBox) {
+      row.status = 'void'; row.voidReason = 'did_not_play'; row.settledAt = new Date(now).toISOString(); row.actualSource = `${NHL_API}/gamecenter/${row.gameId}/boxscore`;
+      continue;
+    }
+    if (matches.length !== 1) continue;
     const player = matches[0];
     if (![player.goals, player.assists, player.sog].every(finite)) continue;
     row.actual = { shots: Number(player.sog), assists: Number(player.assists), points: Number(player.goals) + Number(player.assists), scored: Number(player.goals) > 0 ? 1 : 0 };
@@ -27,7 +36,7 @@ export function updateNhlResults(history, board, boxes = [], now = Date.now()) {
   }
   out.generatedAt = new Date(now).toISOString();
   const graded = out.snapshots.filter(row => row.status === 'graded');
-  out.counts = { captured: out.snapshots.length, graded: graded.length, pending: out.snapshots.filter(row => row.status === 'pending').length };
+  out.counts = { captured: out.snapshots.length, graded: graded.length, pending: out.snapshots.filter(row => row.status === 'pending').length, void: out.snapshots.filter(row => row.status === 'void').length };
   out.metrics = Object.fromEntries(['shots', 'points', 'assists'].map(key => [key, { samples: graded.length, mae: graded.length ? graded.reduce((sum, row) => sum + Math.abs(row.projections[key] - row.actual[key]), 0) / graded.length : null }]));
   out.metrics.goalProbability = { samples: graded.length, brier: graded.length ? graded.reduce((sum, row) => sum + (row.projections.goalProbability - row.actual.scored) ** 2, 0) / graded.length : null };
   out.pricedStrategyValidated = false;
