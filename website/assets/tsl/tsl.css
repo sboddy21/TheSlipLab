@@ -111,12 +111,27 @@ tsl-topbar, tsl-sidebar, tsl-footer, tsl-sponsor { display: block; }
   min-height: 40px; padding: 8px 16px; border: 0; border-radius: var(--tsl-radius-pill);
   background: var(--tsl-surface); color: var(--tsl-ink); font: 600 14px/1.2 var(--tsl-font); cursor: pointer;
 }
+a.tsl-pill { display: inline-flex; align-items: center; text-decoration: none; }
+a.tsl-pill:hover { color: var(--tsl-accent); }
 .tsl-pill[aria-pressed="true"] { background: var(--tsl-ink); color: #FFFFFF; }
 .tsl-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
 .tsl-input, .tsl-select {
   min-height: 44px; padding: 10px 12px; border: 1px solid #C8CEDB; border-radius: var(--tsl-radius-sm);
   background: var(--tsl-surface); color: var(--tsl-ink); font: 400 15px var(--tsl-font);
 }
+
+/* Forms. */
+.tsl-form { display: flex; flex-direction: column; gap: 14px; max-width: 440px; }
+.tsl-check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.45; }
+.tsl-check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--tsl-accent); flex: 0 0 auto; }
+.tsl-textarea { min-height: 120px; resize: vertical; }
+/* Status line under a form or action: role="status" or role="alert". */
+.tsl-msg { margin: 0; font-size: 14px; line-height: 1.5; color: var(--tsl-ink-2); min-height: 1.5em; }
+.tsl-msg--error { color: var(--tsl-bad); font-weight: 600; }
+.tsl-msg--good { color: var(--tsl-good); font-weight: 600; }
+/* A chosen option (selected plan). */
+.tsl-card--selected { box-shadow: inset 0 0 0 2px var(--tsl-accent); }
+.tsl-divider { border: 0; border-top: 1px solid var(--tsl-line); margin: 8px 0; width: 100%; }
 
 /* 6 ─ Surfaces ───────────────────────────────────────────────────────── */
 .tsl-card { background: var(--tsl-surface); border-radius: var(--tsl-radius-lg); padding: var(--tsl-pad); box-shadow: var(--tsl-shadow); }

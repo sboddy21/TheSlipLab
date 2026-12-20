@@ -67,7 +67,7 @@ class TslTopbar extends HTMLElement {
       el('nav', { class: 'tsl-topbar__nav', 'aria-label': 'Main' }, PUBLIC_LINKS.map(link => navLink(link, active))),
       el('div', { class: 'tsl-topbar__actions' }, [
         el('a', { class: 'tsl-btn', href: '/account.html', text: 'Sign in', 'data-tsl-account-link': '' }),
-        el('a', { class: 'tsl-btn tsl-btn--primary', href: '/account.html?mode=signup', text: 'Start free' })
+        el('a', { class: 'tsl-btn tsl-btn--primary', href: '/account.html?mode=signup', text: 'Start free', 'data-tsl-signed-out-only': '' })
       ])
     ]));
   }
@@ -159,6 +159,12 @@ customElements.define('tsl-sponsor', TslSponsor);
 const paint = () => { paintRings(); paintSeasons(); };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint);
 else paint();
+// Signed-in visitors don't need a sign-up button (account-client sends these events).
+for (const type of ['tsl-account-ready', 'tsl-account-changed']) {
+  window.addEventListener(type, event => {
+    for (const node of document.querySelectorAll('[data-tsl-signed-out-only]')) node.hidden = Boolean(event.detail?.session?.user);
+  });
+}
 // Tabs left open across a season boundary (or a sleeping laptop) stay correct.
 setInterval(() => paintSeasons(), 60_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) paintSeasons(); });

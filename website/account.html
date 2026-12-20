@@ -1,340 +1,201 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <meta name="description" content="Sign in to The Slip Lab and save your favorite MLB players and pitchers." />
-  <title>My Account | The Slip Lab</title>
-  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-  <link rel="stylesheet" href="./assets/site-header.css?v=20260830-premium4" />
-  <link rel="stylesheet" href="./assets/account.css" />
-  <link rel="stylesheet" href="./assets/account-center.css" />
-  <script src="./assets/member-data.js"></script>
-  <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
-  <script defer src="/_vercel/insights/script.js" data-tsl-vercel-analytics="true"></script>
-  <script defer src="./assets/site-header.js?v=20260830-premium4"></script>
-  <link rel="stylesheet" href="./assets/energy.css?v=20260830-premium">
-  <link rel="stylesheet" href="./assets/account-readability.css?v=20260823a">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>My account · The Slip Lab</title>
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/account.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
-<body class="account-page tsl-editorial">
-  <main class="account-shell">
-    <div class="account-eyebrow">Slip Lab member access</div>
-    <h1 class="account-title">Your Slip Lab account</h1>
-    <p class="account-intro">Create a free account or sign in to manage your Slip Lab membership. Paid plans unlock ranked boards, matchup tools, and model analysis across active sports.</p>
+<body data-page="account">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-page">
+  <tsl-topbar></tsl-topbar>
 
-    <section class="account-panel" aria-labelledby="accountHeading">
-      <div class="account-panel-head">
-        <h2 id="accountHeading">Account access</h2>
-        <span class="account-status" id="accountStatus">Connecting</span>
-      </div>
-      <div class="account-panel-body">
-        <div id="signedOutPanel">
-          <p class="account-email-note" id="accountPlanIntent" hidden></p>
-          <div class="account-auth-tabs" role="tablist" aria-label="Account access options">
-            <button class="account-auth-tab active" id="signInTab" type="button" role="tab" aria-selected="true" aria-controls="signInForm">Sign in</button>
-            <button class="account-auth-tab" id="signUpTab" type="button" role="tab" aria-selected="false" aria-controls="signUpForm">Create account</button>
-          </div>
-
-          <form class="account-form" id="signInForm">
-            <label for="signInEmail">Email address</label>
-            <input id="signInEmail" name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
-            <label for="signInPassword">Password</label>
-            <input id="signInPassword" name="password" type="password" autocomplete="current-password" minlength="8" required placeholder="Your password" />
-            <button class="account-button" type="submit">Sign in</button>
-            <button class="account-text-button" id="showResetButton" type="button">Forgot password?</button>
-          </form>
-
-          <form class="account-form" id="signUpForm" hidden>
-            <label for="signUpEmail">Email address</label>
-            <input id="signUpEmail" name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
-            <label for="signUpPassword">Create password</label>
-            <input id="signUpPassword" name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters" />
-            <label for="signUpPasswordConfirm">Confirm password</label>
-            <input id="signUpPasswordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" required placeholder="Enter the password again" />
-            <button class="account-button" type="submit">Create account</button>
-            <p class="account-email-note"><strong>Verification email:</strong> After signing up, check your inbox and your spam or junk folder for the confirmation link.</p>
-          </form>
-
-          <form class="account-form account-reset-form" id="resetRequestForm" hidden>
-            <div class="account-form-heading">
-              <strong>Reset your password</strong>
-              <span>We will email a secure recovery link to your account address.</span>
-            </div>
-            <label for="resetEmail">Email address</label>
-            <input id="resetEmail" name="email" type="email" autocomplete="email" required placeholder="you@example.com" />
-            <button class="account-button" type="submit">Email recovery link</button>
-            <button class="account-text-button" id="cancelResetButton" type="button">Back to sign in</button>
-          </form>
-
-          <form class="account-form account-reset-form" id="newPasswordForm" hidden>
-            <div class="account-form-heading">
-              <strong>Choose a new password</strong>
-              <span>Your recovery link was verified. Enter the new password below.</span>
-            </div>
-            <label for="newPassword">New password</label>
-            <input id="newPassword" name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="At least 8 characters" />
-            <label for="newPasswordConfirm">Confirm new password</label>
-            <input id="newPasswordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" minlength="8" required placeholder="Enter the password again" />
-            <button class="account-button" type="submit">Save new password</button>
-          </form>
-
-          <p class="account-message" id="signInMessage" aria-live="polite">Sign in with your email and password. New here? Create a Slip Lab account.</p>
-          <p class="account-auth-note">Previously used a magic link? Choose <strong>Forgot password?</strong> once to create a password for the same account.</p>
-        </div>
-
-        <div id="signedInPanel" hidden>
-          <div class="account-user-row">
-            <div><strong>Your Slip Lab board</strong><span id="accountEmailDisplay"></span></div>
-            <button class="account-button secondary" id="signOutButton" type="button">Sign out</button>
-          </div>
-
-          <section class="account-membership" aria-labelledby="accountMembershipHeading">
-            <div class="account-membership-summary">
-              <span class="account-membership-kicker">Membership</span>
-              <h3 id="accountMembershipHeading">Choose your Slip Lab membership</h3>
-              <p id="accountMembershipStatus">Checking your membership status…</p>
-            </div>
-            <div class="account-billing" id="accountBillingPanel" hidden>
-              <div>
-                <strong>Subscription settings</strong>
-                <span>Update your payment method, view invoices, or cancel your plan securely through Stripe.</span>
-                <dl class="account-billing-details" id="accountBillingDetails"></dl>
-              </div>
-              <button class="account-button secondary" id="manageSubscriptionButton" type="button">Manage subscription</button>
-              <p class="account-billing-message" id="accountBillingMessage" aria-live="polite"></p>
-            </div>
-            <div class="account-conversion" id="accountConversionPanel" hidden>
-              <div class="account-membership-actions" id="accountSubscribeOptions" hidden>
-                <article class="account-plan account-plan-weekly" data-account-plan="weekly">
-                  <span class="account-plan-name">Weekly</span>
-                  <div class="account-plan-price"><strong>$5</strong><span>/ week</span></div>
-                  <p>Full access with the shortest commitment.</p>
-                  <button class="account-button secondary" type="button" data-account-checkout="weekly">Choose weekly</button>
-                </article>
-                <article class="account-plan featured" data-account-plan="monthly">
-                  <span class="account-plan-badge">Recommended</span>
-                  <span class="account-plan-name">Monthly</span>
-                  <div class="account-plan-price"><strong>$15</strong><span>/ month</span></div>
-                  <p>The simplest way to stay current through the season.</p>
-                  <button class="account-button" type="button" data-account-checkout="monthly">Choose monthly</button>
-                </article>
-                <article class="account-plan" data-account-plan="annual">
-                  <span class="account-plan-badge savings">Save $81</span>
-                  <span class="account-plan-name">Annual</span>
-                  <div class="account-plan-price"><strong>$99</strong><span>/ year</span></div>
-                  <p>Every active sport and future live league for one year.</p>
-                  <button class="account-button secondary" type="button" data-account-checkout="annual">Choose annual</button>
-                </article>
-              </div>
-              <p class="account-checkout-note">Every plan unlocks the same tools · Plans renew automatically · Cancel in My Account</p>
-              <p class="account-message" id="accountCheckoutMessage" aria-live="polite"></p>
-              <div class="account-proof-row" aria-label="What a membership unlocks">
-                <div><strong>Live</strong><span>lineups, weather and pitcher changes</span></div>
-                <div><strong>Ranked</strong><span>AI Says and matchup boards</span></div>
-                <div><strong>Verified</strong><span>results with hits and misses preserved</span></div>
-              </div>
-
-              <div class="account-premium-preview" aria-labelledby="accountPreviewHeading">
-                <div class="account-preview-copy">
-                  <span class="account-membership-kicker">Premium preview</span>
-                  <h4 id="accountPreviewHeading">See the decision trail—not just a pick.</h4>
-                  <p>Subscribers can compare pitcher vulnerability, player signals, weather, lineup status, and the public result from one connected daily board.</p>
-                  <a href="./results.html">Inspect the public results ledger →</a>
-                </div>
-                <div class="account-preview-grid" aria-label="Premium tools preview">
-                  <article><span>Pitcher Vulnerability</span><strong>Handedness + arsenal</strong><small>Find the part of the matchup a hitter can attack.</small></article>
-                  <article><span>AI Says</span><strong>Ranked signal stacks</strong><small>See why a player moved up or down the board.</small></article>
-                  <article><span>My Account</span><strong>Saved-player alerts</strong><small>Follow lineup changes and verified results.</small></article>
-                </div>
-              </div>
-
-            </div>
-          </section>
-
-          <section class="member-center" id="memberCenter" aria-labelledby="memberCenterHeading">
-            <div class="member-center-head">
-              <div>
-                <span class="member-center-kicker">Member settings</span>
-                <h3 id="memberCenterHeading">Your account center</h3>
-                <p>Manage your identity, alerts, saved-board organization, security, privacy, support, and referrals.</p>
-              </div>
-              <span class="member-center-save-state" id="memberCenterState" aria-live="polite">Loading settings…</span>
-            </div>
-
-            <nav class="member-center-tabs" aria-label="Account settings">
-              <button class="active" type="button" data-member-tab="overview">Overview</button>
-              <button type="button" data-member-tab="profile">Profile</button>
-              <button type="button" data-member-tab="notifications">Alerts</button>
-              <button type="button" data-member-tab="watchlists">Watchlists</button>
-              <button type="button" data-member-tab="security">Security</button>
-              <button type="button" data-member-tab="privacy">Privacy</button>
-              <button type="button" data-member-tab="support">Support</button>
-              <button type="button" data-member-tab="referrals">Referrals</button>
-            </nav>
-
-            <div class="member-center-panel active" data-member-panel="overview">
-              <div class="member-center-grid">
-                <article class="member-setting-card">
-                  <span class="member-setting-label">Getting started</span>
-                  <h4>Member setup checklist</h4>
-                  <div class="member-checklist" id="memberOnboardingChecklist"></div>
-                  <button class="account-button secondary" id="completeOnboardingButton" type="button">Mark setup complete</button>
-                </article>
-                <article class="member-setting-card">
-                  <span class="member-setting-label">Personal results</span>
-                  <h4>Your saved-player performance</h4>
-                  <div class="member-performance" id="memberPerformance"></div>
-                  <p class="member-setting-note">This summarizes verified model outcomes for saved players—not personal wagering profit.</p>
-                </article>
-              </div>
-            </div>
-
-            <div class="member-center-panel" data-member-panel="profile" hidden>
-              <form class="member-form" id="memberProfileForm">
-                <div class="member-form-heading"><h4>Profile settings</h4><p>Choose how your account appears and how times are displayed.</p></div>
-                <label>Display name<input id="memberDisplayName" maxlength="60" placeholder="Your name" /></label>
-                <label>Account email<input id="memberEmail" type="email" autocomplete="email" required /></label>
-                <label>Timezone<select id="memberTimezone"></select></label>
-                <label>Favorite team<input id="memberFavoriteTeam" maxlength="80" placeholder="Optional" /></label>
-                <button class="account-button" type="submit">Save profile</button>
-                <p class="member-inline-message" id="memberProfileMessage" aria-live="polite"></p>
-              </form>
-            </div>
-
-            <div class="member-center-panel" data-member-panel="notifications" hidden>
-              <form class="member-form" id="memberPreferencesForm">
-                <div class="member-form-heading"><h4>Notification preferences</h4><p>Control which verified changes appear in your account and whether you consent to account emails.</p></div>
-                <label class="member-toggle"><input id="notifyLineups" type="checkbox" /><span><strong>Lineup confirmations</strong>When a saved player is confirmed in the batting order.</span></label>
-                <label class="member-toggle"><input id="notifyScratches" type="checkbox" /><span><strong>Scratches and removals</strong>When a saved player leaves the expected lineup.</span></label>
-                <label class="member-toggle"><input id="notifyModelMoves" type="checkbox" /><span><strong>Meaningful model movement</strong>Probability, score, pitcher, or signal changes.</span></label>
-                <label class="member-toggle"><input id="notifyResults" type="checkbox" /><span><strong>Saved-player results</strong>Verified outcomes for players on your board.</span></label>
-                <label>Email frequency<select id="memberEmailFrequency"><option value="off">Off</option><option value="immediate">Immediate</option><option value="daily">Daily digest</option></select></label>
-                <label class="member-toggle"><input id="communicationConsent" type="checkbox" /><span><strong>Email consent</strong>Allow the selected account-alert emails. Required unless email frequency is off.</span></label>
-                <button class="account-button" type="submit">Save alert preferences</button>
-                <p class="member-inline-message" id="memberPreferencesMessage" aria-live="polite"></p>
-              </form>
-            </div>
-
-            <div class="member-center-panel" data-member-panel="watchlists" hidden>
-              <div class="member-form-heading"><h4>Saved-player organization</h4><p>Group favorites into private watchlists and keep a short note on each player.</p></div>
-              <div class="member-watchlist-tools"><label>Show watchlist<select id="memberWatchlistFilter"><option value="all">All watchlists</option></select></label><a href="#savedFavoritesHeading">Manage saved players below →</a></div>
-              <p class="member-setting-note">Each saved-player card now includes its watchlist and private note controls.</p>
-            </div>
-
-            <div class="member-center-panel" data-member-panel="security" hidden>
-              <div class="member-center-grid">
-                <form class="member-form member-setting-card" id="memberPasswordForm">
-                  <div class="member-form-heading"><h4>Change password</h4><p>Use at least eight characters.</p></div>
-                  <label>New password<input id="memberNewPassword" type="password" minlength="8" autocomplete="new-password" required /></label>
-                  <label>Confirm password<input id="memberNewPasswordConfirm" type="password" minlength="8" autocomplete="new-password" required /></label>
-                  <button class="account-button" type="submit">Update password</button>
-                  <p class="member-inline-message" id="memberPasswordMessage" aria-live="polite"></p>
-                </form>
-                <article class="member-setting-card">
-                  <span class="member-setting-label">Account activity</span>
-                  <h4>Sessions and sign-ins</h4>
-                  <dl class="member-activity" id="memberAccountActivity"></dl>
-                  <button class="account-button secondary" id="signOutOthersButton" type="button">Sign out other devices</button>
-                  <p class="member-inline-message" id="memberSecurityMessage" aria-live="polite"></p>
-                </article>
-              </div>
-            </div>
-
-            <div class="member-center-panel" data-member-panel="privacy" hidden>
-              <div class="member-center-grid">
-                <article class="member-setting-card"><span class="member-setting-label">Your information</span><h4>Download account data</h4><p>Export your profile, settings, saved players, subscription record, referrals, and support history as JSON.</p><button class="account-button secondary" id="exportAccountButton" type="button">Download my data</button></article>
-                <article class="member-setting-card danger-zone"><span class="member-setting-label">Danger zone</span><h4>Request account deletion</h4><p>Submit a verified request for removal of your account and saved data. Active subscriptions must be canceled separately in Stripe first.</p><label>Type DELETE to confirm<input id="deleteAccountConfirmation" autocomplete="off" /></label><button class="account-button danger" id="deleteAccountButton" type="button">Request account deletion</button><p class="member-inline-message" id="memberPrivacyMessage" aria-live="polite"></p></article>
-              </div>
-            </div>
-
-            <div class="member-center-panel" data-member-panel="support" hidden>
-              <div class="member-center-grid">
-                <form class="member-form member-setting-card" id="memberSupportForm"><div class="member-form-heading"><h4>Contact support</h4><p>Send an account-linked request to The Slip Lab.</p></div><label>Topic<select id="memberSupportCategory"><option value="account">Account</option><option value="billing">Billing</option><option value="data">Incorrect data</option><option value="feedback">Technical issue or feedback</option><option value="other">Other</option></select></label><label>Message<textarea id="memberSupportMessage" minlength="10" maxlength="2000" required placeholder="Tell us what happened and what you expected."></textarea></label><button class="account-button" type="submit">Send support request</button><p class="member-inline-message" id="memberSupportStatus" aria-live="polite"></p></form>
-                <article class="member-setting-card"><span class="member-setting-label">Quick answers</span><h4>Account FAQ</h4><details><summary>How do I cancel or update billing?</summary><p>Use Manage subscription in the Membership section. Stripe handles payment methods, invoices, and cancellation.</p></details><details><summary>Why is a player missing?</summary><p>The live boards show eligible players from current verified feeds and confirmed-lineup rules.</p></details><details><summary>Are saved players private?</summary><p>Yes. Saved players, watchlists, notes, preferences, and support requests are restricted to your account.</p></details></article>
-              </div>
-            </div>
-
-            <div class="member-center-panel" data-member-panel="referrals" hidden>
-              <article class="member-setting-card"><span class="member-setting-label">Invite members</span><h4>Your referral link</h4><p>Share your personal link. Joined and subscribed referrals are tracked; no automatic reward is issued until referral terms are published.</p><div class="member-referral-link"><input id="memberReferralLink" readonly /><button class="account-button secondary" id="copyReferralButton" type="button">Copy link</button></div><div class="member-referral-stats" id="memberReferralStats"></div><p class="member-inline-message" id="memberReferralMessage" aria-live="polite"></p></article>
-            </div>
-          </section>
-
-          <section class="account-command-center" aria-labelledby="accountCommandHeading">
-            <div class="account-command-head">
-              <div>
-                <span class="account-command-kicker">Account command center</span>
-                <h3 id="accountCommandHeading">Your edge at a glance</h3>
-                <p>A tighter home base for saved players, today’s active slate, best saved look, and the next thing worth checking.</p>
-              </div>
-              <a class="account-command-link" href="./hr-decision-center.html">Open full board →</a>
-            </div>
-            <div class="account-command-grid">
-              <div class="account-command-card account-command-stats" id="accountDashboardSummary" aria-live="polite"></div>
-              <div class="account-command-card account-command-best" id="accountTopSavedLook"></div>
-              <div class="account-command-card account-command-next" id="accountNextActions"></div>
-            </div>
-          </section>
-
-          <section class="daily-lab" aria-labelledby="dailyLabHeading">
-            <div class="daily-lab-head">
-              <div>
-                <span class="daily-lab-kicker">Built from your saved favorites</span>
-                <h3 id="dailyLabHeading">Personalized Daily Lab</h3>
-                <p>Your players and pitchers, matched to today’s live slate, model signals, lineup status, and verified results.</p>
-              </div>
-              <div class="daily-lab-freshness" id="dailyLabFreshness">Loading current MLB data…</div>
-            </div>
-            <div class="daily-lab-summary" id="dailyLabSummary" aria-live="polite"></div>
-            <div class="daily-lab-list" id="dailyLabList">
-              <div class="empty-state">Save an MLB player or pitcher to build your personalized daily board.</div>
-            </div>
-          </section>
-
-          <section class="live-alerts" aria-labelledby="liveAlertsHeading">
-            <div class="live-alerts-head">
-              <div>
-                <span class="live-alerts-kicker">Verified changes to your saved board</span>
-                <h3 id="liveAlertsHeading">Live Change Alerts</h3>
-                <p>Lineup confirmations, pitcher changes, meaningful model moves, and signal changes from today’s live refreshes.</p>
-              </div>
-              <div class="live-alerts-freshness" id="liveAlertsFreshness">Loading verified changes…</div>
-            </div>
-            <div class="live-alerts-summary" id="liveAlertsSummary" aria-live="polite"></div>
-            <div class="live-alerts-list" id="liveAlertsList">
-              <div class="empty-state">Save an MLB player or pitcher to monitor verified changes.</div>
-            </div>
-          </section>
-
-          <div class="favorites-layout">
-            <section class="favorites-section" aria-labelledby="findFavoritesHeading">
-              <h3 id="findFavoritesHeading">Find today’s MLB players</h3>
-              <p>Search the current live player pool. Pitchers from today’s scheduled matchups are included.</p>
-              <input class="favorite-search" id="favoriteSearch" type="search" placeholder="Search player, pitcher, or team" autocomplete="off" />
-              <div class="favorite-search-results" id="favoriteSearchResults"></div>
-            </section>
-            <section class="favorites-section" aria-labelledby="savedFavoritesHeading">
-              <h3 id="savedFavoritesHeading">Saved favorites</h3>
-              <p id="favoritesSummary">Your private favorites will appear here. Select a saved player to open verified game and batted-ball details.</p>
-              <div class="favorite-list" id="favoriteList"></div>
-            </section>
-          </div>
-        </div>
-        <p class="account-private-note">Your saved list is private. The database uses row-level security so an authenticated user can read and change only their own favorites.</p>
-      </div>
-    </section>
-  </main>
-  <dialog class="favorite-detail-dialog" id="favoriteDetailDialog" aria-labelledby="favoriteDetailTitle">
-    <div class="favorite-detail-head">
+  <main id="main" class="tsl-stack">
+    <div class="tsl-card tsl-row tsl-row--between">
       <div>
-        <span class="favorite-detail-kicker">Saved player intelligence</span>
-        <h2 id="favoriteDetailTitle">Player details</h2>
+        <p class="tsl-meta">The Slip Lab</p>
+        <h1 class="tsl-h1">My account</h1>
       </div>
-      <button class="favorite-detail-close" id="favoriteDetailClose" type="button" aria-label="Close player details">Close</button>
+      <span class="tsl-badge" id="accountState" role="status">Checking…</span>
     </div>
-    <div class="favorite-detail-body" id="favoriteDetailBody"></div>
-  </dialog>
-  <script type="module" src="./assets/account-page.js?v=20261127-membership"></script>
-  <script type="module" src="./assets/account-center.js"></script>
-  <script defer src="./assets/nfl-coming-soon.js?v=20260830-private"></script>
+    <p class="tsl-msg tsl-msg--error" id="accountServiceError" role="alert" hidden></p>
+
+    <!-- Signed out: sign in, create an account, reset or set a password. -->
+    <section class="tsl-split" id="signedOutView" hidden>
+      <div class="tsl-split__main tsl-card tsl-card--lg">
+        <p class="tsl-badge tsl-badge--accent" id="planIntent" hidden></p>
+        <div class="tsl-row tsl-mt-1" role="group" aria-label="Account options" id="authTabs">
+          <button class="tsl-pill" type="button" id="showSignIn" aria-pressed="true">Sign in</button>
+          <button class="tsl-pill" type="button" id="showSignUp" aria-pressed="false">Create account</button>
+        </div>
+
+        <form class="tsl-form tsl-mt-2" id="signInForm">
+          <h2 class="tsl-h2">Sign in</h2>
+          <label class="tsl-field">Email<input class="tsl-input" id="signInEmail" type="email" autocomplete="email" required></label>
+          <label class="tsl-field">Password<input class="tsl-input" id="signInPassword" type="password" autocomplete="current-password" required></label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Sign in</button>
+          <button class="tsl-btn" type="button" id="showReset">Forgot password?</button>
+        </form>
+
+        <form class="tsl-form tsl-mt-2" id="signUpForm" hidden>
+          <h2 class="tsl-h2">Create your account</h2>
+          <label class="tsl-field">Email<input class="tsl-input" id="signUpEmail" type="email" autocomplete="email" required></label>
+          <label class="tsl-field">Password (at least 8 characters)<input class="tsl-input" id="signUpPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+          <label class="tsl-field">Confirm password<input class="tsl-input" id="signUpPasswordConfirm" type="password" autocomplete="new-password" minlength="8" required></label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Create account</button>
+          <p class="tsl-fine">We'll email you a link to confirm your address. Check spam or junk if it doesn't arrive.</p>
+        </form>
+
+        <form class="tsl-form tsl-mt-2" id="resetForm" hidden>
+          <h2 class="tsl-h2">Reset your password</h2>
+          <label class="tsl-field">Account email<input class="tsl-input" id="resetEmail" type="email" autocomplete="email" required></label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Email me a reset link</button>
+          <button class="tsl-btn" type="button" id="cancelReset">Back to sign in</button>
+        </form>
+
+        <form class="tsl-form tsl-mt-2" id="newPasswordForm" hidden>
+          <h2 class="tsl-h2">Choose a new password</h2>
+          <label class="tsl-field">New password<input class="tsl-input" id="newPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+          <label class="tsl-field">Confirm new password<input class="tsl-input" id="newPasswordConfirm" type="password" autocomplete="new-password" minlength="8" required></label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Save password</button>
+        </form>
+
+        <p class="tsl-msg tsl-mt-2" id="authMessage" role="status"></p>
+      </div>
+      <aside class="tsl-split__side">
+        <div class="tsl-card tsl-card--dark">
+          <p class="tsl-meta">Every plan includes</p>
+          <p class="tsl-text tsl-mt-1">Every sport's full daily board, player research, results tracking, and the full track record. Cancel anytime.</p>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Signed in. -->
+    <div class="tsl-stack" id="signedInView" hidden>
+      <nav class="tsl-row" aria-label="Account sections">
+        <a class="tsl-pill" href="#membership">Membership</a>
+        <a class="tsl-pill" href="#profile">Profile</a>
+        <a class="tsl-pill" href="#notifications">Notifications</a>
+        <a class="tsl-pill" href="#security">Security</a>
+        <a class="tsl-pill" href="#referrals">Referrals</a>
+        <a class="tsl-pill" href="#help">Help</a>
+        <a class="tsl-pill" href="#privacy">Your data</a>
+      </nav>
+
+      <section class="tsl-card tsl-card--lg" id="membership" aria-labelledby="membershipHeading">
+        <div class="tsl-row tsl-row--between">
+          <h2 class="tsl-h2" id="membershipHeading">Membership</h2>
+          <span class="tsl-badge" id="membershipBadge"></span>
+        </div>
+        <p class="tsl-text tsl-mt-1" id="membershipStatus">Checking your membership…</p>
+
+        <dl class="tsl-kv tsl-mt-2" id="billingDetails" hidden></dl>
+        <div class="tsl-row tsl-mt-2" id="billingActions" hidden>
+          <button class="tsl-btn tsl-btn--primary" type="button" id="manageBilling">Manage subscription</button>
+        </div>
+        <p class="tsl-msg tsl-mt-1" id="billingMessage" role="status"></p>
+
+        <div id="planPicker" hidden>
+          <div class="tsl-grid tsl-grid--wide tsl-mt-2">
+            <div class="tsl-card tsl-card--muted" data-plan-card="weekly"><p class="tsl-h3">Weekly</p><p class="tsl-stat__value tsl-stat__value--md tsl-mt-1">$5</p><p class="tsl-meta">per week</p><button class="tsl-btn tsl-btn--primary tsl-btn--block tsl-mt-2" type="button" data-checkout="weekly">Choose weekly</button></div>
+            <div class="tsl-card tsl-card--muted" data-plan-card="monthly"><div class="tsl-row tsl-row--between"><p class="tsl-h3">Monthly</p><span class="tsl-badge tsl-badge--accent">Most popular</span></div><p class="tsl-stat__value tsl-stat__value--md tsl-mt-1">$15</p><p class="tsl-meta">per month</p><button class="tsl-btn tsl-btn--primary tsl-btn--block tsl-mt-2" type="button" data-checkout="monthly">Choose monthly</button></div>
+            <div class="tsl-card tsl-card--muted" data-plan-card="annual"><div class="tsl-row tsl-row--between"><p class="tsl-h3">Annual</p><span class="tsl-badge tsl-badge--good">Save $81</span></div><p class="tsl-stat__value tsl-stat__value--md tsl-mt-1">$99</p><p class="tsl-meta">per year</p><button class="tsl-btn tsl-btn--primary tsl-btn--block tsl-mt-2" type="button" data-checkout="annual">Choose annual</button></div>
+          </div>
+          <p class="tsl-fine tsl-mt-2">Checkout is handled securely by Stripe. Plans renew automatically until you cancel.</p>
+          <p class="tsl-msg tsl-msg--error tsl-mt-1" id="checkoutMessage" role="alert"></p>
+        </div>
+      </section>
+
+      <section class="tsl-card tsl-card--lg" id="profile" aria-labelledby="profileHeading">
+        <h2 class="tsl-h2" id="profileHeading">Profile</h2>
+        <p class="tsl-meta tsl-mt-1">Signed in as <strong id="accountEmail"></strong></p>
+        <form class="tsl-form tsl-mt-2" id="profileForm">
+          <label class="tsl-field">Display name<input class="tsl-input" id="displayName" maxlength="60" autocomplete="nickname"></label>
+          <label class="tsl-field">Time zone<select class="tsl-select" id="timezone"></select></label>
+          <label class="tsl-field">Favorite team<input class="tsl-input" id="favoriteTeam" maxlength="60"></label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Save profile</button>
+          <p class="tsl-msg" id="profileMessage" role="status"></p>
+        </form>
+      </section>
+
+      <section class="tsl-card tsl-card--lg" id="notifications" aria-labelledby="notificationsHeading">
+        <h2 class="tsl-h2" id="notificationsHeading">Notifications</h2>
+        <form class="tsl-form tsl-mt-2" id="preferencesForm">
+          <label class="tsl-check"><input type="checkbox" id="notifyLineups">Lineup confirmations for players I follow</label>
+          <label class="tsl-check"><input type="checkbox" id="notifyScratches">Scratches and late changes</label>
+          <label class="tsl-check"><input type="checkbox" id="notifyModelMoves">Big changes in a model forecast</label>
+          <label class="tsl-check"><input type="checkbox" id="notifyResults">Results for picks I follow</label>
+          <label class="tsl-field">Email me<select class="tsl-select" id="emailFrequency"><option value="off">Never</option><option value="immediate">Right away</option><option value="daily">Once a day</option></select></label>
+          <label class="tsl-check"><input type="checkbox" id="communicationConsent">I agree to receive emails from The Slip Lab. I can turn this off anytime.</label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Save notifications</button>
+          <p class="tsl-msg" id="preferencesMessage" role="status"></p>
+        </form>
+      </section>
+
+      <section class="tsl-card tsl-card--lg" id="security" aria-labelledby="securityHeading">
+        <h2 class="tsl-h2" id="securityHeading">Security</h2>
+        <form class="tsl-form tsl-mt-2" id="changePasswordForm">
+          <label class="tsl-field">New password<input class="tsl-input" id="changePassword" type="password" autocomplete="new-password" minlength="8" required></label>
+          <label class="tsl-field">Confirm new password<input class="tsl-input" id="changePasswordConfirm" type="password" autocomplete="new-password" minlength="8" required></label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Change password</button>
+          <p class="tsl-msg" id="passwordMessage" role="status"></p>
+        </form>
+        <hr class="tsl-divider tsl-mt-2">
+        <div class="tsl-row tsl-mt-2">
+          <button class="tsl-btn" type="button" id="signOutOthers">Sign out other devices</button>
+          <button class="tsl-btn" type="button" id="signOut">Sign out</button>
+        </div>
+        <p class="tsl-msg tsl-mt-1" id="securityMessage" role="status"></p>
+      </section>
+
+      <section class="tsl-card tsl-card--lg" id="referrals" aria-labelledby="referralsHeading">
+        <h2 class="tsl-h2" id="referralsHeading">Referrals</h2>
+        <p class="tsl-text tsl-mt-1">Share your link. When a friend signs up with it, it's counted here.</p>
+        <div class="tsl-form tsl-mt-2">
+          <label class="tsl-field">Your link<input class="tsl-input" id="referralLink" readonly></label>
+          <button class="tsl-btn" type="button" id="copyReferral">Copy link</button>
+          <p class="tsl-meta" id="referralStats"></p>
+          <p class="tsl-msg" id="referralMessage" role="status"></p>
+        </div>
+      </section>
+
+      <section class="tsl-card tsl-card--lg" id="help" aria-labelledby="helpHeading">
+        <h2 class="tsl-h2" id="helpHeading">Help</h2>
+        <form class="tsl-form tsl-mt-2" id="supportForm">
+          <label class="tsl-field">Topic<select class="tsl-select" id="supportCategory"><option value="account">Account</option><option value="billing">Billing</option><option value="data">Incorrect data or a pick</option><option value="feedback">Technical issue or feedback</option><option value="other">Something else</option></select></label>
+          <label class="tsl-field">Message<textarea class="tsl-input tsl-textarea" id="supportText" minlength="10" maxlength="2000" required></textarea></label>
+          <button class="tsl-btn tsl-btn--primary" type="submit">Send</button>
+          <p class="tsl-msg" id="supportMessage" role="status"></p>
+        </form>
+      </section>
+
+      <section class="tsl-card tsl-card--lg" id="privacy" aria-labelledby="privacyHeading">
+        <h2 class="tsl-h2" id="privacyHeading">Your data</h2>
+        <div class="tsl-row tsl-mt-2">
+          <button class="tsl-btn" type="button" id="exportData">Download my data</button>
+        </div>
+        <hr class="tsl-divider tsl-mt-2">
+        <form class="tsl-form tsl-mt-2" id="deleteForm">
+          <p class="tsl-text">Request deletion of your account and saved settings; we'll confirm by email. This doesn't cancel a subscription, so cancel that under Membership first.</p>
+          <label class="tsl-field">Type DELETE to confirm<input class="tsl-input" id="deleteConfirmation" autocomplete="off"></label>
+          <button class="tsl-btn" type="submit">Request account deletion</button>
+        </form>
+        <p class="tsl-msg tsl-mt-1" id="privacyMessage" role="status"></p>
+      </section>
+    </div>
+  </main>
+
+  <tsl-footer></tsl-footer>
+</div>
 </body>
 </html>
