@@ -1,0 +1,47 @@
+name: Accuracy Check
+
+# Report-only: compares the saved boards with outside sources and records what
+# it finds in an encrypted report. It never changes what members see.
+on:
+  workflow_dispatch:
+  schedule:
+    # Every two hours, plus a morning audit after overnight grading.
+    - cron: "41 */2 * * *"
+    - cron: "11 13 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: accuracy-check-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
+      - name: Verify the checker itself
+        run: node --test tests/quality-checks.test.mjs
+      - name: Run accuracy checks
+        run: node scripts/quality/run.mjs
+      - name: Save encrypted report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          node scripts/data-vault.mjs lock
+          node scripts/data-vault.mjs stage website/data/quality_report.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Update accuracy report"
+          node scripts/publish-refresh.mjs

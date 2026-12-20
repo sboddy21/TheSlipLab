@@ -6,7 +6,9 @@ const skipped = new Set([
   "Automated X posting update",
   "Build Called It X dry-run queue",
   "Build daily edge X post outputs",
-  "Build daily slate X thread preview"
+  "Build daily slate X thread preview",
+  // The accuracy report is read from GitHub directly; it needs no rebuild.
+  "Update accuracy report"
 ]);
 let subject = process.env.VERCEL_GIT_COMMIT_MESSAGE?.split("\n", 1)[0]?.trim();
 if (!subject) {
