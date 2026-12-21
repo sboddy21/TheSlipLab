@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const pages = ["mlb", "wnba", "nfl", "cfb", "nba", "nhl"];
+// Pages rebuilt on the shared design (assets/tsl/pages.json) no longer use the notebook.
+const rebuilt = new Set(JSON.parse(fs.readFileSync("website/assets/tsl/pages.json", "utf8")).pages);
+const pages = ["mlb", "wnba", "nfl", "cfb", "nba", "nhl"].filter(sport => !rebuilt.has(`${sport}.html`));
 
 test("every primary sport hub loads the shared notebook workspace", () => {
   for (const sport of pages) {

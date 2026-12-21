@@ -3,25 +3,19 @@
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import { currentNcaamQuotes, ncaamMarketReads, ncaamReferenceLine } from '../ncaam-markets.mjs';
 import { modelLineGap } from '../../lib/model-line.mjs';
+import * as shared from './board.js';
+import { $, el, timeET, pct, getJson, setNotice, paintHeader, loadProblem } from './board.js';
 // shell.js defines custom elements, so it is loaded only in the browser.
 let paintRings = () => {};
 
 export const BOARD_MAX_AGE_MS = 20 * 60_000;
-export const REPORT_MAX_AGE_MS = 3 * 60 * 60_000;
-const $ = id => document.getElementById(id);
-const easternDate = value => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
-const timeET = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
-const pct = p => (p == null ? '—' : p > 0.995 ? '>99%' : `${Math.round(p * 100)}%`);
 const signed = n => (n > 0 ? `+${n}` : String(n)).replace('-', '−');
 const teamLabel = team => `${team.rank && team.rank <= 25 ? `(${team.rank}) ` : ''}${team.shortName || team.name}`;
 const abbr = team => team.abbreviation || team.shortName || team.name;
 
 // ------------------------------------------------------------ pure helpers
 
-export function boardIsCurrent(board, now) {
-  const age = now - Date.parse(board?.generatedAt);
-  return board?.sport === 'NCAAM' && board.date === easternDate(now) && age >= -60_000 && age <= BOARD_MAX_AGE_MS;
-}
+export const boardIsCurrent = (data, now) => shared.boardIsCurrent(data, now, { sport: 'NCAAM', maxAgeMs: BOARD_MAX_AGE_MS });
 
 export function referenceLines(game, now) {
   const quotes = currentNcaamQuotes(game, now);
@@ -73,12 +67,7 @@ export function filterGames(views, filter) {
   return views;
 }
 
-// Accuracy checker findings for this sport, from the encrypted report.
-export function reviewState(report, now) {
-  if (!report || !(now - Date.parse(report.generatedAt) <= REPORT_MAX_AGE_MS)) return { known: false, failing: [] };
-  const failing = (report.findings || []).filter(f => f.sport === 'NCAAM' && f.status === 'fail');
-  return { known: true, failing: failing.map(f => f.summary) };
-}
+export const reviewState = (report, now) => shared.reviewState(report, now, 'NCAAM');
 
 export function seasonRecord(picks) {
   const graded = (picks?.picks || []).filter(p => p.result === 'win' || p.result === 'loss');
@@ -89,15 +78,6 @@ export function seasonRecord(picks) {
 
 // --------------------------------------------------------------- rendering
 
-const el = (tag, attrs = {}, children = []) => {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value === undefined || value === null || value === false) continue;
-    if (key === 'text') node.textContent = value; else node.setAttribute(key, value === true ? '' : value);
-  }
-  for (const child of [].concat(children)) if (child) node.append(child);
-  return node;
-};
 
 function gameCard(view) {
   const ring = view.pick
@@ -135,33 +115,14 @@ function gameCard(view) {
 
 const state = { board: null, report: null, picks: null, filter: 'picks', loading: false };
 
-function setNotice(kind, title, text, link) {
-  const box = $('pageNotice');
-  if (!kind) { box.hidden = true; box.replaceChildren(); return; }
-  box.className = `tsl-notice tsl-notice--${kind}`;
-  box.replaceChildren(el('div', {}, [el('strong', { text: title }), text, link ? el('p', { class: 'tsl-mt-1' }, el('a', { href: link.href, text: link.label })) : null]));
-  box.hidden = false;
-}
 
 function render() {
   const now = Date.now();
-  const board = state.board;
-  if (!board) return;
-  const current = boardIsCurrent(board, now);
-  const minutes = Math.max(0, Math.round((now - Date.parse(board.generatedAt)) / 60000));
-  $('updatedBadge').textContent = `Updated ${minutes} min ago`;
-  $('updatedBadge').className = `tsl-badge tsl-dot ${current ? 'tsl-badge--good' : 'tsl-badge--warn'}`;
-  $('pageDate').textContent = new Date(`${board.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const data = state.board;
+  if (!data) return;
+  setNotice(paintHeader(data, state.report, { now, current: boardIsCurrent(data, now), sport: 'NCAAM', hiddenWhenStale: 'Picks and lines' }));
 
-  const review = reviewState(state.report, now);
-  $('checksBadge').hidden = !review.known;
-  $('checksBadge').textContent = review.failing.length ? 'Under review' : 'All checks passing';
-  $('checksBadge').className = `tsl-badge ${review.failing.length ? 'tsl-badge--warn' : ''}`.trim();
-  if (!current) setNotice('warn', 'This board is out of date', ` It was last updated ${minutes} minutes ago. Picks and lines are hidden until it refreshes.`);
-  else if (review.failing.length) setNotice('warn', 'Under review', ` Today's board didn't pass every accuracy check (${review.failing.join(' ')}) It's shown so you can see it, but double-check before relying on it.`);
-  else setNotice(null);
-
-  const views = board.games.map(game => gameView(game, board, now));
+  const views = data.games.map(game => gameView(game, data, now));
   const counts = { picks: filterGames(views, 'picks').length, upcoming: filterGames(views, 'upcoming').length, live: filterGames(views, 'live').length, final: filterGames(views, 'final').length };
   for (const button of document.querySelectorAll('[data-filter]')) {
     const key = button.dataset.filter;
@@ -181,17 +142,11 @@ function render() {
     $('recordValue').textContent = `${(record.accuracy * 100).toFixed(1)}%`;
     $('recordMeta').textContent = `${record.wins.toLocaleString()} right, ${record.losses.toLocaleString()} wrong`;
   }
-  const held = board.model?.calibration?.heldOutPicks;
+  const held = data.model?.calibration?.heldOutPicks;
   $('calibrationCard').hidden = !held?.length;
   if (held?.length) $('calibrationList').replaceChildren(...held.map(row => el('div', {}, [el('dt', { text: `Shown ${row.range}` }), el('dd', { text: `won ${Math.round(row.won)}%` })])));
 }
 
-async function getJson(file) {
-  const response = await fetch(`/data/${file}?t=${Date.now()}`, { cache: 'no-store' });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) { const error = new Error(body.error || `HTTP ${response.status}`); error.status = response.status; error.code = body.error; throw error; }
-  return body;
-}
 
 async function load() {
   if (state.loading) return;
@@ -205,9 +160,7 @@ async function load() {
     render();
   } catch (error) {
     $('boardSkeleton').hidden = true;
-    if (error.status === 401) setNotice('warn', 'Sign in to see today’s board', ' College basketball picks are for members.', { href: '/account.html?redirect=%2Fncaam.html', label: 'Sign in or create a free account' });
-    else if (error.status === 403) setNotice('warn', 'Members only', ' Choose a plan to unlock every sport’s daily board.', { href: '/account.html?redirect=%2Fncaam.html', label: 'See plans' });
-    else if (!state.board) setNotice('bad', 'Today’s board couldn’t be loaded', ' It may still be refreshing. Try again in a minute.');
+    if (!state.board || error.status === 401 || error.status === 403) setNotice(loadProblem(error, { page: '/ncaam.html', sportName: 'College basketball' }));
   } finally { state.loading = false; }
 }
 

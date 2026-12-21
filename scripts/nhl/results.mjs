@@ -60,3 +60,42 @@ export async function collectNhlFinals(history, { fetcher = fetch, now = Date.no
   }
   return { boxes, errors };
 }
+
+// Small summary for the NHL page (the full results archive is several MB).
+// Calibration compares the goal chance shown with how often those skaters
+// scored; "top picks" is the five highest goal chances each fully graded night.
+export function summarizeNhlRecord(results, { topPerNight = 5, minBucket = 30, now = Date.now() } = {}) {
+  const rows = results?.snapshots || [];
+  const graded = rows.filter(row => row.status === 'graded' && Number.isFinite(row.projections?.goalProbability) && row.actual);
+  const buckets = new Map();
+  for (const row of graded) {
+    const p = row.projections.goalProbability, b = Math.min(Math.floor(p * 10), 9);
+    const entry = buckets.get(b) || { count: 0, scored: 0, sum: 0 };
+    entry.count++; entry.scored += row.actual.scored ? 1 : 0; entry.sum += p;
+    buckets.set(b, entry);
+  }
+  const calibration = [...buckets].sort((a, b) => a[0] - b[0]).filter(([, e]) => e.count >= minBucket)
+    .map(([b, e]) => ({ range: `${b * 10}–${b * 10 + 10}%`, count: e.count, shown: +(e.sum / e.count * 100).toFixed(1), scored: +(e.scored / e.count * 100).toFixed(1) }));
+  const byDate = new Map();
+  for (const row of rows) byDate.set(row.date, [...(byDate.get(row.date) || []), row]);
+  let nights = 0, picks = 0, scored = 0, expected = 0;
+  for (const [, day] of byDate) {
+    // A night counts once it's essentially fully graded; one stuck row can't hide it.
+    const open = day.filter(row => row.status !== 'void');
+    if (!open.length || open.filter(row => row.status === 'graded').length / open.length < 0.9) continue;
+    const top = day.filter(row => row.status === 'graded').sort((a, b) => b.projections.goalProbability - a.projections.goalProbability).slice(0, topPerNight);
+    if (!top.length) continue;
+    nights++; picks += top.length;
+    scored += top.filter(row => row.actual.scored).length;
+    expected += top.reduce((sum, row) => sum + row.projections.goalProbability, 0);
+  }
+  const dates = graded.map(row => row.date).sort();
+  return {
+    schemaVersion: 1, sport: 'NHL', generatedAt: new Date(now).toISOString(),
+    firstDate: dates[0] || null, lastDate: dates.at(-1) || null,
+    counts: results?.counts || null,
+    topPicks: { perNight: topPerNight, nights, picks, scored, expectedRate: picks ? +(expected / picks * 100).toFixed(1) : null, scoredRate: picks ? +(scored / picks * 100).toFixed(1) : null },
+    calibration,
+    averageMiss: { shots: results?.metrics?.shots?.mae ?? null, points: results?.metrics?.points?.mae ?? null }
+  };
+}

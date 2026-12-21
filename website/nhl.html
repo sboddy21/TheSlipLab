@@ -1,13 +1,83 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The Slip Lab | NHL Ice Lab</title><meta name="description" content="Daily NHL matchup, player projection, market and live-game intelligence from The Slip Lab.">
-<link rel="stylesheet" href="./assets/site-header.css?v=20260830-premium4"><link rel="stylesheet" href="./assets/nhl-lab.css?v=20261002-goals2"><link rel="stylesheet" href="./assets/sports-notebook.css?v=20261104-notebook1"><link rel="stylesheet" href="./assets/vulnerability-boards.css?v=20261104-v1"><script src="./assets/member-data.js"></script><script defer src="./assets/site-header.js?v=20260921-nhl1"></script><script defer src="./assets/sports-notebook.js?v=20261104-notebook1"></script></head>
-<body class="tsl-nhl-page"><header class="nhl-topbar"><a class="nhl-brand" href="./index.html"><span>The Slip</span> Lab <b>NHL</b></a><div class="nhl-state"><i></i><span id="headerState">ICE FEED • CHECKING</span></div><a class="nhl-account" href="./account.html">My Account</a></header>
-<div class="nhl-shell"><aside class="nhl-sidebar"><div class="rink-mark" aria-hidden="true"><span></span></div><div class="side-label">NHL Ice Lab</div><nav id="workspaceNav">
-<button class="active" data-view="dashboard">Dashboard</button><button data-view="games">Game Matchups</button><button data-view="goals">Goal Scorer Model</button><button data-view="shots">Shots on Goal</button><button data-view="points">Points Model</button><button data-view="assists">Assists Model</button><div class="nav-label">Market tools</div><button data-view="totals">Game Totals</button><button data-view="odds">Odds Board</button><button data-view="movement">Biggest Movers</button><div class="nav-label">Live ice</div><button data-view="live"><i class="live-dot"></i>Live Goal Tracker</button><button data-view="results">Results</button></nav>
-<div class="side-foot"><i></i><div><strong>NHL-only data</strong><small id="sideUpdated">Checking freshness</small></div></div></aside>
-<main><div class="mobile-nav"><label for="mobileView">NHL Tool</label><select id="mobileView"><option value="dashboard">Dashboard</option><option value="games">Game Matchups</option><option value="goals">Goal Scorer Model</option><option value="shots">Shots on Goal</option><option value="points">Points Model</option><option value="assists">Assists Model</option><option value="totals">Game Totals</option><option value="odds">Odds Board</option><option value="movement">Biggest Movers</option><option value="live">Live Goal Tracker</option><option value="results">Results</option></select></div>
-<header class="view-head"><div><div class="eyebrow">THE SLIP LAB / NHL</div><h1 id="viewTitle">Ice Lab</h1><p id="viewDescription">Tonight’s slate, deployment signals, and matchup intelligence.</p></div><div class="date-control"><span>Game date</span><button id="prevDate" aria-label="Previous date">‹</button><input id="gameDate" type="date"><button id="nextDate" aria-label="Next date">›</button><button id="todayDate">Today</button></div></header>
-<div id="globalNotice" class="notice loading">Loading verified NHL data…</div><section id="viewRoot" aria-live="polite"></section>
-<footer><span>Models are informational, not guarantees.</span><a href="./disclaimer.html">Responsible gaming &amp; disclaimer</a></footer></main></div>
-<script type="module" src="./assets/nhl-lab.js?v=20261104-vulnerability1"></script><script defer src="./assets/nfl-coming-soon.js?v=20260927-daily"></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NHL · The Slip Lab</title>
+<meta name="description" content="Tonight's NHL goal scorer, shots and points projections, live scores and a graded track record.">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script src="/assets/member-data.js"></script>
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/nhl.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="nhl">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="nhl"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta" id="pageDate">Today</p>
+        <h1 class="tsl-h1">NHL</h1>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <span class="tsl-badge" id="checksBadge" hidden></span>
+        <button class="tsl-btn" type="button" id="refresh">Refresh</button>
+      </div>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main">
+        <div class="tsl-row" role="group" aria-label="Choose a view">
+          <button class="tsl-pill" type="button" data-view="goals" aria-pressed="true">Goal scorers</button>
+          <button class="tsl-pill" type="button" data-view="shots" aria-pressed="false">Shots</button>
+          <button class="tsl-pill" type="button" data-view="points" aria-pressed="false">Points</button>
+          <button class="tsl-pill" type="button" data-view="games" aria-pressed="false">Games</button>
+        </div>
+        <div class="tsl-row" id="playerControls" hidden>
+          <label class="tsl-field">Game
+            <select class="tsl-select" id="gameFilter"><option value="all">All upcoming games</option></select>
+          </label>
+          <label class="tsl-field">Find a skater or team
+            <input class="tsl-input" id="search" type="search" placeholder="e.g. Hagel or TBL" autocomplete="off">
+          </label>
+        </div>
+        <div class="tsl-skeleton" id="boardSkeleton" aria-hidden="true"></div>
+        <div class="tsl-stack" id="boardList" aria-live="polite"></div>
+        <p class="tsl-fine">Percentages and averages are the model's estimates for tonight, not sportsbook prices. Skaters with fewer than 5 games this season aren't ranked. Lineups aren't confirmed: a scratched or injured skater can still appear until the next refresh.</p>
+      </div>
+
+      <aside class="tsl-split__side">
+        <div class="tsl-card tsl-card--dark" id="recordCard" hidden>
+          <p class="tsl-meta">Top 5 goal chances each night</p>
+          <p class="tsl-stat__value tsl-stat__value--md tsl-mt-1" id="recordValue"></p>
+          <p class="tsl-text tsl-mt-1" id="recordMeta"></p>
+        </div>
+        <div class="tsl-card" id="calibrationCard" hidden>
+          <h2 class="tsl-h3">Do the percentages hold up?</h2>
+          <p class="tsl-meta tsl-mt-1">Chance shown before the game, and how often those skaters actually scored.</p>
+          <dl class="tsl-kv tsl-mt-2" id="calibrationList"></dl>
+        </div>
+        <div class="tsl-card">
+          <h2 class="tsl-h3">How these numbers work</h2>
+          <p class="tsl-text tsl-mt-1">Each skater's goals, shots and assists per game this season, adjusted for ice time, set tonight's estimates. Rosters and live scores come from the NHL's own feeds. The model doesn't yet account for the opposing goalie or defense, line changes or injuries announced after the last refresh.</p>
+          <p class="tsl-fine tsl-mt-1">Every estimate is saved before puck drop and graded from the final box score. Research, not betting advice.</p>
+        </div>
+      </aside>
+    </div>
+
+    <tsl-sponsor></tsl-sponsor>
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>

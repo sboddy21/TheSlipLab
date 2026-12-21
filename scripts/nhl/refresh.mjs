@@ -1,4 +1,4 @@
-import { updateNhlResults, collectNhlFinals } from './results.mjs';
+import { updateNhlResults, collectNhlFinals, summarizeNhlRecord } from './results.mjs';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { easternDate } from './core.mjs';
@@ -21,6 +21,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const results = { ...updateNhlResults(previous, board, boxes), errors };
     await fs.writeFile(new URL(resultsUrl.href + '.tmp'), JSON.stringify(results, null, 2) + '\n');
     await fs.rename(new URL(resultsUrl.href + '.tmp'), resultsUrl);
+    const recordUrl = new URL('../../website/data/nhl_record.json', import.meta.url);
+    await fs.writeFile(new URL(recordUrl.href + '.tmp'), JSON.stringify(summarizeNhlRecord(results), null, 2) + '\n');
+    await fs.rename(new URL(recordUrl.href + '.tmp'), recordUrl);
     console.log(JSON.stringify({ results: results.counts, settlementErrors: errors.length }));
     console.log(JSON.stringify({ date: board.date, status: board.status, ...board.counts }));
   } catch (error) {

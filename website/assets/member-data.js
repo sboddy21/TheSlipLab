@@ -48,6 +48,8 @@
 
   const feedIssues = new Map();
   function showFeedStatus(input, response) {
+    // Rebuilt pages (assets/tsl) explain data problems in their own notice.
+    if (document.getElementById("pageNotice")) return;
     const file = dataFile(input);
     const freshness = response.headers?.get("X-Data-Freshness");
     if (response.status === 503) feedIssues.set(file, "unavailable");

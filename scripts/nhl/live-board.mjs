@@ -2,6 +2,22 @@ import { fetchNhlSeasonSkaters } from './stats.mjs';
 import { currentSeasonStart } from '../../website/lib/current-season.mjs';
 import { NHL_API, NHL_STATS, easternDate, normalizeGame, projectionFor, projectGameTotal, isLive, isFinal } from './core.mjs';
 
+// Scorer names come from the game's own roster list, so every scorer is named
+// (not only skaters with a projection). Unknown scorers stay unnamed.
+export function goalsFromPlay(play, game) {
+  const roster = new Map((play.rosterSpots || []).map(spot => [String(spot.playerId), `${spot.firstName?.default || ''} ${spot.lastName?.default || ''}`.trim()]));
+  return (play.plays || []).filter(item => item.typeDescKey === 'goal').map(item => {
+    const home = item.details?.eventOwnerTeamId === game.home.id;
+    return {
+      eventId: item.eventId, gameId: game.gameId, period: item.periodDescriptor?.number,
+      timeInPeriod: item.timeInPeriod, playerId: item.details?.scoringPlayerId,
+      playerName: roster.get(String(item.details?.scoringPlayerId)) || null,
+      team: home ? game.home.abbreviation : game.away.abbreviation,
+      teamId: item.details?.eventOwnerTeamId, awayScore: item.details?.awayScore, homeScore: item.details?.homeScore
+    };
+  });
+}
+
 export async function buildBoard({ date = easternDate(), fetcher = fetch } = {}) {
 async function json(url) {
   const response = await fetcher(url, { headers: { Accept: 'application/json', 'User-Agent': 'TheSlipLab/1.0' }, signal: AbortSignal.timeout(20000) });
@@ -55,14 +71,6 @@ async function roster(abbreviation) {
   } catch { return []; }
 }
 
-function goalsFromPlay(play, game) {
-  return (play.plays || []).filter(item => item.typeDescKey === 'goal').map(item => ({
-    eventId: item.eventId, gameId: game.gameId, period: item.periodDescriptor?.number,
-    timeInPeriod: item.timeInPeriod, playerId: item.details?.scoringPlayerId,
-    playerName: item.details?.eventOwnerTeamId === game.home.id ? game.home.name : game.away.name,
-    teamId: item.details?.eventOwnerTeamId, awayScore: item.details?.awayScore, homeScore: item.details?.homeScore
-  }));
-}
 
 async function liveDetails(games) {
   const goals = [], leaders = [];
@@ -104,7 +112,7 @@ async function liveDetails(games) {
     return { ...matchup, ...projectGameTotal(players, matchup, totals.get(`${game.away.abbreviation}@${game.home.abbreviation}`)) };
   });
   const names = new Map(players.map(player => [String(player.playerId), player.playerName]));
-  live.goals = live.goals.map(goal => ({ ...goal, playerName: names.get(String(goal.playerId)) || goal.playerName }));
+  live.goals = live.goals.map(goal => ({ ...goal, playerName: goal.playerName || names.get(String(goal.playerId)) || null }));
   return {
     schemaVersion: 2, sport: 'NHL', date, generatedAt, source: 'NHL public schedule, roster, gamecenter and stats feeds; ESPN market totals',
     status: games.length ? 'available' : 'no_games', historySeason: history.seasonId, season: history.seasonId, baselineMode: 'current_season',
