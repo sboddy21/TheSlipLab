@@ -12,6 +12,10 @@ concurrency:
 
 jobs:
   build-called-it-queue:
+    # X posting is switched off until it is rebuilt on the new numbers.
+    # To turn it back on: Settings > Secrets and variables > Actions >
+    # Variables > New repository variable X_POSTING_ENABLED = true.
+    if: vars.X_POSTING_ENABLED == 'true'
     runs-on: ubuntu-latest
     env:
       TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}

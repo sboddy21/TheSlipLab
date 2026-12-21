@@ -1,17 +1,6 @@
 name: The Slip Lab X Auto Posts
 
 on:
-  schedule:
-    - cron: "35 13 * * *"
-    - cron: "5 16 * * *"
-    - cron: "5 19 * * *"
-    - cron: "5 22 * * *"
-    - cron: "30 2 * * *"
-    # 1:30 a.m. Eastern: EDT and EST windows. Queue logic posts only in the 1 a.m. ET hour.
-    - cron: "30 5 * * *"
-    - cron: "30 6 * * *"
-    # 5:30/6:30 a.m. Eastern retry. Duplicate protection prevents a second post.
-    - cron: "30 10 * * *"
   workflow_dispatch:
     inputs:
       slot:
@@ -32,6 +21,10 @@ concurrency:
 
 jobs:
   post-x-content:
+    # X posting is switched off until it is rebuilt on the new numbers.
+    # To turn it back on: Settings > Secrets and variables > Actions >
+    # Variables > New repository variable X_POSTING_ENABLED = true.
+    if: vars.X_POSTING_ENABLED == 'true'
     runs-on: ubuntu-latest
     env:
       TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}

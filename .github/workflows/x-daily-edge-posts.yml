@@ -1,10 +1,6 @@
 name: The Slip Lab Daily Edge Posts
 
 on:
-  schedule:
-    # 11:20 a.m. Eastern window. Posts live when X_DRY_RUN is false.
-    - cron: "20 15 * * *"
-    - cron: "20 16 * * *"
   workflow_dispatch:
 
 permissions:
@@ -16,6 +12,10 @@ concurrency:
 
 jobs:
   build-daily-edge-posts:
+    # X posting is switched off until it is rebuilt on the new numbers.
+    # To turn it back on: Settings > Secrets and variables > Actions >
+    # Variables > New repository variable X_POSTING_ENABLED = true.
+    if: vars.X_POSTING_ENABLED == 'true'
     runs-on: ubuntu-latest
     env:
       TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
