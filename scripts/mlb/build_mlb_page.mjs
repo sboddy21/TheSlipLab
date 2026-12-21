@@ -6,6 +6,7 @@
 // no 0-100 composite scores.
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { canonical, windRelative } from './build_mlb_parks.mjs';
 
 const TEAM_ABBR = {
   'Arizona Diamondbacks': 'ARI', 'Athletics': 'ATH', 'Oakland Athletics': 'ATH', 'Atlanta Braves': 'ATL', 'Baltimore Orioles': 'BAL',
@@ -56,12 +57,14 @@ export function bullpenSummary(relievers) {
   };
 }
 
-export function buildMlbPage({ games, matchups, tracking, homeRuns, cards, pitchDamage, zones, bullpen, weather, decision, now = Date.now() }) {
+export function buildMlbPage({ games, matchups, tracking, homeRuns, cards, pitchDamage, zones, bullpen, weather, decision, parks, now = Date.now() }) {
   const byId = rows => new Map(list(rows).map(row => [String(row.playerId ?? row.mlbId ?? row.id), row]));
   const trackingById = byId(tracking?.players), hrById = byId(homeRuns), cardById = byId(cards?.players), pitchById = byId(pitchDamage?.players), decisionById = byId(decision?.allPlayers);
   const hitterZones = zones?.players || {}, pitcherZones = zones?.pitchers || {};
   const zoneFor = (map, id) => map[String(id)] || list(map).find(z => String(z.playerId ?? z.mlbId) === String(id));
-  const weatherByVenue = new Map(list(weather?.weather).map(w => [w.venue, w]));
+  const weatherByVenue = new Map(list(weather?.weather).map(w => [canonical(w.venue), w]));
+  const parkByVenue = new Map(list(parks?.parks).map(p => [canonical(p.name), p]));
+  const parksUsed = {};
   const relieversByTeam = new Map();
   for (const p of list(bullpen?.players)) relieversByTeam.set(p.team, [...(relieversByTeam.get(p.team) || []), p]);
   const matchupByGame = new Map(list(matchups?.games).map(g => [String(g.gamePk), g]));
@@ -69,7 +72,9 @@ export function buildMlbPage({ games, matchups, tracking, homeRuns, cards, pitch
   const pitchers = {}, players = [], cardData = {};
   const gameRows = list(games?.games).map(game => {
     const m = matchupByGame.get(String(game.gamePk)) || {};
-    const w = weatherByVenue.get(game.venue);
+    const w = weatherByVenue.get(canonical(game.venue));
+    const park = parkByVenue.get(canonical(game.venue));
+    if (park) parksUsed[park.name] = { name: park.name, roof: park.roof, elevation: park.elevation, azimuth: park.azimuth, dimensions: park.dimensions, wall: park.wall, outline: park.outline };
     for (const side of ['away', 'home']) {
       const p = m[`${side}Pitcher`];
       if (p?.id && !pitchers[p.id]) {
@@ -82,10 +87,14 @@ export function buildMlbPage({ games, matchups, tracking, homeRuns, cards, pitch
     return {
       id: String(game.gamePk), start: game.gameDate, status: game.status, state: game.abstractStatus === 'Final' ? 'post' : game.abstractStatus === 'Live' ? 'in' : 'pre',
       inning: game.abstractStatus === 'Live' ? `${game.inningHalf || ''} ${game.currentInning || ''}`.trim() : null,
-      venue: game.venue,
+      venue: game.venue, park: park?.name || null,
       away: { name: game.awayTeam, abbr: abbr(game.awayTeam), score: num(game.awayScore), pitcherId: m.awayPitcher?.id ? String(m.awayPitcher.id) : null, lineup: game.awayLineupStatus || null, bullpen: bullpenSummary(relieversByTeam.get(game.awayTeam) || []) },
       home: { name: game.homeTeam, abbr: abbr(game.homeTeam), score: num(game.homeScore), pitcherId: m.homePitcher?.id ? String(m.homePitcher.id) : null, lineup: game.homeLineupStatus || null, bullpen: bullpenSummary(relieversByTeam.get(game.homeTeam) || []) },
-      weather: w ? { tempF: num(w.temp), windMph: num(w.windSpeed), windFrom: w.windCompass || null, humidity: num(w.humidity) } : null,
+      weather: w && num(w.temp) !== null ? {
+        tempF: num(w.temp), windMph: num(w.windSpeed), windFrom: w.windCompass || null, windFromDeg: num(w.windDirection), humidity: num(w.humidity),
+        precipChance: num(w.precipChance), forecastFor: w.forecastFor || null,
+        wind: windRelative(num(w.windDirection), num(park?.azimuth), num(w.windSpeed))
+      } : null,
       _hitters: m.hitters || {}
     };
   });
@@ -129,7 +138,7 @@ export function buildMlbPage({ games, matchups, tracking, homeRuns, cards, pitch
     page: {
       schemaVersion: 1, sport: 'MLB', date: games?.date, generatedAt: new Date(now).toISOString(),
       probabilitiesAt: tracking?.generatedAt || null, hrModel: list(tracking?.players)[0]?.probabilityModel || 'raw',
-      games: gameRows, pitchers, players: rankHr
+      games: gameRows, pitchers, players: rankHr, parks: parksUsed, parkAngles: parks?.angles || null
     },
     cards: { schemaVersion: 1, sport: 'MLB', date: games?.date, generatedAt: new Date(now).toISOString(), players: cardData }
   };
@@ -143,7 +152,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { page, cards } = buildMlbPage({
     games, matchups: await read('game_pitcher_matchups.json'), tracking: await read('hr_probability_tracking.json'),
     homeRuns: await read('mlb_home_runs.json', []), cards: await read('player_card_data.json'), pitchDamage: await read('pitch_type_damage.json'),
-    zones: await read('statcast_zones.json'), bullpen: await read('bullpen_relievers.json'), weather: await read('mlb_weather.json'), decision: await read('hr_decision_center.json')
+    zones: await read('statcast_zones.json'), bullpen: await read('bullpen_relievers.json'), weather: await read('mlb_weather.json'), decision: await read('hr_decision_center.json'), parks: await read('mlb_parks.json')
   });
   for (const [file, payload] of [['mlb_page.json', page], ['mlb_cards.json', cards]]) {
     const target = new URL(file, data);

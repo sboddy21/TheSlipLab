@@ -127,8 +127,9 @@ function parseCsv(text) {
 }
 
 // Spray chart from the same pitch log: where each ball put in play landed.
-// Statcast hit coordinates put home plate near (125.42, 198.27), with y
-// shrinking toward the outfield. Angle < 0 is the left-field side.
+// Statcast hit coordinates: home plate near (125.42, 203), y shrinking toward
+// the outfield, about 2.39 ft per unit (fitted to Statcast's own measured
+// distances). Angle < 0 is the left-field side.
 export const SPRAY_POINTS = 150;
 const SPRAY_TYPE = { out: 0, single: 1, extra: 2, hr: 3 };
 export function sprayType(row) {
@@ -139,7 +140,7 @@ export function sprayType(row) {
   return SPRAY_TYPE.out;
 }
 export function sprayAngle(x, y) {
-  return Math.atan2(x - 125.42, 198.27 - y) * 180 / Math.PI;
+  return Math.atan2(x - 125.42, 203 - y) * 180 / Math.PI;
 }
 export function buildSpray(rows) {
   const balls = rows

@@ -705,6 +705,7 @@ const allSteps = [
   ["Canonical Ownership Check", "node scripts/validate_mlb_home_runs_ownership.cjs"],
 
   ["MLB Today", "node scripts/mlb/fetch_mlb_today.js"],
+  ["Ballparks", "node scripts/mlb/build_mlb_parks.mjs"],
   ["MLB Player Pool", "node scripts/mlb/build_mlb_player_pool.js"],
   ["Live HR Results", "node scripts/mlb/build_hr_results.js"],
   ["HR Power Profiles", "node scripts/mlb/build_hr_power_profiles.js"],
@@ -743,6 +744,7 @@ const allSteps = [
 
 const pulseLabels = new Set([
   "Live HR Results",
+  "Ballparks",
   "Weather Board",
   "Market Odds",
   "HR Decision Center",

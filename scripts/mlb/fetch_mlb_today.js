@@ -152,11 +152,30 @@ async function mapWithConcurrency(items, limit, mapper) {
   return results;
 }
 
+// MLB's own ballpark data: coordinates, orientation, roof and fence distances.
+function venueInfo(venue) {
+  const location = venue?.location || {};
+  const field = venue?.fieldInfo || {};
+  const number = value => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
+  return {
+    lat: number(location.defaultCoordinates?.latitude),
+    lon: number(location.defaultCoordinates?.longitude),
+    azimuth: number(location.azimuthAngle),
+    elevation: number(location.elevation),
+    roof: field.roofType || null,
+    turf: field.turfType || null,
+    dimensions: {
+      leftLine: number(field.leftLine), left: number(field.left), leftCenter: number(field.leftCenter),
+      center: number(field.center), rightCenter: number(field.rightCenter), right: number(field.right), rightLine: number(field.rightLine)
+    }
+  };
+}
+
 async function main() {
   const date = todayET();
 
   const url =
-    `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${date}&hydrate=probablePitcher,venue`;
+    `https://statsapi.mlb.com/api/v1/schedule?sportId=1&date=${date}&hydrate=probablePitcher,venue(location,fieldInfo)`;
 
   console.log("Fetching MLB games for", date);
 
@@ -194,6 +213,7 @@ async function main() {
 
       venue: safe(game.venue?.name),
       venueId: game.venue?.id ?? null,
+      venueInfo: venueInfo(game.venue),
 
       matchup: `${safe(game.teams?.away?.team?.name)} at ${safe(game.teams?.home?.team?.name)}`,
 

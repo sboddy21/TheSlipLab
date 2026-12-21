@@ -48,8 +48,34 @@ export function zoneCell(slg, ab) {
   return { text: avg3(slg), level };
 }
 
-// Spray chart geometry: Statcast hit coordinates, home plate near (125.42, 198.27).
-export const HOME = [125.42, 198.27];
+// Statcast hit coordinates to feet from home plate (x toward right field,
+// y toward center): home near (125.42, 203), 2.39 ft per unit, fitted to
+// Statcast's own measured distances. The same space the park outlines use.
+export const HOME = [125.42, 203];
+export const FEET_PER_UNIT = 2.39;
+export const toFeet = ([x, y]) => [(x - HOME[0]) * FEET_PER_UNIT, (HOME[1] - y) * FEET_PER_UNIT];
+export const DEFAULT_ANGLES = Array.from({ length: 61 }, (_, i) => -45 + 1.5 * i);
+
+// Points of a park's wall in feet; a plain 330/400/330 field when unknown.
+export function wallPoints(park, angles = DEFAULT_ANGLES) {
+  const wall = park?.wall?.length === angles.length ? park.wall : angles.map(a => 330 + 70 * Math.cos(a * Math.PI / 90));
+  return angles.map((a, i) => [wall[i] * Math.sin(a * Math.PI / 180), wall[i] * Math.cos(a * Math.PI / 180)]);
+}
+
+// MLB's fence distances, left to right, for the labels.
+export function dimensionLabels(park) {
+  const d = park?.dimensions || {};
+  return [['LF', d.leftLine, -45], ['LC', d.leftCenter, -22.5], ['CF', d.center, 0], ['RC', d.rightCenter, 22.5], ['RF', d.rightLine, 45]]
+    .filter(([, feet]) => Number.isFinite(feet)).map(([label, feet, angle]) => ({ label, feet, angle }));
+}
+
+export function weatherLine(game, park) {
+  const w = game.weather;
+  if (park?.roof === 'Dome') return 'Indoors (dome)';
+  if (!w) return 'No forecast yet';
+  const wind = w.wind ? (w.wind.text === 'Calm' ? `calm (${Math.round(w.windMph)} mph)` : `${Math.round(w.windMph)} mph, ${w.wind.text.toLowerCase()}`) : `${Math.round(w.windMph ?? 0)} mph`;
+  return `${Math.round(w.tempF)}°F, wind ${wind}${w.precipChance != null ? `, ${Math.round(w.precipChance)}% chance of rain` : ''}${park?.roof === 'Retractable' ? ' (retractable roof: may be closed)' : ''}`;
+}
 export const SPRAY_KINDS = ['Out', 'Single', 'Double or triple', 'Home run'];
 export function sprayView(spray) {
   if (!spray?.points?.length) return null;
@@ -61,7 +87,7 @@ export function sprayView(spray) {
 }
 
 // Plain facts behind the pick, all from the data on the card.
-export function whyFacts(player, card, pitcher, game, rank, total) {
+export function whyFacts(player, card, pitcher, game, rank, total, park = null) {
   const facts = [];
   if (player.hrChance != null) facts.push(`${fixed(player.hrChance)}% chance to homer${rank ? `, #${rank} of ${total} hitters in games that haven't started` : ''}.`);
   const s = card?.season;
@@ -71,7 +97,7 @@ export function whyFacts(player, card, pitcher, game, rank, total) {
   if (sp) facts.push(`Against ${hand === 'L' ? 'left' : 'right'}-handed pitching: ${avg3(sp.ops)} OPS and ${sp.hr} HR in ${sp.pa} PA.`);
   if (pitcher?.stats) facts.push(`${pitcher.name} allows ${fixed(pitcher.stats.hrPer9, 2)} home runs per 9 innings (${pitcher.stats.homeRuns} in ${pitcher.stats.innings} IP).`);
   if (card?.statcast) facts.push(`Barrels on ${pct1(card.statcast.barrel)} of batted balls, ${fixed(card.statcast.exitVelo)} mph average exit velocity (Statcast, last ${card.statcast.windowDays} days).`);
-  if (game?.weather) facts.push(`Forecast at ${game.venue}: ${weather(game.weather)}.`);
+  if (game?.weather || park?.roof === 'Dome') facts.push(`${game.venue}: ${weatherLine(game, park)}.`);
   return facts;
 }
 export const weather = w => [w.tempF != null ? `${Math.round(w.tempF)}°F` : null, w.windMph != null ? `wind ${Math.round(w.windMph)} mph${w.windFrom ? ` from ${w.windFrom}` : ''}` : null, w.humidity != null ? `${Math.round(w.humidity)}% humidity` : null].filter(Boolean).join(', ');
@@ -95,21 +121,65 @@ const svg = (tag, attrs = {}, children = []) => {
   return node;
 };
 
-function sprayChart(name, spray) {
+// A ballpark in feet: fair territory, infield, MLB's fence distances, and
+// optional batted balls and wind arrow. SVG y runs down, so y is negated.
+function parkSvg(park, angles, { label, dots = [], wind = null, small = false } = {}) {
+  const wall = wallPoints(park, angles || undefined);
+  const xy = ([x, y]) => `${x.toFixed(1)} ${(-y).toFixed(1)}`;
+  const fair = `M 0 0 L ${wall.map(xy).join(' L ')} Z`;
+  const base = 90 / Math.SQRT2;
+  const children = [
+    svg('path', { class: 'tsl-spray__grass', d: fair }),
+    svg('path', { class: 'tsl-spray__line', d: `M 0 0 L ${xy([95 * Math.sin(-Math.PI / 4), 95 * Math.cos(Math.PI / 4)])} A 95 95 0 0 1 ${xy([95 * Math.sin(Math.PI / 4), 95 * Math.cos(Math.PI / 4)])} Z` }),
+    svg('path', { class: 'tsl-spray__line', d: `M 0 0 L ${base} ${-base} L 0 ${-2 * base} L ${-base} ${-base} Z` }),
+    svg('path', { class: 'tsl-park__wall', d: `M ${wall.map(xy).join(' L ')}` })
+  ];
+  for (const [x, y, t] of dots) {
+    const [fx, fy] = toFeet([x, y]);
+    children.push(svg('circle', { class: `tsl-spray__dot tsl-spray__dot--${t}`, cx: fx.toFixed(1), cy: (-fy).toFixed(1), r: t === 3 ? 8 : 6 }));
+  }
+  if (!small || !dots.length) for (const d of dimensionLabels(park)) {
+    const pole = Math.abs(d.angle) === 45, r = d.feet + (pole ? 8 : 26), rad = d.angle * Math.PI / 180;
+    const x = r * Math.sin(rad) + (pole ? Math.sign(d.angle) * 14 : 0);
+    children.push(svg('text', { class: 'tsl-park__label', x: x.toFixed(1), y: (-r * Math.cos(rad)).toFixed(1), 'text-anchor': pole ? (d.angle < 0 ? 'end' : 'start') : 'middle' }, document.createTextNode(String(d.feet))));
+  }
+  if (wind && wind.text !== 'Calm') {
+    // Arrow pointing the way the wind blows, relative to the field (0 = out to center).
+    children.push(svg('g', { class: 'tsl-park__wind', transform: `translate(0 -215) rotate(${wind.angle})` }, [
+      svg('line', { x1: 0, y1: 55, x2: 0, y2: -45 }),
+      svg('path', { d: 'M -18 -30 L 0 -62 L 18 -30 Z' })
+    ]));
+  }
+  return svg('svg', { class: 'tsl-spray', viewBox: '-395 -470 790 500', role: 'img', 'aria-label': label }, children);
+}
+
+function sprayChart(name, spray, park, angles) {
   const view = sprayView(spray);
   if (!view) return el('p', { class: 'tsl-meta', text: state.spray ? 'No batted-ball locations yet this season.' : 'Loading…' });
-  const [hx, hy] = HOME, r = 160, d = r / Math.SQRT2, base = 25.5;
-  const field = svg('svg', { class: 'tsl-spray', viewBox: '-10 0 271 207', role: 'img', 'aria-label': `${name} spray chart: ${view.split.map(([k, v]) => `${k.toLowerCase()} ${v}`).join(', ')}` }, [
-    svg('path', { class: 'tsl-spray__grass', d: `M ${hx} ${hy} L ${hx - d} ${hy - d} A ${r} ${r} 0 0 1 ${hx + d} ${hy - d} Z` }),
-    svg('path', { class: 'tsl-spray__line', d: `M ${hx - d} ${hy - d} L ${hx} ${hy} L ${hx + d} ${hy - d} A ${r} ${r} 0 0 0 ${hx - d} ${hy - d}` }),
-    svg('path', { class: 'tsl-spray__line', d: `M ${hx} ${hy} L ${hx + base} ${hy - base} L ${hx} ${hy - 2 * base} L ${hx - base} ${hy - base} Z` }),
-    ...view.points.map(([x, y, t]) => svg('circle', { class: `tsl-spray__dot tsl-spray__dot--${t}`, cx: x, cy: y, r: t === 3 ? 3.2 : 2.4 }))
-  ]);
+  const field = parkSvg(park, angles, { label: `${name} spray chart${park ? ` on ${park.name}` : ''}: ${view.split.map(([k, v]) => `${k.toLowerCase()} ${v}`).join(', ')}`, dots: view.points, small: true });
   return el('div', { class: 'tsl-spray-wrap' }, [field, el('div', { class: 'tsl-stack' }, [
     el('div', { class: 'tsl-tiles' }, view.split.map(([k, v]) => tile(k, v))),
     el('div', { class: 'tsl-legend' }, SPRAY_KINDS.map((k, i) => el('span', {}, [el('span', { class: `tsl-swatch tsl-swatch--${i}` }), k]))),
-    el('p', { class: 'tsl-fine', text: `His ${view.shown === view.total ? view.total : `latest ${view.shown} of ${view.total}`} balls in play this season (Statcast). Pull, center and opposite field use all ${view.total}.${view.thin ? ' Small sample so far.' : ''}` })
+    el('p', { class: 'tsl-fine', text: `His ${view.shown === view.total ? view.total : `latest ${view.shown} of ${view.total}`} balls in play this season (Statcast), from every park he played in, drawn on ${park ? `tonight's park, ${park.name}` : 'a standard field'}. Pull, center and opposite field use all ${view.total}.${view.thin ? ' Small sample so far.' : ''}` })
   ])]);
+}
+
+function parkCard(game, now) {
+  const page = state.page, park = page.parks?.[game.park] || null, w = game.weather;
+  const dims = dimensionLabels(park);
+  const st = gameState(game, now);
+  const when = st === 'pre' ? timeET(game.start) : st === 'post' ? 'Final' : 'Live';
+  const dome = park?.roof === 'Dome';
+  return el('article', { class: 'tsl-card tsl-card--tight tsl-stack' }, [
+    el('div', {}, [el('h3', { class: 'tsl-h3', text: `${game.away.name} at ${game.home.name}` }),
+      el('p', { class: 'tsl-meta', text: `${when} · ${game.venue}${park?.roof ? ` · ${park.roof === 'Open' ? 'open air' : park.roof === 'Dome' ? 'dome' : 'retractable roof'}` : ''}${park?.elevation ? ` · ${Math.round(park.elevation).toLocaleString()} ft elevation` : ''}` })]),
+    parkSvg(park, page.parkAngles, { label: `${game.venue}: ${dims.map(d => `${d.label} ${d.feet} feet`).join(', ')}${w?.wind && !dome ? `. Wind ${w.wind.text.toLowerCase()}` : ''}`, wind: dome ? null : w?.wind }),
+    el('div', { class: 'tsl-tiles' }, dome ? [tile('Roof', 'Dome'), tile('Weather', 'Indoors')] : w ? [
+      tile('Temp', `${Math.round(w.tempF)}°F`), tile('Wind', `${Math.round(w.windMph)} mph`), tile('Rain chance', w.precipChance != null ? `${Math.round(w.precipChance)}%` : '—'), tile('Humidity', `${Math.round(w.humidity)}%`)
+    ] : [tile('Weather', 'No forecast yet')]),
+    el('p', { class: 'tsl-text', text: dome ? 'Played indoors, so wind and rain don’t apply.' : w ? `${w.wind ? `Wind: ${w.wind.text.toLowerCase()}${w.windFrom ? ` (from the ${w.windFrom})` : ''}.` : ''}${park?.roof === 'Retractable' ? ' Retractable roof: if it’s closed, none of this applies.' : ''}` : '' }),
+    el('p', { class: 'tsl-fine', text: `${dims.length ? `Fences (MLB): ${dims.map(d => `${d.label} ${d.feet}`).join(' · ')}. ` : ''}${park?.outline === 'traced' ? 'Outline traced from the real park.' : park?.outline === 'from MLB distances' ? 'Outline drawn from MLB’s fence distances.' : 'Outline not available; standard field shown.'}${w?.forecastFor ? ` Forecast for ${timeET(w.forecastFor)}.` : w ? ' Conditions at the last update.' : ''}` })
+  ]);
 }
 
 function zoneMap(title, grid, caption) {
@@ -145,7 +215,7 @@ function openCard(playerId) {
     ]),
     el('nav', { class: 'tsl-jump', 'aria-label': 'Card sections' }, jumps.map(([id, label]) => el('a', { href: `#card-${id}`, text: label }))),
     el('div', { class: 'tsl-dialog__body' }, !card ? [el('p', { class: 'tsl-meta', text: 'Loading the card…' })] : [
-      section('card-why', `Why ${p.name.split(' ').slice(-1)[0]}`, el('ul', { class: 'tsl-stack tsl-text' }, whyFacts(p, card, pitcher, game, hrRank, ranked.length).map(f => el('li', { text: f })))),
+      section('card-why', `Why ${p.name.split(' ').slice(-1)[0]}`, el('ul', { class: 'tsl-stack tsl-text' }, whyFacts(p, card, pitcher, game, hrRank, ranked.length, page.parks?.[game.park]).map(f => el('li', { text: f })))),
       section('card-season', 'Season', el('div', { class: 'tsl-tiles' }, [
         tile('HR', s?.hr ?? '—'), tile('AVG', avg3(s?.avg)), tile('OBP', avg3(s?.obp)), tile('SLG', avg3(s?.slg)), tile('OPS', avg3(s?.ops)), tile('ISO', avg3(s?.iso)), tile('PA', s?.pa ?? '—'),
         tile('Exp. hits', fixed(p.expHits, 2)), tile('Exp. TB', fixed(p.expTb, 2))
@@ -160,8 +230,9 @@ function openCard(playerId) {
         zoneMap(pitcher ? `${pitcher.name}: slugging allowed` : 'Starter not announced', pitcher?.zones, 'Where this pitcher gets hit.')
       ]), el('div', { class: 'tsl-legend' }, ['Under .300', '.300+', '.450+', '.600+', '.800+'].map((t, i) => el('span', { class: `tsl-zone tsl-zone--${i}`, text: t })).concat(el('span', { class: 'tsl-zone tsl-zone--thin', text: 'Under 5 AB' }))),
         el('p', { class: 'tsl-fine', text: 'A 5×5 grid of the strike zone and its edges, from Statcast pitch locations. Hover a cell for at-bats and home runs.' })),
-      section('card-spray', 'Spray chart', sprayChart(p.name, state.spray?.players?.[p.id])),
-      section('card-park', 'Park and weather', kv([['Ballpark', game.venue], ['Forecast', game.weather ? weather(game.weather) : 'No forecast yet'], ['First pitch', timeET(game.start)]])),
+      section('card-spray', 'Spray chart', sprayChart(p.name, state.spray?.players?.[p.id], page.parks?.[game.park], page.parkAngles)),
+      section('card-park', 'Park and weather', kv([['Ballpark', game.venue], ['Weather', weatherLine(game, page.parks?.[game.park])], ['First pitch', timeET(game.start)],
+        ['Fences (MLB)', dimensionLabels(page.parks?.[game.park]).map(d => `${d.label} ${d.feet}`).join(' · ') || null]])),
       section('card-bullpen', `${oppSide.name} bullpen`, oppSide.bullpen ? [el('div', { class: 'tsl-tiles' }, [tile('Bullpen ERA', fixed(oppSide.bullpen.era, 2)), tile('HR/9', fixed(oppSide.bullpen.hrPer9, 2)), tile('Innings', fixed(oppSide.bullpen.innings, 1))]),
         oppSide.bullpen.mostHomers.length ? table(['Most homer-prone (10+ IP)', 'IP', 'HR', 'HR/9'], oppSide.bullpen.mostHomers.map(x => [`${x.name} (${x.hand})`, x.innings, x.homeRuns, fixed(x.hrPer9, 2)])) : null].filter(Boolean) : el('p', { class: 'tsl-meta', text: 'No bullpen data yet.' })),
       section('card-lineup', 'Lineup', kv([['Batting', card.lineup.spot ? `${card.lineup.spot}${card.lineup.confirmed ? ' (confirmed)' : ' (projected)'}` : 'Not posted'], ['Expected plate appearances', fixed(card.lineup.expectedPa, 2)], ['Bats ahead of him', card.lineup.before], ['Bats behind him', card.lineup.after]])),
@@ -190,7 +261,7 @@ function gameCard(game, now) {
   const sp = id => { const p = state.page.pitchers[id]; return p ? `${p.name} (${p.hand || '?'})${p.stats ? ` · ${fixed(p.stats.era, 2)} ERA · ${fixed(p.stats.hrPer9, 2)} HR/9` : ''}` : 'Not announced'; };
   return el('article', { class: 'tsl-card tsl-card--tight tsl-stack', id: `game-${game.id}` }, [
     el('div', {}, [el('h3', { class: 'tsl-h3', text: `${game.away.name} at ${game.home.name}` }), el('p', { class: 'tsl-meta', text: `${status} · ${game.venue}` })]),
-    kv([[`${game.away.abbr} starter`, sp(game.away.pitcherId)], [`${game.home.abbr} starter`, sp(game.home.pitcherId)], ['Weather', game.weather ? weather(game.weather) : '—'],
+    kv([[`${game.away.abbr} starter`, sp(game.away.pitcherId)], [`${game.home.abbr} starter`, sp(game.home.pitcherId)], ['Weather', weatherLine(game, state.page.parks?.[game.park])],
       ['Bullpens (ERA · HR/9)', [game.away, game.home].map(t => `${t.abbr} ${t.bullpen ? `${fixed(t.bullpen.era, 2)} · ${fixed(t.bullpen.hrPer9, 2)}` : '—'}`).join('   ')]])
   ]);
 }
@@ -208,10 +279,17 @@ function render() {
   $('gamePicker').replaceChildren(
     el('button', { class: 'tsl-pill', type: 'button', 'data-game': 'all', 'aria-pressed': String(!state.games.length), text: `All games · ${upcoming.length}` }),
     ...upcoming.map(g => el('button', { class: 'tsl-pill', type: 'button', 'data-game': g.id, 'aria-pressed': String(state.games.includes(g.id)), text: `${g.away.abbr} @ ${g.home.abbr} · ${timeET(g.start).replace(' ET', '')}` })));
-  $('gamePicker').hidden = !current || !upcoming.length;
+  const parksView = state.market === 'parks';
+  $('gamePicker').hidden = !current || !upcoming.length || parksView;
 
   const list = $('boardList');
   if (!current) list.replaceChildren();
+  else if (parksView && page.games.length) {
+    // Every game today, upcoming first: the park, its fences and the first-pitch forecast.
+    const order = { pre: 0, in: 1, post: 2 };
+    list.replaceChildren(el('div', { class: 'tsl-grid tsl-grid--wide' }, [...page.games]
+      .sort((a, b) => order[gameState(a, now)] - order[gameState(b, now)] || Date.parse(a.start) - Date.parse(b.start)).map(g => parkCard(g, now))));
+  }
   else if (!page.games.length) list.replaceChildren(el('div', { class: 'tsl-card tsl-empty' }, [el('h3', { class: 'tsl-h3', text: 'No MLB games today' }), el('p', { class: 'tsl-meta', text: 'Boards return on the next game day.' })]));
   else {
     const rows = boardRows(page, { market: state.market, games: state.games, now });
@@ -231,7 +309,9 @@ function render() {
   }
   const order = { in: 0, pre: 1, post: 2 };
   $('gameList').replaceChildren(...[...page.games].sort((a, b) => order[gameState(a, now)] - order[gameState(b, now)] || Date.parse(a.start) - Date.parse(b.start)).map(g => gameCard(g, now)));
-  $('gamesHeading').hidden = !page.games.length;
+  $('gamesHeading').hidden = !page.games.length || parksView;
+  $('gameList').hidden = parksView;
+  $('boardNote').hidden = parksView;
 }
 
 async function load() {

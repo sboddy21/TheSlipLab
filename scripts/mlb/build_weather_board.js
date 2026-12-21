@@ -4,8 +4,10 @@ import path from "path";
 const DATA_DIR = path.join(process.cwd(), "website", "data");
 const GAMES_FILE = path.join(DATA_DIR, "mlb_games_today.json");
 const OUT_FILE = path.join(DATA_DIR, "mlb_weather.json");
+const PARKS_FILE = path.join(DATA_DIR, "mlb_parks.json");
 
 const PARKS = {
+  "American Family Field": { city: "Milwaukee", lat: 43.028, lon: -87.9712 },
   "Angel Stadium": { city: "Anaheim", lat: 33.8003, lon: -117.8827 },
   "Busch Stadium": { city: "St. Louis", lat: 38.6226, lon: -90.1928 },
   "Chase Field": { city: "Phoenix", lat: 33.4455, lon: -112.0667 },
@@ -34,6 +36,7 @@ const PARKS = {
   "T-Mobile Park": { city: "Seattle", lat: 47.5914, lon: -122.3325 },
   "Target Field": { city: "Minneapolis", lat: 44.9817, lon: -93.2776 },
   "Tropicana Field": { city: "St. Petersburg", lat: 27.7682, lon: -82.6534 },
+  "Sutter Health Park": { city: "West Sacramento", lat: 38.5804, lon: -121.5135 },
   "Truist Park": { city: "Atlanta", lat: 33.8907, lon: -84.4677 },
   "Wrigley Field": { city: "Chicago", lat: 41.9484, lon: -87.6553 },
   "Yankee Stadium": { city: "New York", lat: 40.8296, lon: -73.9262 }
@@ -76,11 +79,34 @@ function windCompass(deg) {
   return dirs[Math.round(n / 45) % 8];
 }
 
-async function fetchWeather(park) {
+// Forecast for the hour of first pitch (Open-Meteo hourly, times in UTC).
+export function forecastAt(data, firstPitch) {
+  const hourly = data?.hourly || {};
+  const times = (hourly.time || []).map(t => Date.parse(`${t}:00Z`));
+  const target = Date.parse(firstPitch);
+  if (!times.length || !Number.isFinite(target)) return null;
+  let index = 0;
+  for (let i = 0; i < times.length; i++) if (Math.abs(times[i] - target) < Math.abs(times[index] - target)) index = i;
+  if (Math.abs(times[index] - target) > 90 * 60_000) return null;
+  const windDirection = round(hourly.wind_direction_10m?.[index], 0);
+  return {
+    temp: round(hourly.temperature_2m?.[index], 0),
+    humidity: round(hourly.relative_humidity_2m?.[index], 0),
+    windSpeed: round(hourly.wind_speed_10m?.[index], 1),
+    windDirection,
+    windCompass: windCompass(windDirection),
+    arrowDegrees: Number.isFinite(windDirection) ? (windDirection + 180) % 360 : 0,
+    precipChance: round(hourly.precipitation_probability?.[index], 0),
+    forecastFor: new Date(times[index]).toISOString(),
+    observedAt: new Date(times[index]).toISOString()
+  };
+}
+
+async function fetchWeather(park, firstPitch) {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${park.lat}&longitude=${park.lon}` +
-    `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m` +
-    `&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+    `&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation_probability` +
+    `&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=GMT&past_days=1&forecast_days=2`;
 
   const res = await fetch(url);
 
@@ -88,21 +114,9 @@ async function fetchWeather(park) {
     throw new Error(`Weather request failed ${res.status}`);
   }
 
-  const data = await res.json();
-  const current = data.current || {};
-
-  const windDirection = round(current.wind_direction_10m, 0);
-  const arrowDegrees = Number.isFinite(windDirection) ? (windDirection + 180) % 360 : 0;
-
-  return {
-    temp: round(current.temperature_2m, 0),
-    humidity: round(current.relative_humidity_2m, 0),
-    windSpeed: round(current.wind_speed_10m, 1),
-    windDirection,
-    windCompass: windCompass(windDirection),
-    arrowDegrees,
-    observedAt: current.time || null
-  };
+  const weather = forecastAt(await res.json(), firstPitch);
+  if (!weather) throw new Error(`No forecast hour near first pitch ${firstPitch}`);
+  return weather;
 }
 
 async function main() {
@@ -112,12 +126,24 @@ async function main() {
   const games = Array.isArray(gamesData.games) ? gamesData.games : [];
 
   const venues = [...new Set(games.map(game => normalizeVenue(game.venue)).filter(Boolean))];
+  // Coordinates from MLB's venue data (mlb_parks.json), then the table above.
+  const mlbParks = readJson(PARKS_FILE, { parks: {} }).parks || {};
+  const parkFor = venue => {
+    const mlb = Object.values(mlbParks).find(p => normalizeVenue(p.name) === venue && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+    return mlb ? { city: PARKS[venue]?.city || null, lat: mlb.lat, lon: mlb.lon } : PARKS[venue];
+  };
+  // The venue's next game that hasn't finished, else its first game.
+  const firstPitchAt = venue => {
+    const list = games.filter(game => normalizeVenue(game.venue) === venue).sort((a, b) => Date.parse(a.gameDate) - Date.parse(b.gameDate));
+    return (list.find(game => game.abstractStatus !== "Final") || list[0])?.gameDate;
+  };
 
   const rows = [];
 
   for (const venue of venues) {
     const normalizedVenue = normalizeVenue(venue);
-    const park = PARKS[normalizedVenue];
+    const park = parkFor(normalizedVenue);
+    const firstPitch = firstPitchAt(normalizedVenue);
 
     if (!park) {
       rows.push({
@@ -137,15 +163,16 @@ async function main() {
     }
 
     try {
-      const weather = await fetchWeather(park);
+      const weather = await fetchWeather(park, firstPitch);
 
       rows.push({
         venue: normalizedVenue,
         city: park.city,
         lat: park.lat,
         lon: park.lon,
+        firstPitch,
         ...weather,
-        status: "live",
+        status: "forecast",
         source: "Open Meteo",
         updatedAt: new Date().toISOString()
       });
@@ -188,7 +215,7 @@ async function main() {
   console.log("Saved:", OUT_FILE);
 }
 
-main().catch(error => {
+if (process.argv[1] && import.meta.url === new URL(`file://${path.resolve(process.argv[1])}`).href) main().catch(error => {
   console.error(error);
   process.exit(1);
 });

@@ -41,11 +41,12 @@
           <button class="tsl-pill" type="button" data-market="hr" aria-pressed="true">Home runs</button>
           <button class="tsl-pill" type="button" data-market="hits" aria-pressed="false">Hits</button>
           <button class="tsl-pill" type="button" data-market="tb" aria-pressed="false">Total bases</button>
+          <button class="tsl-pill" type="button" data-market="parks" aria-pressed="false">Parks &amp; weather</button>
         </div>
         <div class="tsl-row" id="gamePicker" role="group" aria-label="Choose games" hidden></div>
         <div class="tsl-skeleton" id="boardSkeleton" aria-hidden="true"></div>
         <div class="tsl-stack" id="boardList" aria-live="polite"></div>
-        <p class="tsl-fine">Tap a hitter to open his card. HR chance is the model's estimate he homers tonight, corrected against last season's results. Expected hits and total bases are his season rate per plate appearance times his expected plate appearances.</p>
+        <p class="tsl-fine" id="boardNote">Tap a hitter to open his card. HR chance is the model's estimate he homers tonight, corrected against last season's results. Expected hits and total bases are his season rate per plate appearance times his expected plate appearances.</p>
         <h2 class="tsl-h2 tsl-mt-2" id="gamesHeading" hidden>Today's games</h2>
         <div class="tsl-grid tsl-grid--wide" id="gameList"></div>
       </div>
@@ -53,7 +54,7 @@
       <aside class="tsl-split__side">
         <div class="tsl-card">
           <h2 class="tsl-h3">How these numbers work</h2>
-          <p class="tsl-text tsl-mt-1">Lineups, stats and pitchers come from MLB's own data; exit velocity, barrels, pitch types and zones from Baseball Savant's Statcast; forecasts from Open-Meteo.</p>
+          <p class="tsl-text tsl-mt-1">Lineups, stats and pitchers come from MLB's own data; exit velocity, barrels, pitch types and zones from Baseball Savant's Statcast; forecasts from Open-Meteo; ballpark distances, roofs and orientation from MLB; park outlines traced by GeomMLBStadiums (MIT License).</p>
           <p class="tsl-text tsl-mt-1">The home-run model ranks hitters by power, matchup, park and weather. Its raw percentages ran far too high, so they're corrected against how often hitters actually homered: tested on games the correction never saw, the corrected chances land within about a point of reality.</p>
           <p class="tsl-fine tsl-mt-1">Even the top hitter on a given night homers about 1 time in 7. Research, not betting advice.</p>
         </div>
