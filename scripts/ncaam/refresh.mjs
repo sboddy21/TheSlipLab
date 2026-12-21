@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { refreshSport } from '../odds/refresh.mjs';
 import { easternDate, normalizeGame, scoreboardQuotes, updateArchive, mergeGameQuotes } from './core.mjs';
-import { modelForSlate, archivePicks } from './live-model.mjs';
+import { modelForSlate, archivePicks, NOT_PLAYED } from './live-model.mjs';
+const NOT_PLAYED_STATUSES = new Set(Object.keys(NOT_PLAYED));
 const directory = new URL('../../website/data/', import.meta.url);
 async function read(name, fallback) { try { return JSON.parse(await fs.readFile(new URL(name, directory), 'utf8')); } catch { return fallback; } }
 async function write(name, data) { const target = new URL(name, directory); await fs.writeFile(new URL(target.href + '.tmp'), JSON.stringify(data, null, 2) + '\n'); await fs.rename(new URL(target.href + '.tmp'), target); }
@@ -32,7 +33,11 @@ export async function refresh(date = easternDate()) {
   } catch (error) { model.reason = error.message; }
   const canonical = { events: games.map(g => ({ id: g.id, home: g.home.name, away: g.away.name, kickoff: g.kickoff })), quotes: joined.flatMap(g => g.quotes.map(q => ({ ...q, providerEventId: g.id }))) };
   const errors = [...catalog.errors];
-  const dates = [...new Set(previous.games.filter(g => !g.completed && g.kickoff < `${date}T00:00:00Z`).map(g => easternDate(new Date(g.kickoff))))].slice(0, 7);
+  // Re-check unfinished games from the past week only; postponed or cancelled
+  // games are final as far as grading goes and would otherwise be re-read forever.
+  const weekAgo = new Date(now - 7 * 24 * 3600_000).toISOString();
+  const unfinished = previous.games.filter(g => !g.completed && !NOT_PLAYED_STATUSES.has(g.statusName) && g.kickoff < `${date}T00:00:00Z` && g.kickoff >= weekAgo);
+  const dates = [...new Set(unfinished.map(g => easternDate(new Date(g.kickoff))))].sort().reverse().slice(0, 7);
   const historical = [];
   for (const day of dates) { try { historical.push(...(await fetchScoreboard(day)).map(normalizeGame).filter(Boolean)); } catch (error) { errors.push({ provider: 'ESPN scoreboard', message: error.message }); } }
   const archive = updateArchive(previous, [...historical, ...games], canonical, now);

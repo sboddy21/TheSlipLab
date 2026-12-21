@@ -38,12 +38,20 @@ export async function modelForSlate(games, date, fetchScoreboard, now=Date.now()
  await fs.writeFile(historyFile,JSON.stringify({season,days:[...new Set([...cached.days,...days])],games:history})+'\n');
  return {report,model:{version:config.version,status:'validated_winner_forecasts',validatedThrough:report.config.holdoutWindow[1],scope:report.scope,scoreValidation:scoring ? scoreArtifact.evaluation : null,validation:{picks:report.picks,accuracy:report.accuracy,brier:report.brier,baselineBrier:report.baselineBrier,calibrationError:report.calibrationError},calibration:activeCalibration?{version:activeCalibration.version,fittedOn:activeCalibration.fittedOn,testedOn:activeCalibration.testedOn,heldOutPicks:activeCalibration.holdoutPicksAfter}:null},forecasts};
 }
+// ESPN statuses for games that were not played on their scheduled date.
+export const NOT_PLAYED={STATUS_POSTPONED:'postponed',STATUS_CANCELED:'canceled',STATUS_CANCELLED:'canceled',STATUS_FORFEIT:'forfeit',STATUS_ABANDONED:'abandoned'};
+export const UNGRADED_LIMIT_MS=7*24*3600_000;
 export function archivePicks(previous, games, now=Date.now()) {
  const rows=new Map((previous?.picks||[]).map(p=>[p.gameId,p]));
  for(const game of games){
   let pick=rows.get(game.id);
   if(!pick&&game.state==='pre'&&Date.parse(game.kickoff)>now&&game.prediction?.eligible){const p=game.prediction;pick={gameId:game.id,kickoff:game.kickoff,home:game.home.name,away:game.away.name,side:p.side,selection:game[p.side].name,probability:p.probability,modelVersion:p.modelVersion,publishedAt:new Date(now).toISOString(),result:'pending'};}
-  if(pick){if(game.completed&&Number.isFinite(game.home.score)&&Number.isFinite(game.away.score)){const margin=game.home.score-game.away.score;pick={...pick,homeScore:game.home.score,awayScore:game.away.score,result:margin===0?'push':(pick.side==='home'?margin>0:margin<0)?'win':'loss'};}rows.set(game.id,pick);}
+  if(pick){if(game.completed&&Number.isFinite(game.home.score)&&Number.isFinite(game.away.score)){const margin=game.home.score-game.away.score;pick={...pick,homeScore:game.home.score,awayScore:game.away.score,result:margin===0?'push':(pick.side==='home'?margin>0:margin<0)?'win':'loss'};delete pick.voidReason;}
+   else if(pick.result==='pending'&&NOT_PLAYED[game.statusName]&&Date.parse(pick.kickoff)<=now)pick={...pick,result:'void',voidReason:NOT_PLAYED[game.statusName]};
+   rows.set(game.id,pick);}
  }
+ // A pick whose game never produced a final score is closed rather than left
+ // pending forever; it is not counted as a win or a loss.
+ for(const [id,pick] of rows)if(pick.result==='pending'&&Date.parse(pick.kickoff)+UNGRADED_LIMIT_MS<now)rows.set(id,{...pick,result:'void',voidReason:'no_final_score'});
  return {schemaVersion:1,sport:'NCAAM',generatedAt:new Date(now).toISOString(),description:'Forward published straight-up winner forecasts. First pregame publication is frozen; historical validation results are separate.',picks:[...rows.values()].sort((a,b)=>b.kickoff.localeCompare(a.kickoff))};
 }

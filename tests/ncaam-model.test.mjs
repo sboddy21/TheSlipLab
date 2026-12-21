@@ -16,3 +16,14 @@ test('versioned historical validation receipts do not expire like a live slate',
  assert.equal(checkDataFreshness('ncaam_validation.json',{generatedAt:'2026-11-06T12:00:00Z'},{now:Date.parse('2026-11-08T12:00:00Z')}).available,true);
  assert.equal(checkDataFreshness('ncaam_board.json',{generatedAt:'2026-11-06T12:00:00Z'},{now:Date.parse('2026-11-08T12:00:00Z')}).available,false);
 });
+
+test('postponed or never-finished games close as not counted instead of staying pending', () => {
+  const now = Date.parse('2026-12-20T23:00:00Z');
+  const pick = (id, kickoff) => ({ gameId: id, kickoff, side: 'home', selection: 'A', probability: 0.7, result: 'pending' });
+  const postponed = { id: 'p', statusName: 'STATUS_POSTPONED', state: 'post', completed: false, kickoff: '2026-12-20T18:00:00Z', home: { name: 'A' }, away: { name: 'B' } };
+  const out = archivePicks({ picks: [pick('p', postponed.kickoff), pick('old', '2026-11-15T23:00:00Z'), pick('tonight', '2026-12-21T01:00:00Z')] }, [postponed], now);
+  const byId = Object.fromEntries(out.picks.map(p => [p.gameId, p]));
+  assert.equal(byId.p.result, 'void'); assert.equal(byId.p.voidReason, 'postponed');
+  assert.equal(byId.old.result, 'void'); assert.equal(byId.old.voidReason, 'no_final_score');
+  assert.equal(byId.tonight.result, 'pending');
+});

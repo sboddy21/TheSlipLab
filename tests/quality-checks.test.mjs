@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkCalibration, checkFreshness, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
+  checkCalibration, checkModelLineAgreement, checkFreshness, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
   checkPropLineQuota, checkSchedule, checkUngraded, overallStatus, teamKey
 } from '../scripts/quality/checks.mjs';
 import { espnGames, publicSummary, runChecks } from '../scripts/quality/run.mjs';
@@ -119,4 +119,25 @@ test('public summary lines never include player names from failed checks', () =>
   const summary = publicSummary({ overall: 'fail', findings: [bad] });
   assert.match(summary, /player listing problem/);
   assert.doesNotMatch(summary, /Secret Skater/);
+});
+
+test('calibration allows for chance in small samples but still catches real gaps', () => {
+  const rows = (n, p, hits) => Array.from({ length: n }, (_, i) => ({ probability: p, hit: i < hits }));
+  // 88 picks shown at 45%, 37 won (42%): within normal chance.
+  assert.equal(checkCalibration('NHL', 'goals', rows(88, 0.45, 37)).status, 'pass');
+  // 88 picks shown at 45%, 20 won (23%): too far to be chance.
+  assert.equal(checkCalibration('NHL', 'goals', rows(88, 0.45, 20)).status, 'warn');
+  // Large sample: an 8-point gap is real.
+  assert.equal(checkCalibration('NCAAM', 'picks', rows(1000, 0.75, 830)).status, 'warn');
+});
+
+test('model-vs-line: one disagreement warns, many fail, none passes', () => {
+  const gap = disagrees => ({ disagrees, model: 0.6, market: disagrees ? 0.2 : 0.58 });
+  const games = (bad, total) => Array.from({ length: total }, (_, i) => ({ label: `G${i}`, eligible: i === 0, gap: gap(i < bad) }));
+  assert.equal(checkModelLineAgreement('NCAAM', games(0, 9)).status, 'pass');
+  const one = checkModelLineAgreement('NCAAM', games(1, 9));
+  assert.equal(one.status, 'warn');
+  assert.match(one.summary, /1 published pick/);
+  assert.equal(checkModelLineAgreement('NCAAM', games(4, 9)).status, 'fail');
+  assert.equal(checkModelLineAgreement('NCAAM', [{ label: 'x', gap: null }]).status, 'unknown');
 });

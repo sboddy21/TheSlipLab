@@ -6,9 +6,11 @@
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import {
-  checkCalibration, checkFreshness, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
+  checkCalibration, checkFreshness, checkModelLineAgreement, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
   checkPropLineQuota, checkSchedule, checkUngraded, easternDate, overallStatus
 } from './checks.mjs';
+import { currentNcaamQuotes, ncaamReferenceLine } from '../../website/assets/ncaam-markets.mjs';
+import { modelLineGap } from '../../website/lib/model-line.mjs';
 
 const DATA = new URL('../../website/data/', import.meta.url);
 
@@ -68,6 +70,12 @@ export async function runChecks({ now = Date.now(), fetcher = fetch, offline = f
       await reference(`https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?dates=${compact}&groups=50&limit=1000`),
       { source: 'ESPN', independent: false }));
     findings.push(checkGameLines('NCAAM', ncaam.games || [], { now }));
+    findings.push(checkModelLineAgreement('NCAAM', (ncaam.games || [])
+      .filter(game => game.state === 'pre' && Date.parse(game.kickoff) > now && game.prediction)
+      .map(game => ({
+        label: `${game.away?.name} at ${game.home?.name}`, eligible: Boolean(game.prediction.eligible),
+        gap: modelLineGap(game.prediction, ncaamReferenceLine(currentNcaamQuotes(game, now), 'spread')?.line ?? null)
+      }))));
   }
   const picks = (await load('ncaam_picks.json'))?.picks;
   if (picks) {

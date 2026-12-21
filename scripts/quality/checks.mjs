@@ -130,12 +130,33 @@ export function checkCalibration(sport, label, rows, { minBucket = 30, tolerance
     range: `${b * 10}-${b * 10 + 10}%`, count: e.n,
     shown: +(e.sum / e.n * 100).toFixed(1), actual: +(e.hits / e.n * 100).toFixed(1)
   }));
-  const off = table.filter(row => row.count >= minBucket && Math.abs(row.shown - row.actual) > tolerance * 100);
+  // A bucket is flagged only when the gap is bigger than both the tolerance and
+  // what chance alone would explain (two standard errors for that sample size).
+  const allowed = row => Math.max(tolerance * 100, 2 * 100 * Math.sqrt((row.shown / 100) * (1 - row.shown / 100) / row.count));
+  for (const row of table) row.allowedGap = +allowed(row).toFixed(1);
+  const off = table.filter(row => row.count >= minBucket && Math.abs(row.shown - row.actual) > row.allowedGap);
   const overall = rows.reduce((s, r) => s + (r.hit ? 1 : 0), 0) / rows.length;
-  if (!off.length) return finding(sport, `calibration:${label}`, 'pass', `Shown probabilities match real outcomes within ${tolerance * 100} points across ${rows.length} graded ${label}.`, { table, hitRate: +(overall * 100).toFixed(1) });
+  if (!off.length) return finding(sport, `calibration:${label}`, 'pass', `Shown probabilities match real outcomes (within ${tolerance * 100} points or normal chance) across ${rows.length} graded ${label}.`, { table, hitRate: +(overall * 100).toFixed(1) });
   const worst = off.reduce((a, b) => Math.abs(a.shown - a.actual) >= Math.abs(b.shown - b.actual) ? a : b);
   const direction = worst.shown > worst.actual ? 'higher' : 'lower';
   return finding(sport, `calibration:${label}`, 'warn', `Shown probabilities run ${direction} than reality: in the ${worst.range} range the site showed ${worst.shown}% but ${worst.actual}% happened (${worst.count} ${label}).`, { table, hitRate: +(overall * 100).toFixed(1) });
+}
+
+// ------------------------------------------------------- model vs. the line
+
+// games: [{ label, eligible, gap }] where gap comes from lib/model-line.mjs.
+// A big disagreement with the betting market usually means bad data for one of
+// the teams (wrong team matched, missing history), not a hidden opportunity.
+export function checkModelLineAgreement(sport, games, { maxShare = 0.25, minGames = 4 } = {}) {
+  const compared = games.filter(game => game.gap);
+  if (!compared.length) return finding(sport, 'model-vs-line', 'unknown', 'No upcoming games with both a forecast and a betting line to compare.');
+  const disagree = compared.filter(game => game.gap.disagrees);
+  const picks = disagree.filter(game => game.eligible);
+  const details = { compared: compared.length, disagreements: disagree.map(game => `${game.label}: model ${Math.round(game.gap.model * 100)}%, line implies ${Math.round(game.gap.market * 100)}%${game.eligible ? ' (published pick)' : ''}`) };
+  if (!disagree.length) return finding(sport, 'model-vs-line', 'pass', `Model and betting line broadly agree on all ${compared.length} upcoming games.`, details);
+  const widespread = compared.length >= minGames && disagree.length / compared.length > maxShare;
+  return finding(sport, 'model-vs-line', widespread ? 'fail' : 'warn',
+    `Model and betting line disagree sharply on ${disagree.length} of ${compared.length} upcoming games${picks.length ? `, including ${picks.length} published pick(s)` : ''}.${widespread ? ' That many points to a data problem.' : ''}`, details);
 }
 
 // ------------------------------------------------------------- game lines
