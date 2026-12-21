@@ -13,13 +13,3 @@ test('every outdoor venue in the full NFL schedule has weather coordinates', () 
     assert.ok(coordinates.every(Number.isFinite), game.venue);
   }
 });
-
-test('weather availability is advisory instead of a product-wide launch blocker', async () => {
-  const audit = await readFile(new URL('../scripts/nfl/build_nfl_launch_audit.js', import.meta.url), 'utf8');
-  const client = await readFile(new URL('../website/assets/nfl-lab.js', import.meta.url), 'utf8');
-  const html = await readFile(new URL('../website/nfl.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(audit, /games lack kickoff-hour weather/);
-  assert.match(audit, /weather context pending/);
-  assert.doesNotMatch(client, /integrity gates remain/);
-  assert.match(html, /id="globalNotice"[^>]*hidden/);
-});

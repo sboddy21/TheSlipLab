@@ -1,9 +1,82 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The Slip Lab | NFL Intelligence</title><meta name="description" content="The Slip Lab NFL workspace for touchdown, passing, rushing, receiving, matchup and live results intelligence.">
-<link rel="stylesheet" href="./assets/site-header.css?v=20260830-premium4"><link rel="stylesheet" href="./assets/nfl-lab.css?v=20260925-ai-board1"><link rel="stylesheet" href="./assets/nfl-ai-board.css?v=20260925-ai-board1"><link rel="stylesheet" href="./assets/nfl-editorial.css?v=20260907-nav1"><link rel="stylesheet" href="./assets/sports-notebook.css?v=20261105-notebook2"><link rel="stylesheet" href="./assets/vulnerability-boards.css?v=20261104-v1"><script src="./assets/member-data.js?v=20261101-recovery1"></script><script defer src="./assets/site-header.js?v=20260907-nflnav1"></script><script defer src="./assets/sports-notebook.js?v=20261104-notebook1"></script></head>
-<body class="tsl-editorial tsl-tool-page tsl-nfl-page"><header class="topbar"><a class="brand" href="./index.html"><span>The Slip</span> Lab <b>NFL</b></a><div class="season-state"><i></i><span id="headerState">CURRENT WEEK • DATA CHECK</span></div><a class="account" href="./account.html">My Account</a></header>
-<div class="shell"><main><div class="mobile-nav"><label for="mobileView">NFL Tool</label><select id="mobileView"><option value="dashboard">Dashboard</option><option value="games">Game Lab</option><option value="touchdowns">Anytime TD</option><option value="passing">Passing</option><option value="rushing">Rushing</option><option value="receiving">Receiving</option><option value="live">Live Tracker</option><option value="results">Results</option></select></div><span id="sideUpdated" hidden></span>
-<header class="view-head"><div><div class="eyebrow">THE SLIP LAB / NFL</div><h1 id="viewTitle">Dashboard</h1><p id="viewDescription">Current-week signals, roles and matchup intelligence in one clean workspace.</p></div><div class="week-control"><span>Week</span><button id="weekPrevious" aria-label="Previous week">‹</button><strong id="currentWeekNumber">—</strong><button id="weekNext" aria-label="Next week">›</button><button id="weekCurrent" class="current-week" type="button">Current</button></div></header>
-<div id="globalNotice" class="notice loading" hidden></div><section id="viewRoot" aria-live="polite"></section></main></div>
-<script type="module" src="./assets/nfl-lab.js?v=20261108-resilient1"></script><script defer src="./assets/nfl-coming-soon.js?v=20260927-daily"></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFL · The Slip Lab</title>
+<meta name="description" content="This week's NFL anytime touchdown chances and receiving yard projections, live scores, weather and a graded track record.">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script src="/assets/member-data.js"></script>
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/nfl.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="nfl">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="nfl"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta" id="pageDate">This week</p>
+        <h1 class="tsl-h1">NFL</h1>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <span class="tsl-badge" id="checksBadge" hidden></span>
+        <button class="tsl-btn" type="button" id="refresh">Refresh</button>
+      </div>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main">
+        <div class="tsl-row" role="group" aria-label="Choose a view">
+          <button class="tsl-pill" type="button" data-view="touchdowns" aria-pressed="true">Anytime TD</button>
+          <button class="tsl-pill" type="button" data-view="receiving" aria-pressed="false">Receiving yards</button>
+          <button class="tsl-pill" type="button" data-view="games" aria-pressed="false">Games</button>
+        </div>
+        <div class="tsl-row" id="playerControls" hidden>
+          <label class="tsl-field">Game
+            <select class="tsl-select" id="gameFilter"><option value="all">All upcoming games</option></select>
+          </label>
+          <label class="tsl-field">Find a player or team
+            <input class="tsl-input" id="search" type="search" placeholder="e.g. Gibbs or DET" autocomplete="off">
+          </label>
+        </div>
+        <div class="tsl-skeleton" id="boardSkeleton" aria-hidden="true"></div>
+        <div class="tsl-stack" id="boardList" aria-live="polite"></div>
+        <p class="tsl-fine">TD chance is the model's estimate that the player scores a rushing or receiving touchdown. Proj yds is a receiving-yards projection with a typical range (20th to 80th percentile); Avg is his season average. Only players whose role, roster status and opponent are confirmed are listed.</p>
+      </div>
+
+      <aside class="tsl-split__side">
+        <div class="tsl-card tsl-card--dark" id="calibrationCard" hidden>
+          <p class="tsl-meta">Do the TD chances hold up?</p>
+          <p class="tsl-text tsl-mt-1" id="calibrationMeta"></p>
+          <dl class="tsl-kv tsl-mt-2" id="calibrationList"></dl>
+          <p class="tsl-fine tsl-mt-2">Chance shown before kickoff, and how often those players actually scored.</p>
+        </div>
+        <div class="tsl-card" id="receivingCard" hidden>
+          <h2 class="tsl-h3">Receiving yards</h2>
+          <p class="tsl-text tsl-mt-1" id="receivingMeta"></p>
+        </div>
+        <div class="tsl-card">
+          <h2 class="tsl-h3">How these numbers work</h2>
+          <p class="tsl-text tsl-mt-1">TD chances come from each player's touchdown rate this season, adjusted for his team's scoring environment and the opponent's defense. Receiving projections use his season average; matchup adjustments stay off until they prove more accurate. Picks are saved before kickoff and graded from the box score.</p>
+          <p class="tsl-fine tsl-mt-1">Research, not betting advice.</p>
+        </div>
+      </aside>
+    </div>
+
+    <tsl-sponsor></tsl-sponsor>
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>

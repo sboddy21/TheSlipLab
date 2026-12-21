@@ -37,6 +37,8 @@ jobs:
         run: node --test tests/nfl-*.test.mjs
       - name: Refresh NFL signals, live stats, and final results
         run: node scripts/run_nfl_refresh.js
+      - name: Build the NFL page file
+        run: node scripts/nfl/build_nfl_page.mjs
       - name: Validate NFL publication contract
         run: node scripts/validate-sport-pipeline.mjs nfl
       - name: Commit refreshed NFL data
