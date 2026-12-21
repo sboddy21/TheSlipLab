@@ -60,7 +60,7 @@ export async function verifyCurrentDataset(file, payload, { load, now = Date.now
 export function freshnessPolicy(file) {
   if (ARCHIVES.test(file) || REFERENCE.has(file) || MONITORS.has(file)) return null;
   if (/odds|market_lines/.test(file)) return { maxAgeSeconds: 1200 };
-  if (/live_game|games_live|live_hr_tracker|global_live_alerts/.test(file)) return { maxAgeSeconds: 120 };
+  if (/live_game|games_live/.test(file)) return { maxAgeSeconds: 120 };
   if (/history|baselines|usage_baselines|power_profiles|pitch_type_damage/.test(file)) return { maxAgeSeconds: 93600 };
   return { maxAgeSeconds: 3600 };
 }

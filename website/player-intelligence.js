@@ -109,9 +109,7 @@ document.body.innerHTML = `
     <header class="topbar">
       <div class="brand">THE SLIP LAB</div>
       <nav>
-        <a href="./command-center.html">Command Center</a>
         <a href="./live-game-center.html">Live Games</a>
-        <a href="./live-heatmap.html">Heatmap</a>
         <a href="./bullpen-collapse.html">Bullpen</a>
       </nav>
     </header>

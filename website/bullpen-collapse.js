@@ -62,9 +62,7 @@ document.body.innerHTML = `
     <div class="brand">THE SLIP LAB</div>
     <nav>
       <a href="./">Home</a>
-      <a href="./command-center.html">Command Center</a>
       <a href="./live-game-center.html">Live Games</a>
-      <a href="./live-heatmap.html">Heatmap</a>
       <a href="./player-intelligence.html">Players</a>
     </nav>
   </header>
