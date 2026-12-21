@@ -1,3 +1,8 @@
+import fs from "node:fs";
+
+// Tested projection model (see rate-model.json for how it was tuned and tested).
+export const RATE_MODEL = JSON.parse(fs.readFileSync(new URL("./rate-model.json", import.meta.url), "utf8"));
+
 const num = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const round1 = value => Math.round(num(value) * 10) / 10;
@@ -16,8 +21,38 @@ function standardDeviation(values) {
   return Math.sqrt(rows.reduce((sum, value) => sum + (value - mean) ** 2, 0) / rows.length);
 }
 
+// League per-minute rate for each stat across everyone on today's slate.
+export function leagueRates(players) {
+  const totals = Object.fromEntries(Object.keys(marketConfig).map(market => [market, 0]));
+  let minutes = 0;
+  for (const player of players || []) {
+    const season = player.history?.season || {};
+    const games = num(season.games), playerMinutes = games * num(season.minutes);
+    if (!(playerMinutes > 0)) continue;
+    minutes += playerMinutes;
+    for (const [market, config] of Object.entries(marketConfig)) totals[market] += games * num(season[config.history]);
+  }
+  return Object.fromEntries(Object.entries(totals).map(([market, total]) => [market, minutes > 0 ? total / minutes : 0]));
+}
+
+// c x (season per-minute rate pulled toward the league rate) x blended minutes.
+// null when the player has no season minutes yet.
+export function rateProjection({ market, player, league }) {
+  const params = RATE_MODEL.params[market];
+  const season = player.history?.season || {};
+  const games = num(season.games), seasonMinutes = games * num(season.minutes);
+  if (!params || !(seasonMinutes > 0)) return null;
+  const k = num(league?.[market]) > 0 ? params.k : 0;   // no league rate: plain season rate
+  const rate = (games * num(season[marketConfig[market].history]) + k * num(league?.[market])) / (seasonMinutes + k);
+  const expected = num(player.minutes?.expected || player.expectedMinutes);
+  const recentMinutes = num(player.history?.last10?.minutes) || num(season.minutes);
+  const minutes = expected > 0 ? params.a * expected + (1 - params.a) * recentMinutes : recentMinutes;
+  return params.c * rate * minutes;
+}
+
 export function buildTeamAbsenceContext(players) {
   const context = new Map();
+  context.league = leagueRates(players);
   for (const player of players || []) {
     const status = String(player.minutes?.availabilityStatus || player.status || "").toUpperCase();
     if (!["OUT", "DOUBTFUL"].includes(status)) continue;
@@ -49,7 +84,10 @@ export function projectMarket({ market, base, player, defense, pace, absenceCont
   const missingVolume = num(missing?.[config.absence]);
   const absenceBoost = clamp(missingVolume * 0.0025, 0, config.cap);
   const totalFactor = clamp(minutesFactor * defenseFactor * paceFactor * restFactor * (1 + absenceBoost), 0.78, 1.22);
-  const projection = round1(num(base) * totalFactor);
+  // The tested rate model sets the projection; the factors above are kept for
+  // display. Players with no season minutes yet keep the older blend.
+  const rated = rateProjection({ market, player, league: absenceContext?.league });
+  const projection = round1(rated ?? num(base) * totalFactor);
   const volatility = standardDeviation(recentGames.slice(0, 10).map(game => game[config.history]));
   const confidenceWidth = 1 + clamp((100 - num(minutesConfidence)) / 100, 0, 0.65);
   const rangeWidth = Math.max(market === "points" ? 2 : 0.8, volatility * confidenceWidth);
@@ -66,6 +104,7 @@ export function projectMarket({ market, base, player, defense, pace, absenceCont
     backToBack: restDays === 0,
     absenceBoostPct: round1(absenceBoost * 100),
     absentTeammates: missing?.players || [],
-    totalAdjustment: round1(projection - num(base))
+    totalAdjustment: round1(projection - num(base)),
+    model: rated == null ? "legacy-blend" : RATE_MODEL.version
   };
 }

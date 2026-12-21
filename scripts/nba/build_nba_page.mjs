@@ -43,7 +43,21 @@ export function injuryLabel(injury) {
   return [word ? word[0].toUpperCase() + word.slice(1) : 'Day-to-day', body].filter(Boolean).join(' · ');
 }
 
-export function buildNbaPage({ games, stats, lines, calibration, backtest, now = Date.now() }) {
+// Accuracy card: the current model's own graded record once it has 150 graded
+// player-games per stat; until then, its test on games its tuning never saw.
+export const LIVE_MINIMUM = 150;
+export function accuracyRows(calibration, rateModel) {
+  return STATS.map(({ key, name }) => {
+    const live = calibration?.markets?.[key]?.byModel?.[rateModel?.version];
+    const test = rateModel?.heldOut?.[key];
+    if (live?.samples >= LIVE_MINIMUM) return { stat: name, source: 'graded', samples: live.samples, typicalMiss: live.mae };
+    if (test) return { stat: name, source: 'test', samples: rateModel.testedOn.playerGames, typicalMiss: Math.round(test.newModelMae * 100) / 100,
+      seasonAverageMiss: Math.round(test.seasonAverageMae * 100) / 100, previousModelMiss: Math.round(test.previousModelMae * 100) / 100, testedFrom: rateModel.testedOn.from, testedThrough: rateModel.testedOn.through };
+    return null;
+  }).filter(Boolean);
+}
+
+export function buildNbaPage({ games, stats, lines, calibration, rateModel, now = Date.now() }) {
   const reference = referenceLines(lines?.lines);
   const players = new Map();
   for (const { key } of STATS) {
@@ -66,10 +80,7 @@ export function buildNbaPage({ games, stats, lines, calibration, backtest, now =
     }
   }
   const linesSeen = [...reference.values()].map(ref => Date.parse(ref.seenAt)).filter(Number.isFinite);
-  const accuracy = STATS.map(({ key, name }) => {
-    const m = calibration?.markets?.[key];
-    return m?.samples ? { stat: name, samples: m.samples, typicalMiss: m.mae, seasonAverageMiss: num(backtest?.markets?.[key]?.baselineTestMae) } : null;
-  }).filter(Boolean);
+  const accuracy = accuracyRows(calibration, rateModel);
   return {
     schemaVersion: 1, sport: 'NBA', date: games?.date, season: stats.points?.season,
     generatedAt: new Date(now).toISOString(),
@@ -91,7 +102,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const games = await read('nba_games_today.json', null);
   if (!games?.games) { console.log('NBA page: no games file, skipped'); process.exit(0); }
   const stats = Object.fromEntries(await Promise.all(STATS.map(async ({ key }) => [key, await read(`nba_${key}.json`, {})])));
-  const page = buildNbaPage({ games, stats, lines: await read('nba_market_lines.json', {}), calibration: await read('nba_calibration.json', {}), backtest: await read('nba_model_backtest.json', {}) });
+  const page = buildNbaPage({ games, stats, lines: await read('nba_market_lines.json', {}), calibration: await read('nba_calibration.json', {}), rateModel: JSON.parse(await fs.readFile(new URL('./rate-model.json', import.meta.url), 'utf8')) });
   const target = new URL('nba_page.json', data);
   await fs.writeFile(new URL(`${target.href}.tmp`), `${JSON.stringify(page)}\n`);
   await fs.rename(new URL(`${target.href}.tmp`), target);

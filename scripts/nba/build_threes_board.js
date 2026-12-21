@@ -140,6 +140,7 @@ function buildRow(p, minuteRow, usageRow, defense, pace, absenceContext, backtes
     last10Threes: round1(last10),
     rawThreesLean,
     threesLean,
+    projectionModel: projection.model,
     projectionFloor: projection.floor,
     projectionCeiling: projection.ceiling,
     projectionVolatility: projection.volatility,

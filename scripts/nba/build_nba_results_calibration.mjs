@@ -26,6 +26,7 @@ function projectionRows(payloads) {
     team: player.team,
     opponent: player.opponent,
     expectedMinutes: player.expectedMinutes,
+    model: player.projectionModel || null,
     minutesConfidence: player.minutesConfidence,
     availabilityStatus: player.availabilityStatus,
     projections: Object.fromEntries(MARKETS.map(market => [market, maps[market].get(String(player.playerId))?.[`${market}Lean`] ?? null])),
@@ -40,6 +41,15 @@ export function updateTracking({ games, pool, points, rebounds, assists, threes,
   const gamesById = new Map((games.games || []).map(game => [String(game.gameId), game]));
   const existing = new Set(output.snapshots.map(row => `${row.gameId}:${row.playerId}`));
   const lineRows = Array.isArray(lines.lines) ? lines.lines : [];
+
+  // Projections stay frozen at first capture, but sportsbook lines usually
+  // post later in the day: keep attaching the latest lines until tip-off so
+  // graded rows can be compared with the line.
+  for (const snapshot of output.snapshots) {
+    if (snapshot.status !== "pending" || !(Date.parse(snapshot.gameTimeUTC) > now)) continue;
+    const latest = lineRows.filter(line => String(line.gameId) === String(snapshot.gameId) && String(line.playerId) === String(snapshot.playerId));
+    if (latest.length) { snapshot.lines = latest; snapshot.linesCapturedAt = new Date(now).toISOString(); }
+  }
 
   for (const projection of projections) {
     const game = gamesById.get(String(projection.gameId));
@@ -102,6 +112,27 @@ export function updateTracking({ games, pool, points, rebounds, assists, threes,
   return output;
 }
 
+const middle = values => { const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2); return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2; };
+
+// Graded rows with a pregame line: how far the projection and the middle line
+// across books each landed from the result.
+export function compareWithLine(rows, market) {
+  const paired = rows.map(row => {
+    const lines = (row.lines || []).filter(line => line.market === market && finite(line.line)).map(line => Number(line.line));
+    return lines.length ? { projection: Number(row.projections[market]), line: middle(lines), actual: Number(row.actual[market]) } : null;
+  }).filter(Boolean);
+  if (!paired.length) return { samples: 0 };
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  return { samples: paired.length, projectionMae: round(mean(paired.map(r => Math.abs(r.projection - r.actual)))), lineMae: round(mean(paired.map(r => Math.abs(r.line - r.actual)))) };
+}
+
+// Typical miss for each projection model version.
+export function byModel(rows, market) {
+  const groups = {};
+  for (const row of rows) (groups[row.model || "before nba-rate-v1"] ||= []).push(Math.abs(Number(row.errors[market])));
+  return Object.fromEntries(Object.entries(groups).map(([model, errors]) => [model, { samples: errors.length, mae: round(errors.reduce((sum, value) => sum + value, 0) / errors.length) }]));
+}
+
 function validProjectionSnapshot(row) {
   return row?.status === "graded" && row.actual && Number(row.expectedMinutes) > 0 && Number(row.projections?.points) > 0;
 }
@@ -142,7 +173,9 @@ export function buildCalibration(history, date, now = Date.now(), backtest = { m
         correctionApplied: Boolean(walkForward.correctionApplied),
         passing: walkForwardPassing
       },
-      pricedStrategyValidated: false
+      pricedStrategyValidated: false,
+      vsLine: compareWithLine(rows, market),
+      byModel: byModel(rows, market)
     };
   }
   return {

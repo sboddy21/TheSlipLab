@@ -144,6 +144,7 @@ function buildRow(p, minuteRow, usageRow, defense, pace, absenceContext, backtes
     last10Assists: round1(last10),
     rawAssistsLean,
     assistsLean,
+    projectionModel: projection.model,
     projectionFloor: projection.floor,
     projectionCeiling: projection.ceiling,
     projectionVolatility: projection.volatility,

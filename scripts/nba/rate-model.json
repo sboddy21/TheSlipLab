@@ -1,0 +1,58 @@
+{
+  "version": "nba-rate-v1",
+  "description": "NBA projection: c x (season per-minute rate, pulled toward the league rate by k minutes) x (a x tonight's projected minutes + (1 - a) x last-10 average minutes). c below 1 aims at a typical game rather than the average, because big nights pull averages up. Tuned on graded games from Oct 23 to Nov 24, 2026 and tested on Nov 25 to Dec 19, which the tuning never saw. Opponent-defense and pace adjustments were tested and did not help on later games, so they are reported but no longer change the projection.",
+  "tunedOn": {
+    "from": "2026-10-23",
+    "through": "2026-11-24",
+    "playerGames": 3041
+  },
+  "testedOn": {
+    "from": "2026-11-25",
+    "through": "2026-12-19",
+    "playerGames": 3041
+  },
+  "params": {
+    "points": {
+      "k": 30,
+      "a": 0.5,
+      "c": 0.98
+    },
+    "rebounds": {
+      "k": 30,
+      "a": 1.0,
+      "c": 0.92
+    },
+    "assists": {
+      "k": 0,
+      "a": 0.75,
+      "c": 0.92
+    },
+    "threes": {
+      "k": 0,
+      "a": 0.5,
+      "c": 0.88
+    }
+  },
+  "heldOut": {
+    "points": {
+      "newModelMae": 4.419,
+      "previousModelMae": 4.566,
+      "seasonAverageMae": 4.42
+    },
+    "rebounds": {
+      "newModelMae": 1.828,
+      "previousModelMae": 1.881,
+      "seasonAverageMae": 1.846
+    },
+    "assists": {
+      "newModelMae": 1.312,
+      "previousModelMae": 1.348,
+      "seasonAverageMae": 1.325
+    },
+    "threes": {
+      "newModelMae": 0.849,
+      "previousModelMae": 0.879,
+      "seasonAverageMae": 0.864
+    }
+  }
+}

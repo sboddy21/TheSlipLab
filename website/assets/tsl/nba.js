@@ -50,11 +50,17 @@ export function rankPlayers(page, { stat = 'points', gameId = 'all', query = '',
 }
 
 export function accuracyView(page) {
-  return (page?.accuracy || []).map(row => ({
-    label: row.stat,
-    value: `misses by ${row.typicalMiss}`,
-    baseline: row.seasonAverageMiss
-  }));
+  return (page?.accuracy || []).map(row => ({ label: row.stat, value: `misses by ${row.typicalMiss}`, row }));
+}
+
+// Plain account of where the accuracy numbers come from.
+export function accuracyNote(page) {
+  const rows = page?.accuracy || [];
+  if (!rows.length) return '';
+  const points = rows.find(row => row.stat === 'Points') || rows[0];
+  if (points.source === 'graded') return `Typical miss on ${points.samples.toLocaleString()} graded player-games, using projections saved before tip-off.`;
+  const day = iso => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return `The projection method changed in December. Tested on ${points.samples.toLocaleString()} player-games from ${day(points.testedFrom)} to ${day(points.testedThrough)} that its tuning never saw, it missed points by ${points.typicalMiss}, versus ${points.previousModelMiss} for the previous method and ${points.seasonAverageMiss} for each player's season average. Its own graded record replaces this once 150 games are graded.`;
 }
 
 // --------------------------------------------------------------- rendering
@@ -116,10 +122,7 @@ function render() {
   const accuracy = accuracyView(page);
   $('accuracyCard').hidden = !accuracy.length;
   $('accuracyList').replaceChildren(...accuracy.map(row => el('div', {}, [el('dt', { text: row.label }), el('dd', { text: row.value })])));
-  const points = accuracy.find(row => row.label === 'Points');
-  $('accuracyMeta').textContent = page.accuracy?.length
-    ? `Typical miss on ${page.accuracy[0].samples.toLocaleString()} graded player-games, using projections saved before tip-off.${points?.baseline != null ? ` For comparison, simply using each player's season average missed points by ${points.baseline} in a test on later games, so the projections aren't more accurate than that yet.` : ''}`
-    : '';
+  $('accuracyMeta').textContent = accuracyNote(page);
 }
 
 async function load() {

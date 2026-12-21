@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildNbaPage, referenceLines, injuryLabel } from '../scripts/nba/build_nba_page.mjs';
-import { boardIsCurrent, linesAreCurrent, gameState, lineGap, rankPlayers } from '../website/assets/tsl/nba.js';
+import { buildNbaPage, referenceLines, injuryLabel, accuracyRows } from '../scripts/nba/build_nba_page.mjs';
+import { boardIsCurrent, linesAreCurrent, gameState, lineGap, rankPlayers, accuracyNote } from '../website/assets/tsl/nba.js';
 
 const NOW = Date.parse('2026-12-20T20:12:00Z'); // 3:12 PM ET
 const statRow = (id, name, gameId, team, opp, values, extra = {}) => ({
@@ -29,9 +29,10 @@ const lines = { lines: [
   { gameId: 'g1', playerId: '1', market: 'points', line: 24.5, book: 'C', fetchedAt: '2026-12-20T20:03:00Z' },
   { gameId: 'other-night', playerId: '2', market: 'points', line: 15.5, book: 'A', fetchedAt: '2026-12-20T20:03:00Z' }
 ] };
-const calibration = { generatedAt: '2026-12-20T19:30:00Z', markets: { points: { samples: 6197, mae: 4.6 } } };
-const backtest = { markets: { points: { baselineTestMae: 4.5 } } };
-const page = buildNbaPage({ games, stats, lines, calibration, backtest, now: NOW });
+const calibration = { generatedAt: '2026-12-20T19:30:00Z', markets: { points: { samples: 6197, mae: 4.6, byModel: { 'nba-rate-v1': { samples: 40, mae: 4.3 } } } } };
+const rateModel = { version: 'nba-rate-v1', testedOn: { from: '2026-11-25', through: '2026-12-19', playerGames: 3041 },
+  heldOut: { points: { newModelMae: 4.419, previousModelMae: 4.566, seasonAverageMae: 4.42 } } };
+const page = buildNbaPage({ games, stats, lines, calibration, rateModel, now: NOW });
 
 test('one reference line per player and stat: the middle line, no prices', () => {
   const ref = referenceLines(lines.lines).get('g1:1:points');
@@ -43,12 +44,15 @@ test('lines only attach to the same game', () => {
   assert.equal(page.players.find(p => p.name === 'Bench Guy').stats.points.line, null);
 });
 
-test('page file: eligible players only, injury labels, accuracy against the season-average baseline', () => {
+test('page file: eligible players only, injury labels, accuracy from the model\'s test until it has its own graded record', () => {
   assert.deepEqual(page.players.map(p => p.name).sort(), ['Bench Guy', 'Live Player', 'Stephen Curry']);
   const curry = page.players.find(p => p.name === 'Stephen Curry');
   assert.equal(curry.injury, 'Questionable · elbow');
   assert.deepEqual(curry.stats.points, { projection: 32.2, season: 28.7, last5: 30.6, line: 25.5, books: 3 });
-  assert.deepEqual(page.accuracy, [{ stat: 'Points', samples: 6197, typicalMiss: 4.6, seasonAverageMiss: 4.5 }]);
+  assert.deepEqual(page.accuracy, [{ stat: 'Points', source: 'test', samples: 3041, typicalMiss: 4.42, seasonAverageMiss: 4.42, previousModelMiss: 4.57, testedFrom: '2026-11-25', testedThrough: '2026-12-19' }]);
+  assert.match(accuracyNote(page), /missed points by 4\.42, versus 4\.57 for the previous method and 4\.42 for each player's season average/);
+  const graded = accuracyRows({ markets: { points: { byModel: { 'nba-rate-v1': { samples: 150, mae: 4.38 } } } } }, rateModel);
+  assert.deepEqual(graded, [{ stat: 'Points', source: 'graded', samples: 150, typicalMiss: 4.38 }]);
   assert.equal(page.linesAt, '2026-12-20T20:05:00.000Z');
   assert.equal(injuryLabel({ shortComment: 'X (knee) is listed as doubtful.' }), 'Doubtful · knee');
   assert.equal(injuryLabel(null), null);

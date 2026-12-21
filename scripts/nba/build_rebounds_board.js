@@ -138,6 +138,7 @@ function buildRow(p, minuteRow, defense, pace, absenceContext, backtest) {
     last10Rebounds: round1(last10),
     rawReboundsLean,
     reboundsLean,
+    projectionModel: projection.model,
     projectionFloor: projection.floor,
     projectionCeiling: projection.ceiling,
     projectionVolatility: projection.volatility,
