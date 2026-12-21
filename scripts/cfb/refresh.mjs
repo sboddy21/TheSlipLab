@@ -69,7 +69,7 @@ for (const pick of archive) {
 const prospective=archive.filter(p=>p.model===MODEL && p.marketPolicy===marketPolicy && p.configSha256===configSha256 && p.trainingCutoff && Date.parse(p.trainingCutoff)<=Date.parse(p.recordedAt) && Date.parse(p.recordedAt)>=Date.parse(frozenAt) && Date.parse(p.recordedAt)<Date.parse(p.kickoff)).map(p=>({...p,date:p.kickoff,fold:new Date(weekCutoff(p.kickoff)).toISOString()}));
 const edgeStatus=Object.fromEntries(["spread","total"].map(kind=>[kind,qualification(prospective.filter(p=>p.market===kind),protocol.promotion)]));
 const board = { schemaVersion:1, season, baselineMode:'current_season', generatedAt:now.toISOString(), weekStart:iso(monday), weekEnd:iso(end),
-  source:'ESPN scores · RapidAPI odds', marketPolicy, model:MODEL, configSha256, config, calibration, edgeStatus, ratingsGeneratedAt:now.toISOString(), games, archive };
+  source:'ESPN scores and odds', marketPolicy, model:MODEL, configSha256, config, calibration, edgeStatus, ratingsGeneratedAt:now.toISOString(), games, archive };
 await fs.writeFile(historyPath,JSON.stringify({updatedAt:now.toISOString(),games:all})+"\n");
 await fs.writeFile(`${output}.tmp`,JSON.stringify(board,null,2)+'\n');
 await fs.rename(`${output}.tmp`,output);

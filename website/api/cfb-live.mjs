@@ -45,7 +45,7 @@ export async function fetchLive(fetcher=fetch,now=Date.now(),readOdds=()=>readCf
     return attachCfbOdds(game,odds,now,espnCfbQuotes(game,event,observations.get(game.id),now));
   });
   return {schemaVersion:1,retrievedAt:new Date(now).toISOString(),weekStart:start.toISOString().slice(0,10),weekEnd:end.toISOString().slice(0,10),
-    source:'ESPN scores · RapidAPI and ESPN sportsbook prices',quoteTimestampAvailable:games.some(game=>game.sportsbookQuotes.some(quote=>quote.timestampKind==='quote')),games};
+    source:'ESPN scores and sportsbook prices',quoteTimestampAvailable:games.some(game=>game.sportsbookQuotes.some(quote=>quote.timestampKind==='quote')),games};
 }
 async function publishedModel(){
   const board=await readCfbPublishedData('cfb_board.json');

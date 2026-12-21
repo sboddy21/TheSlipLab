@@ -56,8 +56,6 @@ jobs:
       - run: npm run ncaam:test
       - run: npm run ncaam:refresh
         env:
-          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
-          RAPIDAPI_HOST: sportsbook-api2.p.rapidapi.com
       - name: Run daily NCAAM shadow simulation if due
         continue-on-error: true
         run: npm run ncaam:simulation:shadow

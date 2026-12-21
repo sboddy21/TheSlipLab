@@ -1,34 +1,15 @@
 import fs from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {request} from '../providers/sportsbook-rapidapi.mjs';
 import {proplineRequest,proplineSettings,normalizePropLineBooks} from '../providers/propline.mjs';
-import {rapidQuotes,mainMarkets,decimal,fresh} from './core.mjs';
+import {decimal,fresh} from './core.mjs';
 const SPORTS={MLB:'baseball_mlb',WNBA:'basketball_wnba',NBA:'basketball_nba',NFL:'americanfootball_nfl',NCAAF:'americanfootball_ncaaf',NCAAM:'basketball_ncaab'};
 const MARKETS={MLB:'batter_home_runs,batter_hits,batter_total_bases,batter_rbis,pitcher_strikeouts',WNBA:'player_points,player_rebounds,player_assists,player_threes',NBA:'player_points,player_rebounds,player_assists,player_threes',NFL:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td',NCAAF:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td'};
-export async function refreshSport(sport,{rapid=request,props=proplineRequest,now=Date.now(),includeProps=true}={}){
+// Player-prop reference prices from PropLine (free plan). Game lines come from
+// each sport's own scoreboard feed; the paid RapidAPI sportsbook feed was retired.
+export async function refreshSport(sport,{props=proplineRequest,now=Date.now(),includeProps=true}={}){
  if(!SPORTS[sport])throw new Error('Unsupported sport');
  const out={schemaVersion:1,sport,retrievedAt:new Date(now).toISOString(),events:[],quotes:[],errors:[],coverage:{},maxQuoteAgeMinutes:20};
- try{
-  const query=new URLSearchParams({startTimeFrom:new Date(now).toISOString(),startTimeTo:new Date(now+7*86400000).toISOString()});
-  const r=await rapid(`/v1/competitions/${sport==='NCAAM'?'NCAAB':sport}/events?${query}`);
-  if(!Array.isArray(r.data.events))throw new Error('Invalid event list');
-  out.rapidQuota=r.quota;
-  const events=r.data.events.filter(e=>e.type==='MATCH'&&Date.parse(e.startTime)>now&&e.participants?.length===2).sort((a,b)=>Date.parse(a.startTime)-Date.parse(b.startTime));
-  for(const e of events){const h=e.participants.find(p=>p.key===e.homeParticipantKey),a=e.participants.find(p=>p.key!==e.homeParticipantKey);if(h&&a)out.events.push({id:e.key,home:h.name,away:a.name,homeShort:h.shortName,awayShort:a.shortName,kickoff:e.startTime});}
-  // Bulk observations cover all sports with one request each. Individual quote verification
-  // is limited to the nearest NCAAF games: 3 requests/run + 5 sport listings <= 1,000/day.
-  for(const e of events)out.quotes.push(...rapidQuotes(e,mainMarkets(e),now,true));
-  let verifiedRequests=0;
-  if(sport==='NCAAF')for(const e of events)for(const m of mainMarkets(e)){
-   if(verifiedRequests>=3||(out.rapidQuota?.remaining!=null&&Number(out.rapidQuota.remaining)<50))continue;
-   verifiedRequests++;
-   await new Promise(resolve=>setTimeout(resolve,350));
-   try{const r=await rapid(`/v1/markets/${encodeURIComponent(m.key)}/outcomes/latest`);out.rapidQuota=r.quota;
-    if(r.data.market?.key===m.key){const verified=rapidQuotes(e,[r.data.market],now);const ids=new Set(verified.map(q=>q.quoteId));out.quotes=out.quotes.filter(q=>!ids.has(q.quoteId));out.quotes.push(...verified);}
-   }catch(error){out.errors.push({provider:'RapidAPI',message:error.message});if(/401|403|429/.test(error.message)){verifiedRequests=3;break;}}
-  }
- }catch(error){out.errors.push({provider:'RapidAPI',message:error.message});}
- if(includeProps && MARKETS[sport] && (out.errors.length || out.events.some(e=>Date.parse(e.kickoff)<now+12*3600000))){try{
+ if(includeProps && MARKETS[sport]){try{
   let previous;
   try{previous=JSON.parse(await fs.readFile(new URL(`../../website/data/odds_${sport.toLowerCase()}.json`,import.meta.url),'utf8'));}catch{}
   const existing=(previous?.quotes||[]).filter(q=>q.provider==='PropLine'&&fresh(q.quotedAt,now)&&now-Date.parse(q.quotedAt)<5*60_000&&Date.parse(q.kickoff)>now);

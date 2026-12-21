@@ -23,7 +23,7 @@ export function mergeLiveGame(live,snapshot,asOf,now=Date.now()) {
   const projection=compatible&&isFresh(snapshot.projection?.trainingCutoff,now,MAX_MODEL_AGE_MS)?snapshot.projection:null;
   // ESPN score refreshes and sportsbook refreshes are independent. A valid
   // live score row often has no market object, especially between scheduled
-  // RapidAPI workflow runs. Preserve the last observed book market for display
+  // odds workflow runs. Preserve the last observed book market for display
   // instead of blanking every price when the score poll lands first.
   const market=live.market??(compatible?snapshot.market:null);
   const sportsbookQuotes=live.sportsbookQuotes?.length?live.sportsbookQuotes:(compatible?snapshot.sportsbookQuotes:[]);

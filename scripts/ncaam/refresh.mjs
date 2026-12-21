@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { refreshSport } from '../odds/refresh.mjs';
 import { easternDate, normalizeGame, scoreboardQuotes, updateArchive, mergeGameQuotes } from './core.mjs';
 import { modelForSlate, archivePicks, NOT_PLAYED } from './live-model.mjs';
 const NOT_PLAYED_STATUSES = new Set(Object.keys(NOT_PLAYED));
@@ -13,18 +12,11 @@ export async function refresh(date = easternDate()) {
   const previous = await read('ncaam_results.json', { games: [] });
   const events = await fetchScoreboard(date); // Never replace a valid board on source failure.
   const games = events.map(normalizeGame).filter(Boolean);
-  const catalog = await refreshSport('NCAAM', { now, includeProps: false });
-  // ESPN supplies a separately attributed fallback, without claiming bookmaker publication times.
-  const fallback = events.flatMap(e => scoreboardQuotes(e, generatedAt, now));
-  const fallbackIds = new Set(fallback.map(q => q.providerEventId));
-  catalog.events.push(...games.filter(g => fallbackIds.has(g.id)).map(g => ({ id: g.id, home: g.home.name, away: g.away.name, kickoff: g.kickoff })));
-  catalog.quotes.push(...fallback);
-  // Different provider event IDs must not make an otherwise exact event match ambiguous.
-  const { quotesForGame } = await import('./core.mjs');
-  const joined = games.map(g => {
-    const rapid = quotesForGame(g, { ...catalog, events: catalog.events.filter(e => !fallbackIds.has(e.id)), quotes: catalog.quotes.filter(q => q.provider !== 'ESPN scoreboard') }, now);
-    return { ...g, quotes: mergeGameQuotes(g, [...rapid, ...fallback.filter(q => q.providerEventId === g.id)]) };
-  });
+  // Game lines come from ESPN's scoreboard, attributed as such (ESPN doesn't
+  // publish bookmaker timestamps, so none are claimed).
+  const catalog = { schemaVersion: 1, sport: 'NCAAM', retrievedAt: generatedAt, events: [], quotes: [], errors: [], coverage: {}, maxQuoteAgeMinutes: 20 };
+  const lines = events.flatMap(e => scoreboardQuotes(e, generatedAt, now));
+  const joined = games.map(g => ({ ...g, quotes: mergeGameQuotes(g, lines.filter(q => q.providerEventId === g.id)) }));
   let model = { status: 'unavailable', reason: 'Model could not be verified' };
   try {
     const result = await modelForSlate(joined, date, fetchScoreboard, now);
@@ -44,7 +36,7 @@ export async function refresh(date = easternDate()) {
   catalog.events = canonical.events; catalog.quotes = canonical.quotes;
   catalog.coverage = { events: catalog.events.length, gameQuotes: catalog.quotes.length, propQuotes: 0 };
   catalog.status = catalog.quotes.length ? 'available' : 'no_upcoming_markets';
-  const board = { schemaVersion: 1, sport: 'NCAAM', date, generatedAt, status: games.length ? 'available' : 'no_games', source: 'ESPN men’s college basketball scoreboard; RapidAPI Sportsbook', modelStatus: model.status, model, games: joined, errors: [], warnings: errors };
+  const board = { schemaVersion: 1, sport: 'NCAAM', date, generatedAt, status: games.length ? 'available' : 'no_games', source: 'ESPN men’s college basketball scoreboard', modelStatus: model.status, model, games: joined, errors: [], warnings: errors };
   await fs.mkdir(directory, { recursive: true });
   const picks = archivePicks(await read('ncaam_picks.json', { picks: [] }), [...historical, ...joined], now);
   await write('ncaam_picks.json', picks);

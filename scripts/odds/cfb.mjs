@@ -36,7 +36,7 @@ export function attachCfbOdds(game,feed,now=Date.now(),observations=[]){
  }
  const e=matchEvent({homeNames:[game.home.name,game.home.location,game.home.short],awayNames:[game.away.name,game.away.location,game.away.short],kickoff:game.date},feed?.events||[]);
  const quotes=e?(feed.quotes||[]).filter(q=>!q.player&&q.providerEventId===e.id&&fresh(q.quotedAt,now)):[];
- const market={provider:'Sportsbook API',source:'RapidAPI',homeSpread:null,total:null,homeML:null,awayML:null,homePrice:null,awayPrice:null,overPrice:null,underPrice:null,quoteDetails:{},qualifiedQuoteDetails:{}};
+ const market={provider:'Sportsbook feed',source:'Sportsbook feed',homeSpread:null,total:null,homeML:null,awayML:null,homePrice:null,awayPrice:null,overPrice:null,underPrice:null,quoteDetails:{},qualifiedQuoteDetails:{}};
  for(const kind of ['spread','total','moneyline']){
   const aSide=kind==='total'?'over':'home',bSide=kind==='total'?'under':'away';
   const pairs=quotes.filter(q=>q.market===kind&&q.side===aSide).flatMap(a=>{const b=quotes.find(b=>b.market===kind&&b.side===bSide&&b.bookKey===a.bookKey&&(kind==='moneyline'||(kind==='spread'?Math.abs(a.line+b.line)<.001:a.line===b.line)));return b?[{a,b}]:[];});
@@ -60,8 +60,8 @@ export function attachCfbOdds(game,feed,now=Date.now(),observations=[]){
  }
  const sources=new Set(Object.values(market.quoteDetails).flatMap(pair=>Object.values(pair).map(q=>q.provider)));
  if(sources.has('ESPN scoreboard')){
-  market.source=sources.size>1?'RapidAPI + ESPN scoreboard':'ESPN scoreboard';
-  market.provider=sources.size>1?'Sportsbook API and ESPN scoreboard':'ESPN scoreboard';
+  market.source=sources.size>1?'Sportsbook feed + ESPN scoreboard':'ESPN scoreboard';
+  market.provider=sources.size>1?'Sportsbook feed and ESPN scoreboard':'ESPN scoreboard';
  }
  return {...game,market:Object.keys(market.quoteDetails).length?market:null,sportsbookQuotes:quotes,oddsRetrievedAt:feed?.retrievedAt||null};
 }
