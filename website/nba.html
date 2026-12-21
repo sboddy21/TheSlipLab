@@ -1,9 +1,80 @@
-<!doctype html><html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Slip Lab | NBA Props</title>
-<meta name="description" content="NBA player prop projections, verified market lines, and transparent last-five trend tiers.">
-<link rel="icon" type="image/x-icon" href="/favicon.ico"><link rel="stylesheet" href="./assets/site-header.css?v=20260830-premium4"><link rel="stylesheet" href="./assets/nba-lab.css?v=20261104-targets1"><link rel="stylesheet" href="./assets/sports-notebook.css?v=20261104-notebook1">
-<script src="./assets/member-data.js"></script><script defer src="./assets/site-header.js?v=20261024-nba-live2"></script><script defer src="./assets/sports-notebook.js?v=20261104-notebook1"></script></head>
-<body class="tsl-editorial tsl-tool-page tsl-nba-page nba-props-page"><header class="topbar"><a class="brand" href="./index.html"><span>The Slip</span> Lab <b>NBA</b></a><div class="season-state"><i></i><span id="headerState">TODAY · DATA CHECK</span></div><a class="account" href="./account.html" data-tsl-account-link>My Account</a></header>
-<main class="props-shell"><header class="props-hero"><div><div class="eyebrow">THE SLIP LAB / NBA</div><h1>NBA Props</h1><p>Today’s slate, verified lines when available, and last-five form in one focused board.</p><a class="results-link" href="./nba-results.html">Calibration &amp; Results</a></div><button class="refresh-board" data-retry type="button">↻ Refresh</button></header>
-<div id="globalNotice" class="notice loading" role="status">Loading verified NBA data…</div><section class="tier-legend" aria-label="Last five trend legend"><strong>Last 5 trend</strong><span class="hot">Hot look</span><span class="good">Good chance</span><span class="sleeper">Sleeper</span><span class="cold">Cold</span><small>Compared with each player’s current-season baseline. Five verified games required.</small></section><section id="viewRoot" aria-live="polite"></section></main>
-<dialog id="playerDialog" aria-labelledby="playerDialogTitle"><button id="closePlayer" type="button" aria-label="Close player details">×</button><div id="playerDetail"></div></dialog><script type="module" src="./assets/nba-lab.js?v=20261104-targets1"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBA · The Slip Lab</title>
+<meta name="description" content="Tonight's NBA points, rebounds, assists and threes projections with injury status, a reference line and a graded accuracy record.">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script src="/assets/member-data.js"></script>
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/nba.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="nba">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="nba"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta" id="pageDate">Today</p>
+        <h1 class="tsl-h1">NBA</h1>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <span class="tsl-badge" id="checksBadge" hidden></span>
+        <button class="tsl-btn" type="button" id="refresh">Refresh</button>
+      </div>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main">
+        <div class="tsl-row" role="group" aria-label="Choose a stat">
+          <button class="tsl-pill" type="button" data-stat="points" aria-pressed="true">Points</button>
+          <button class="tsl-pill" type="button" data-stat="rebounds" aria-pressed="false">Rebounds</button>
+          <button class="tsl-pill" type="button" data-stat="assists" aria-pressed="false">Assists</button>
+          <button class="tsl-pill" type="button" data-stat="threes" aria-pressed="false">Threes</button>
+        </div>
+        <div class="tsl-row" id="playerControls" hidden>
+          <label class="tsl-field">Game
+            <select class="tsl-select" id="gameFilter"><option value="all">All upcoming games</option></select>
+          </label>
+          <label class="tsl-field">Find a player or team
+            <input class="tsl-input" id="search" type="search" placeholder="e.g. Curry or GSW" autocomplete="off">
+          </label>
+        </div>
+        <div class="tsl-skeleton" id="boardSkeleton" aria-hidden="true"></div>
+        <div class="tsl-stack" id="boardList" aria-live="polite"></div>
+        <p class="tsl-fine"><span id="linesNote"></span> Proj is the model's estimate for tonight; L5 is the player's average over his last five games and Avg his season average. Injury status comes from the latest team reports and can change before tip-off.</p>
+      </div>
+
+      <aside class="tsl-split__side">
+        <div class="tsl-card tsl-card--dark" id="accuracyCard" hidden>
+          <p class="tsl-meta">How close the projections land</p>
+          <dl class="tsl-kv tsl-mt-2" id="accuracyList"></dl>
+          <p class="tsl-text tsl-mt-2" id="accuracyMeta"></p>
+          <p class="tsl-mt-1"><a href="/nba-results.html">Every graded projection →</a></p>
+        </div>
+        <div class="tsl-card">
+          <h2 class="tsl-h3">How these numbers work</h2>
+          <p class="tsl-text tsl-mt-1">Each projection starts from the player's season and recent averages, then adjusts for expected minutes, rest, teammates who are out and the opponent. Every projection is saved before tip-off and graded against the final box score.</p>
+          <p class="tsl-text tsl-mt-1">A note appears when the projection is far from the sportsbook line. That usually means news the model hasn't caught, like an injury or rest day, not a hidden opportunity.</p>
+          <p class="tsl-fine tsl-mt-1">Research, not betting advice.</p>
+        </div>
+      </aside>
+    </div>
+
+    <tsl-sponsor></tsl-sponsor>
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>

@@ -14,7 +14,7 @@ const DELAY_TOLERANT_NBA = new Set([
   "nba_games_today.json", "nba_player_pool.json", "nba_history.json", "nba_availability.json",
   "nba_core.json", "nba_minutes_engine.json", "nba_usage_engine.json", "nba_matchup_engine.json",
   "nba_team_defense.json", "nba_player_cards.json", "nba_points.json", "nba_rebounds.json",
-  "nba_assists.json", "nba_threes.json", "nba_first_basket.json", "nba_decision_center.json"
+  "nba_assists.json", "nba_threes.json", "nba_first_basket.json", "nba_decision_center.json", "nba_page.json"
 ]);
 
 export function sourceDependencies(file) {

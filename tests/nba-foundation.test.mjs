@@ -47,10 +47,6 @@ test("NBA points projections include capped transparent matchup context", async 
   assert.equal(pointsMatchupAdjustment({ rankPointsAllowed: 1 }, { rankPace: 30 }), -0.06);
   assert.equal(pointsMatchupAdjustment({ rankPointsAllowed: 15 }, { rankPace: 15 }), 0);
   assert.equal(pointsMatchupAdjustment(null, null), 0);
-  const source = fs.readFileSync("website/assets/nba-lab.js", "utf8");
-  assert.match(source, /Projection breakdown/);
-  assert.match(source, /Opponent matchup/);
-  assert.match(source, /Recent scoring evidence/);
 });
 
 test("NBA team defense has a verified ESPN standings fallback", async () => {

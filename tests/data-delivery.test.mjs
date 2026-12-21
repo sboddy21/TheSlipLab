@@ -57,23 +57,6 @@ test('refresh workflows do not share one cancellable pending slot across sports'
  for(const name of names){const source=await fs.readFile(`.github/workflows/${name}-refresh.yml`,'utf8');assert.ok(!source.includes('production-data-writers'));assert.ok(source.includes('${{ github.workflow }}-${{ github.ref }}'));}
 });
 
-test('NBA retains working markets when one projection feed fails',async()=>{
- const {loadNbaBoardData}=await import('../website/assets/nba-board-data.mjs');
- const data=await loadNbaBoardData(async file=>{
-  if(file==='nba_threes.json')throw Error('market down');
-  if(file==='nba_games_today.json')return{date:'2026-11-06',games:[{gameId:'1'}]};
-  return{players:[{playerId:'a',gameId:'1',pointsLean:20}]};
- });
- assert.equal(data.games.length,1);assert.equal(data.models.points[0].pointsLean,20);assert.deepEqual(data.models.threes,[]);assert.ok(data.missing.includes('nba_threes.json'));
-});
-test('NBA displays a current roster and schedule when the model snapshot expires',async()=>{
- const {loadNbaBoardData}=await import('../website/assets/nba-board-data.mjs');
- const data=await loadNbaBoardData(async file=>{
-  if(file!=='nba_workspace.json')throw Error('snapshot expired');
-  return{date:'2026-11-06',fetchedAt:'2026-11-06T16:00:00Z',games:[{id:'2',home:{abbreviation:'BOS'},away:{abbreviation:'ATL'}}],players:[{id:'3',player:'Test',gameId:'2',team:'BOS'}]};
- });
- assert.equal(data.games[0].gameId,'2');assert.equal(data.cards[0].playerId,'3');assert.deepEqual(data.cards[0].recentGames,[]);assert.deepEqual(data.models.points,[]);
-});
 test('NFL direct scoreboard preserves postseason games without using a regular-season snapshot',async()=>{
  const {loadNflWorkspace}=await import('../website/lib/nfl-live.mjs');
  const result=await loadNflWorkspace({now:Date.parse('2027-01-17T16:00:00Z'),fetcher:async()=>({ok:true,json:async()=>({leagues:[{slug:'nfl',season:{year:2026}}],week:{number:2},events:[{id:'g1',date:'2027-01-17T20:00:00Z',season:{type:3},competitions:[{competitors:[{homeAway:'home',team:{id:'1',abbreviation:'KC'}},{homeAway:'away',team:{id:'2',abbreviation:'BUF'}}]}]}]})})});
