@@ -1,41 +1,73 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <script src="./assets/member-data.js"></script>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>College Football | The Slip Lab</title>
-  <meta name="description" content="The college football week at a glance: game odds, matchup scoring baselines, model projections, and AI analysis.">
-  <link rel="icon" href="./favicon.ico"><link rel="stylesheet" href="./assets/site-header.css"><link rel="stylesheet" href="./assets/nba-lab.css?v=20261104-targets1"><link rel="stylesheet" href="./assets/cfb.css?v=20260925-board1"><link rel="stylesheet" href="./assets/sports-notebook.css?v=20261104-notebook1">
-  <link rel="stylesheet" href="./assets/college-board.css?v=nba-layout2">
-  <script defer src="./assets/site-header.js?v=20260926-cfbnav1"></script><script defer src="./assets/sports-notebook.js?v=20261104-notebook1"></script><script type="module" src="./assets/cfb.js?v=nba-layout1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>College football · The Slip Lab</title>
+<meta name="description" content="College football bowl and playoff projections: projected scores, win chances, lines for context and a graded record of winner picks.">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script src="/assets/member-data.js"></script>
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/cfb.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
-<body class="tsl-editorial tsl-tool-page nba-props-page college-board-page sports-notebook">
-  <main class="props-shell">
-    <header class="props-hero" aria-labelledby="pageTitle">
+<body data-page="cfb">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="cfb"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
       <div>
-        <div class="eyebrow">THE SLIP LAB / NCAAF</div>
-        <h1 id="pageTitle">College Football</h1>
-        <p>Weekly projections, sportsbook lines, and AI matchup analysis.</p>
+        <p class="tsl-meta" id="pageDate">This week</p>
+        <h1 class="tsl-h1">College football</h1>
       </div>
-      <button class="refresh-board" type="button" id="refresh-now">↻ Refresh</button>
-    </header>
-    <div id="health" class="notice health" role="status">Connecting to the latest schedule and odds…</div>
-    <section class="stat-strip" aria-label="Weekly overview" id="metrics"></section>
-    <nav class="section-nav" aria-label="College football sections"><a href="#leans">AI Says</a><a href="#slate">Game Lab</a></nav>
-    <section id="leans"><div class="section-heading board-heading"><div><p class="eyebrow">01 / THE MODEL ROOM</p><h2>NCAAF Intelligence Board.</h2><p class="section-copy">Every game, every major full-game market, and the model-versus-market gap in one sortable board.</p></div><div class="week-control"><small id="edition-date">Current slate</small><strong id="week-label">Loading week…</strong></div></div>
-      <article class="week-ai"><div class="week-ai-label"><span>AI</span><div><small>SLIP LAB WEEK OVERVIEW</small><strong id="week-ai-status">Analyzing the full slate…</strong></div></div><p id="week-ai-copy">Building a grounded read from opponent-adjusted projections and verified sportsbook prices.</p><div id="week-ai-takeaways" class="week-ai-takeaways"></div></article>
-      <div class="quick-select"><span>Quick select</span><div id="matchup-pills" class="matchup-pills"></div></div>
-      <form class="board-filters props-controls" id="board-filters" role="search"><label>Team<input type="search" id="board-search" placeholder="Search team"></label><label>Game status<select id="board-status"><option value="all">All games</option><option value="pre">Upcoming</option><option value="in">In progress</option><option value="post">Final</option></select></label><label>Edge tier<select id="board-tier"><option value="all">All tiers</option><option value="strong">Large gap (7+)</option><option value="watch">Watch (3+)</option></select></label><label>Conference<select id="board-conference"><option value="all">All conferences</option></select></label><label>Ranked<select id="board-ranked"><option value="all">All games</option><option value="ranked">Ranked teams</option></select></label><button type="reset">Reset</button></form>
-      <div id="board-kpis" class="board-kpis"></div>
-      <div class="model-board-wrap props-table-wrap"><table class="model-board props-table"><caption class="sr-only">NCAAF model and sportsbook comparison board</caption><thead><tr>
-        <th><button type="button" data-board-sort="matchup">Matchup</button></th><th><button type="button" data-board-sort="kickoff">Kickoff</button></th><th>Status</th><th>Score</th><th><button type="button" data-board-sort="modelSpread">Model spread</button></th><th><button type="button" data-board-sort="marketSpread">Best spread</button></th><th><button type="button" data-board-sort="spreadGap">Spread gap</button></th><th><button type="button" data-board-sort="modelTotal">Model total</button></th><th><button type="button" data-board-sort="marketTotal">Best total</button></th><th><button type="button" data-board-sort="totalGap">Total gap</button></th><th>Model win %</th><th>Market win %</th><th><button type="button" data-board-sort="winGap">Win gap</button></th><th>Best moneyline</th><th>AI read</th>
-      </tr></thead><tbody id="model-board-body"><tr><td colspan="15">Loading the intelligence board…</td></tr></tbody></table></div>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <span class="tsl-badge" id="checksBadge" hidden></span>
+        <button class="tsl-btn" type="button" id="refresh">Refresh</button>
+      </div>
     </section>
-    <section id="slate"><div class="section-heading"><div><p class="eyebrow">02 / GAME DOSSIERS</p><h2>Matchup Details.</h2></div><p id="game-count" aria-live="polite"></p></div>
-      <form class="filters" id="filters" role="search"><label>Find a team<input type="search" id="search" placeholder="Search team or matchup"></label><label>Conference<select id="conference"><option value="all">All conferences</option></select></label><label>Kickoff day<select id="day"><option value="all">All days</option></select></label><label>Show<select id="status"><option value="all">All games</option><option value="pre">Upcoming</option><option value="in">In progress</option><option value="post">Final</option><option value="ranked">Ranked matchups</option></select></label><button type="reset">Reset</button></form>
-      <div class="market-tabs" role="group" aria-label="Select market"><button type="button" data-market="spread" aria-pressed="true">Spreads</button><button type="button" data-market="moneyline" aria-pressed="false">Moneylines</button><button type="button" data-market="total" aria-pressed="false">Totals</button></div>
-      <div id="games" class="game-grid"><p class="empty">Loading matchups…</p></div>
-    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main">
+        <div class="tsl-row" role="group" aria-label="Filter games">
+          <button class="tsl-pill" type="button" data-filter="upcoming" data-label="Upcoming" aria-pressed="true">Upcoming</button>
+          <button class="tsl-pill" type="button" data-filter="live" data-label="Live" aria-pressed="false">Live</button>
+          <button class="tsl-pill" type="button" data-filter="final" data-label="Final" aria-pressed="false">Final</button>
+        </div>
+        <div class="tsl-skeleton" id="boardSkeleton" aria-hidden="true"></div>
+        <div class="tsl-stack" id="gameList" aria-live="polite"></div>
+        <p class="tsl-fine">Win chance is the model's estimate for the favored team, not a sportsbook price. Lines come from ESPN and are shown for context. Scores update every 15 minutes.</p>
+      </div>
+
+      <aside class="tsl-split__side">
+        <div class="tsl-card tsl-card--dark" id="recordCard" hidden>
+          <p class="tsl-meta">This postseason</p>
+          <p class="tsl-stat__value tsl-stat__value--md tsl-mt-1" id="recordValue"></p>
+          <p class="tsl-text tsl-mt-1" id="recordMeta"></p>
+        </div>
+        <div class="tsl-card" id="testCard" hidden>
+          <h2 class="tsl-h3">How accurate is it?</h2>
+          <p class="tsl-text tsl-mt-1" id="testMeta"></p>
+        </div>
+        <div class="tsl-card">
+          <h2 class="tsl-h3">How these numbers work</h2>
+          <p class="tsl-text tsl-mt-1">Each team gets an offense and defense rating from every game this season, adjusted for the opponents it played. Those ratings project a score for every game; the projected margin becomes a win chance. Every pick is saved before kickoff and graded from the final score.</p>
+          <p class="tsl-fine tsl-mt-1">Bowl games bring opt-outs and long layoffs the ratings can't see. Research, not betting advice.</p>
+        </div>
+      </aside>
+    </div>
+
+    <tsl-sponsor></tsl-sponsor>
+    <tsl-footer></tsl-footer>
   </main>
-  <script defer src="./assets/nfl-coming-soon.js?v=20260927-daily"></script>
-</body></html>
+</div>
+</body>
+</html>

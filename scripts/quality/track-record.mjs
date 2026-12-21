@@ -67,10 +67,23 @@ export function nflRecord(page) {
   };
 }
 
-export function buildTrackRecord({ ncaamPicks, nhl, nbaPage, nflPage, now = Date.now() }) {
+export function cfbRecord(page) {
+  const r = page?.record;
+  if (!(r?.graded >= 30)) return null;
+  const t = page.test;
+  return {
+    sport: 'NCAAF', name: 'College football', page: '/cfb.html',
+    headline: { value: pct(r.wins / r.graded * 100, 1), label: 'of winner picks were right' },
+    detail: `${r.wins}-${r.losses} on picks saved before kickoff this postseason.`,
+    table: null,
+    note: t ? `In a ${t.season} test the model picked ${t.modelWinnerRate}% of winners; the betting line picked ${t.lineWinnerRate}%.` : null
+  };
+}
+
+export function buildTrackRecord({ ncaamPicks, nhl, nbaPage, nflPage, cfbPage, now = Date.now() }) {
   return {
     schemaVersion: 1, generatedAt: new Date(now).toISOString(),
-    sports: [ncaamRecord(ncaamPicks, now), nhlRecord(nhl), nbaRecord(nbaPage), nflRecord(nflPage)].filter(Boolean),
-    comingBack: ['MLB', 'WNBA', 'College football']
+    sports: [ncaamRecord(ncaamPicks, now), nhlRecord(nhl), nbaRecord(nbaPage), nflRecord(nflPage), cfbRecord(cfbPage)].filter(Boolean),
+    comingBack: ['MLB', 'WNBA']
   };
 }

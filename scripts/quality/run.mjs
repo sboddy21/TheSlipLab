@@ -118,7 +118,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await fs.writeFile(new URL('quality_report.json', DATA), JSON.stringify(report, null, 2) + '\n');
     // The public scoreboard is a side output: a problem here never blocks the report.
     try {
-      const record = buildTrackRecord({ ncaamPicks: await readBoard('ncaam_picks.json'), nhl: await readBoard('nhl_record.json'), nbaPage: await readBoard('nba_page.json'), nflPage: await readBoard('nfl_page.json'), now });
+      const record = buildTrackRecord({ ncaamPicks: await readBoard('ncaam_picks.json'), nhl: await readBoard('nhl_record.json'), nbaPage: await readBoard('nba_page.json'), nflPage: await readBoard('nfl_page.json'), cfbPage: await readBoard('cfb_page.json'), now });
       await fs.writeFile(new URL('track_record.json', DATA), JSON.stringify(record, null, 2) + '\n');
     } catch (error) { console.error(`Track record not updated: ${error.message}`); }
     if (process.env.GITHUB_STEP_SUMMARY) await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, publicSummary(report) + '\n');

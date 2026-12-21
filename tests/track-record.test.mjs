@@ -24,7 +24,7 @@ test('college basketball: says when the shown chances were corrected', () => {
 test('sports without enough graded results are left out, not padded', () => {
   const record = buildTrackRecord({ ncaamPicks: { picks: [pick(1, 'win', 0.7)] }, nhl: { topPicks: { picks: 5 } }, nbaPage: {}, nflPage: { record: { touchdowns: { graded: 10 } } }, now: NOW });
   assert.deepEqual(record.sports, []);
-  assert.deepEqual(record.comingBack, ['MLB', 'WNBA', 'College football']);
+  assert.deepEqual(record.comingBack, ['MLB', 'WNBA']);
 });
 
 test('the public file carries totals only: no player, team or matchup names', () => {
@@ -36,4 +36,11 @@ test('the public file carries totals only: no player, team or matchup names', ()
   for (const name of ['Home 1', 'Away 1', 'Team 1', 'Stephen Curry', 'Jahmyr Gibbs']) assert.ok(!text.includes(name), name);
   assert.ok(PUBLIC_FILES.has('track_record.json'));
   assert.equal(freshnessPolicy('track_record.json'), null);
+});
+
+test('college football joins the record after 30 graded picks', async () => {
+  const { cfbRecord } = await import('../scripts/quality/track-record.mjs');
+  assert.equal(cfbRecord({ record: { graded: 12, wins: 9, losses: 3 } }), null);
+  const r = cfbRecord({ record: { graded: 30, wins: 21, losses: 9 }, test: { season: 2025, modelWinnerRate: 71.9, lineWinnerRate: 73.7 } });
+  assert.equal(r.headline.value, '70.0%'); assert.match(r.note, /line picked 73\.7%/);
 });

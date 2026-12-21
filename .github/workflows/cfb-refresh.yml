@@ -27,9 +27,11 @@ jobs:
       - name: Unlock member data
         run: node scripts/data-vault.mjs unlock
       - name: Check college football data guards
-        run: node --test tests/cfb.test.mjs tests/cfb-espn-scoreboard.test.mjs
+        run: node --test tests/cfb.test.mjs tests/cfb-espn-scoreboard.test.mjs tests/cfb-page.test.mjs
       - name: Refresh college football board and settle recorded leans
         run: node scripts/cfb/refresh.mjs
+      - name: Build the college football page file
+        run: node scripts/cfb/build_cfb_page.mjs
       - name: Validate CFB publication contract
         run: node scripts/validate-sport-pipeline.mjs cfb
       - name: Commit board
@@ -37,7 +39,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           node scripts/data-vault.mjs lock
-          node scripts/data-vault.mjs stage website/data/cfb_board.json data/cfb/live-history.json
+          node scripts/data-vault.mjs stage website/data/cfb_board.json website/data/cfb_page.json website/data/cfb_picks.json data/cfb/live-history.json
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Refresh college football board"
           node scripts/publish-refresh.mjs
