@@ -11,6 +11,7 @@ import {
 } from './checks.mjs';
 import { currentNcaamQuotes, ncaamReferenceLine } from '../../website/assets/ncaam-markets.mjs';
 import { modelLineGap } from '../../website/lib/model-line.mjs';
+import { buildTrackRecord } from './track-record.mjs';
 
 const DATA = new URL('../../website/data/', import.meta.url);
 
@@ -111,6 +112,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const now = arg('now') ? Date.parse(arg('now')) : Date.now();
     const report = await runChecks({ now, offline: process.argv.includes('--offline') });
     await fs.writeFile(new URL('quality_report.json', DATA), JSON.stringify(report, null, 2) + '\n');
+    // The public scoreboard is a side output: a problem here never blocks the report.
+    try {
+      const record = buildTrackRecord({ ncaamPicks: await readBoard('ncaam_picks.json'), nhl: await readBoard('nhl_record.json'), nbaPage: await readBoard('nba_page.json'), nflPage: await readBoard('nfl_page.json'), now });
+      await fs.writeFile(new URL('track_record.json', DATA), JSON.stringify(record, null, 2) + '\n');
+    } catch (error) { console.error(`Track record not updated: ${error.message}`); }
     if (process.env.GITHUB_STEP_SUMMARY) await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, publicSummary(report) + '\n');
     if (process.argv.includes('--print')) {
       for (const f of report.findings) console.log(`${f.status.toUpperCase().padEnd(7)} ${f.sport} ${f.check}: ${f.summary}`);

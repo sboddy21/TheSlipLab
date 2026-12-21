@@ -3,7 +3,7 @@ import { currentSeasonStart, seasonStart } from './current-season.mjs';
 // or filesystem mtime as evidence that a provider's data is current.
 const ARCHIVES = /(?:^|_)(?:backtest|calibration|results|record|projection_history)(?:_|\.)|^hr_ai_(?:history|hof)\.|^cfb_daily_(?:evaluation|predictions)\./;
 const REFERENCE = new Set(["ncaam_validation.json", "ncaam_model.json", "mlb_park_shapes.json", "mlb_park_factors.json"]);
-const MONITORS = new Set(["health_status.json", "quality_report.json", "nfl_data_health.json", "nfl_launch_audit.json", "nfl_public_status.json"]);
+const MONITORS = new Set(["health_status.json", "quality_report.json", "track_record.json", "nfl_data_health.json", "nfl_launch_audit.json", "nfl_public_status.json"]);
 const DELAY_TOLERANT_NFL = new Set([
   "nfl_schedule.json", "nfl_player_pool.json", "nfl_depth_charts.json", "nfl_injuries.json",
   "nfl_current_usage.json", "nfl_role_engine.json", "nfl_matchup_context.json",

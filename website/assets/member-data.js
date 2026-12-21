@@ -11,7 +11,8 @@
     "mlb_park_shapes.json",
     "mlb_results.json",
     "mlb_results_previous.json",
-    "mlb_weather.json"
+    "mlb_weather.json",
+    "track_record.json"
   ]);
 
   function dataFile(input) {

@@ -28,7 +28,8 @@ export const PUBLIC_FILES = new Set([
   'mlb_weather.json',
   'nfl_foundation.json',
   'nfl_markets.json',
-  'nfl_public_status.json'
+  'nfl_public_status.json',
+  'track_record.json'
 ]);
 
 export const ENCRYPTED_SUFFIX = '.enc';
