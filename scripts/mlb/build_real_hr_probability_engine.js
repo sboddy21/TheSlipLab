@@ -4,6 +4,7 @@ import {
   adjustProbabilityForPlateAppearances,
   lineupConfidence
 } from "./lib/plate_appearance_probability.js";
+import { HR_CALIBRATION, correctHrChance } from "./hr-calibration.mjs";
 
 const ROOT = process.cwd();
 const DATA_DIR = path.join(ROOT, "website", "data");
@@ -150,7 +151,9 @@ const calibrated = rows
       ? 0
       : Number(lineup.projectedPlateAppearances || 4.05);
     const baseProbability = clamp(logisticProbability(rawHrEventScore) * 100, 1.5, 24);
-    const probability = adjustProbabilityForPlateAppearances(baseProbability, expectedPlateAppearances, { lineupStatus });
+    const rawProbability = adjustProbabilityForPlateAppearances(baseProbability, expectedPlateAppearances, { lineupStatus });
+    // Shown chance is corrected against graded results; the raw one is kept.
+    const probability = correctHrChance(rawProbability);
     const opportunityAdjustmentPct = baseProbability
       ? ((probability / baseProbability) - 1) * 100
       : 0;
@@ -165,7 +168,9 @@ const calibrated = rows
       rawHrEventScore,
       baseHrProbability: round(baseProbability, 1),
       realHrProbability: round(probability, 1),
-      probabilityTier: lineupStatus === "NOT IN LINEUP" ? "OUT" : probabilityTier(probability),
+      rawHrProbability: round(rawProbability, 1),
+      probabilityModel: HR_CALIBRATION?.accepted ? HR_CALIBRATION.version : "raw",
+      probabilityTier: lineupStatus === "NOT IN LINEUP" ? "OUT" : probabilityTier(rawProbability),
       expectedPlateAppearances: round(expectedPlateAppearances, 2),
       opportunityAdjustmentPct: round(opportunityAdjustmentPct, 1),
       lineupSpot,

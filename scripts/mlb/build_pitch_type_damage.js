@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import fs from "fs";
 import path from "path";
 import { writeStatcastRefreshRows } from "./lib/statcast_refresh_cache.js";
@@ -179,18 +180,25 @@ async function fetchStatcastRows(playerId) {
   throw lastError || new Error("Statcast request failed without an error response");
 }
 
-function isBattedBall(row) {
-  return clean(row.type) === "X" || clean(row.launch_speed) || clean(row.events);
+// A batted ball is a pitch put in play (Statcast type "X"). Fouls also carry a
+// launch speed and strikeouts/walks carry an event, so neither may count:
+// counting them made every barrel and hard-hit rate far too low.
+export function isBattedBall(row) {
+  return clean(row.type) === "X";
 }
 
-function isBarrel(row) {
+// Statcast's own barrel classification (launch_speed_angle 6) when present.
+// Otherwise the official windows: 26-30 degrees at 98 mph, widening to
+// 24-33 at 100 mph and 8-50 at 116 mph and above.
+export function isBarrel(row) {
+  const code = clean(row.launch_speed_angle);
+  if (code) return code === "6";
   const ev = n(row.launch_speed);
   const la = n(row.launch_angle);
-
   if (ev < 98) return false;
-  if (la < 8 || la > 50) return false;
-
-  return true;
+  const low = ev <= 100 ? 26 - (ev - 98) : Math.max(8, 24 - (ev - 100));
+  const high = ev <= 100 ? 30 + (ev - 98) * 1.5 : Math.min(50, 33 + (ev - 100) * (17 / 16));
+  return la >= low && la <= high;
 }
 
 function isHardHit(row) {
@@ -546,4 +554,4 @@ async function main() {
   console.log(`Saved: ${OUT_FILE}`);
 }
 
-main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -363,7 +363,9 @@ function buildMetricZones(rows) {
     const ev = number(row.launch_speed);
     const barrelClass = number(row.launch_speed_angle);
 
-    if (ev !== null) {
+    // Only pitches put in play (Statcast type "X") are batted balls; fouls also
+    // carry an exit velocity and would drag every rate down.
+    if (ev !== null && String(row.type || "").trim() === "X") {
       cell.bbe++;
       if (ev >= 95) cell.hardHit++;
       if (barrelClass === 6) cell.barrels++;
@@ -400,7 +402,7 @@ function recentCutoff(days) {
 function contactWindow(rows, days, targetBattedBalls) {
   const cutoff = recentCutoff(days);
   const windowRows = rows.filter(row => String(row.game_date || "") >= cutoff);
-  const battedBalls = windowRows.filter(row => number(row.launch_speed) !== null);
+  const battedBalls = windowRows.filter(row => number(row.launch_speed) !== null && String(row.type || "").trim() === "X");
   const hardHits = battedBalls.filter(row => number(row.launch_speed) >= 95);
   const barrels = battedBalls.filter(row => number(row.launch_speed_angle) === 6);
   const sweetSpots = battedBalls.filter(row => {
