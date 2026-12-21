@@ -205,6 +205,38 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 @media (prefers-reduced-motion: reduce) { .tsl-details > summary::before { transition: none; } }
 .tsl-details__body { padding-top: 12px; display: flex; flex-direction: column; gap: 12px; }
 
+/* MLB player card: a native <dialog> with stat tiles, jump links and zone maps. */
+.tsl-dialog { width: min(920px, calc(100% - 24px)); max-height: 92vh; padding: 0; border: 0; border-radius: var(--tsl-radius-lg); background: var(--tsl-bg); color: var(--tsl-ink); box-shadow: 0 24px 60px rgba(21, 26, 38, .28); }
+.tsl-dialog::backdrop { background: rgba(21, 26, 38, .55); }
+.tsl-dialog__head { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 20px var(--tsl-pad); background: var(--tsl-surface); border-bottom: 1px solid var(--tsl-line); }
+.tsl-dialog__body > section { scroll-margin-top: 120px; }
+.tsl-dialog__body { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.tsl-jump { display: flex; gap: 6px; overflow-x: auto; padding: 10px var(--tsl-pad); background: var(--tsl-surface); border-bottom: 1px solid var(--tsl-line); }
+.tsl-jump a { flex: none; padding: 6px 12px; border-radius: var(--tsl-radius-pill); background: var(--tsl-surface-muted); color: var(--tsl-ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.tsl-jump a:hover, .tsl-jump a:focus-visible { background: var(--tsl-accent-soft); color: var(--tsl-accent-ink); }
+.tsl-tiles { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.tsl-tile { padding: 10px 12px; border-radius: var(--tsl-radius-sm); background: var(--tsl-surface-muted); }
+.tsl-tile__label { margin: 0; font-size: 12px; color: var(--tsl-ink-3); text-transform: uppercase; letter-spacing: .04em; }
+.tsl-tile__value { margin: 4px 0 0; font: 700 20px/1.1 var(--tsl-font-display); font-variant-numeric: tabular-nums; }
+.tsl-linkbtn { padding: 0; border: 0; background: none; color: var(--tsl-accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.tsl-linkbtn:hover, .tsl-linkbtn:focus-visible { color: var(--tsl-accent-ink); text-decoration: underline; }
+.tsl-zone-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.tsl-zones { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; max-width: 320px; }
+.tsl-zone { padding: 8px 0; border-radius: 4px; text-align: center; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--tsl-surface-muted); color: var(--tsl-ink); }
+.tsl-zone--1 { background: #E8EDFD; }
+.tsl-zone--2 { background: #C9D5FA; }
+.tsl-zone--3 { background: #8FA7F0; }
+.tsl-zone--4 { background: var(--tsl-accent); color: #FFFFFF; }
+.tsl-zone--thin { background: transparent; color: var(--tsl-ink-3); outline: 1px dashed var(--tsl-line); outline-offset: -1px; font-weight: 500; }
+.tsl-legend { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--tsl-ink-3); }
+.tsl-legend .tsl-zone { padding: 2px 8px; }
+@media (max-width: 640px) {
+  .tsl-dialog { width: 100%; max-width: 100%; max-height: 100%; height: 100%; border-radius: 0; }
+  .tsl-dialog__head { padding: 16px; }
+  .tsl-jump { padding: 8px 16px; }
+  .tsl-dialog__body { padding: 12px; }
+}
+
 /* 8 ─ States ─────────────────────────────────────────────────────────── */
 .tsl-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--tsl-radius-pill); font-size: 13px; font-weight: 600; background: var(--tsl-surface-muted); color: var(--tsl-ink-2); }
 .tsl-badge--good { background: var(--tsl-good-soft); color: var(--tsl-good); }

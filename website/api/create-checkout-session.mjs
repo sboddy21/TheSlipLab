@@ -44,7 +44,7 @@ function siteOrigin(request) {
 
 function safeReturnTo(value) {
   const target = String(value || "");
-  if (!target.startsWith("/") || target.startsWith("//") || target.includes("://")) return "/ai-says.html";
+  if (!target.startsWith("/") || target.startsWith("//") || target.includes("://")) return "/account.html";
   return target;
 }
 

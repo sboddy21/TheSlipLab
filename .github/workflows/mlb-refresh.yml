@@ -40,13 +40,16 @@ jobs:
         run: npm install
 
       - name: Verify betting market safeguards
-        run: node --test tests/mlb-market-identity.test.mjs tests/mlb-receipt-prices.test.mjs tests/propline-normalization.test.mjs tests/mlb-statcast-refresh-cache.test.mjs tests/mlb-data-fixes.test.mjs
+        run: node --test tests/mlb-market-identity.test.mjs tests/mlb-receipt-prices.test.mjs tests/propline-normalization.test.mjs tests/mlb-statcast-refresh-cache.test.mjs tests/mlb-data-fixes.test.mjs tests/mlb-page.test.mjs
       - name: Run MLB refresh only
         timeout-minutes: 28
         env:
           PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: npm run mlb:refresh
+
+      - name: Build MLB page files
+        run: node scripts/mlb/build_mlb_page.mjs
 
       - name: Validate MLB publication contract
         run: node scripts/validate-sport-pipeline.mjs mlb
