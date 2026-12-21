@@ -195,6 +195,15 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-table tbody tr:last-child > * { border-bottom: 0; }
 .tsl-table .tsl-cell-num { text-align: right; white-space: nowrap; }
 
+/* Expandable detail inside a card (game details, methodology). */
+.tsl-details { width: 100%; }
+.tsl-details > summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-weight: 600; font-size: 14px; color: var(--tsl-accent); list-style: none; }
+.tsl-details > summary::-webkit-details-marker { display: none; }
+.tsl-details > summary::before { content: '▸'; transition: transform .15s; }
+.tsl-details[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .tsl-details > summary::before { transition: none; } }
+.tsl-details__body { padding-top: 12px; display: flex; flex-direction: column; gap: 12px; }
+
 /* 8 ─ States ─────────────────────────────────────────────────────────── */
 .tsl-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--tsl-radius-pill); font-size: 13px; font-weight: 600; background: var(--tsl-surface-muted); color: var(--tsl-ink-2); }
 .tsl-badge--good { background: var(--tsl-good-soft); color: var(--tsl-good); }
