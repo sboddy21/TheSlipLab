@@ -251,6 +251,33 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-swatch--3 { background: #C2410C; }
 @media (max-width: 640px) { .tsl-spray-wrap { grid-template-columns: 1fr; } }
 
+/* Sponsor page (Grip Wipes). Lime is the brand's color, used on dark only. */
+.tsl-gw-hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(220px, .9fr); gap: 32px; align-items: center; overflow: hidden; }
+.tsl-gw-hero .tsl-display { color: var(--tsl-on-dark); }
+.tsl-gw-lime { color: #C6F432; }
+.tsl-gw-lead { font-size: 18px; max-width: 56ch; }
+.tsl-gw-image { width: 100%; max-width: 340px; height: auto; justify-self: center; border-radius: 18px; transform: rotate(3deg); box-shadow: 0 24px 50px rgba(0, 0, 0, .45); }
+.tsl-gw-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.tsl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tsl-chip { padding: 6px 12px; border-radius: var(--tsl-radius-pill); border: 1px solid rgba(198, 244, 50, .45); color: #C6F432; font-size: 13px; font-weight: 600; }
+.tsl-btn--lime, .tsl-card--dark a.tsl-btn--lime { background: #C6F432; color: #151A26; }
+.tsl-btn--lime:hover, .tsl-card--dark a.tsl-btn--lime:hover { background: #D6FF5A; color: #151A26; filter: none; }
+.tsl-btn--ghost-dark, .tsl-card--dark a.tsl-btn--ghost-dark { background: transparent; color: var(--tsl-on-dark); border: 1px solid rgba(255, 255, 255, .35); }
+.tsl-btn--ghost-dark:hover, .tsl-card--dark a.tsl-btn--ghost-dark:hover { background: rgba(255, 255, 255, .08); color: var(--tsl-on-dark); }
+.tsl-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.tsl-step { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border-radius: var(--tsl-radius); background: var(--tsl-surface-muted); }
+.tsl-step .tsl-text { margin-top: 6px; }
+.tsl-step__num { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--tsl-dark); color: #C6F432; font: 700 16px/1 var(--tsl-font-display); }
+.tsl-checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.tsl-checks li { position: relative; padding-left: 30px; color: var(--tsl-ink-2); line-height: 1.55; }
+.tsl-checks li::before { content: '✓'; position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--tsl-accent-soft); color: var(--tsl-accent); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.tsl-checks strong { color: var(--tsl-ink); }
+.tsl-table .tsl-table__highlight th, .tsl-table .tsl-table__highlight td { background: var(--tsl-accent-soft); }
+@media (max-width: 760px) {
+  .tsl-gw-hero { grid-template-columns: 1fr; }
+  .tsl-gw-image { max-width: 240px; order: -1; }
+}
+
 @media (max-width: 640px) {
   .tsl-dialog { width: 100%; max-width: 100%; max-height: 100%; height: 100%; border-radius: 0; }
   .tsl-dialog__head { padding: 16px; }
