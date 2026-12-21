@@ -47,10 +47,6 @@
     "/",
     "/index.html",
     "/account.html",
-    "/blog.html",
-    "/blog-hr-shortlist.html",
-    "/blog-pitcher-vulnerability.html",
-    "/blog-signal-stack.html",
     "/how-to-use.html"
   ]);
 

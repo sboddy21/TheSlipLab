@@ -115,7 +115,7 @@
     ["Disclaimer","./disclaimer.html",["/disclaimer.html"]]
   ];
   const generalPrimaryOrder = ["Home", "NFL", "College Football", "NBA", "NHL", "NCAAM", "My Account"];
-  const generalPaths = new Set(["/", "/index.html", "/sponsor.html", "/account.html", "/disclaimer.html", "/how-to-use.html", "/blog.html", "/blog-hr-shortlist.html", "/blog-pitcher-vulnerability.html", "/blog-signal-stack.html"]);
+  const generalPaths = new Set(["/", "/index.html", "/sponsor.html", "/account.html", "/disclaimer.html", "/how-to-use.html"]);
   const protectedPaths = new Set([
     "/cfb.html",
     "/ai-hall-of-fame.html",
