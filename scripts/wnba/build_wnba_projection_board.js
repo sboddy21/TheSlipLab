@@ -26,43 +26,70 @@ function latestActual(player, eventId) {
   return player.recent?.gameLog?.find(game => String(game.eventId) === String(eventId)) || null;
 }
 
-function gradeHistory(history, playersById) {
+const MARKETS = ["points", "rebounds", "assists", "threes"];
+const SEASON_KEY = { points: "points", rebounds: "rebounds", assists: "assists", threes: "threesMade" };
+const DAY = 86_400_000;
+
+// Grade each frozen projection against the player's box score. A player whose
+// game log has moved past that game without it did not play: the projection
+// is voided (not counted), the same way a sportsbook voids the prop.
+export function gradeHistory(history, playersById, today = todayET()) {
   for (const slate of history.slates || []) {
-    if (slate.status === "graded" || slate.date > todayET()) continue;
-    let graded = 0;
+    if (slate.status === "graded" || slate.date > today) continue;
+    let graded = 0, voided = 0;
     for (const projection of slate.projections || []) {
+      if (projection.actual) { graded++; continue; }
+      if (projection.void) { voided++; continue; }
       const player = playersById.get(String(projection.playerId));
       const actual = player ? latestActual(player, projection.gameId) : null;
-      if (!actual) continue;
-      projection.actual = { points: actual.points, rebounds: actual.rebounds, assists: actual.assists, threes: actual.threes, minutes: actual.minutes };
-      projection.errors = Object.fromEntries(["points", "rebounds", "assists", "threes"].map(market => [market, round(Math.abs(projection.projections[market].value - actual[market]))]));
-      graded++;
+      if (actual) {
+        projection.actual = { points: actual.points, rebounds: actual.rebounds, assists: actual.assists, threes: actual.threes, minutes: actual.minutes };
+        projection.errors = Object.fromEntries(MARKETS.map(market => [market, round(Math.abs(projection.projections[market].value - actual[market]))]));
+        graded++;
+        continue;
+      }
+      const gameTime = Date.parse(projection.gameTimeUTC);
+      const later = (player?.recent?.gameLog || []).some(game => Date.parse(game.date) > gameTime + DAY / 2);
+      if (player && later) { projection.void = "did_not_play"; voided++; }
     }
     slate.gradedCount = graded;
-    slate.status = graded === (slate.projections?.length || 0) && graded > 0 ? "graded" : "partial";
+    slate.voidedCount = voided;
+    const total = slate.projections?.length || 0;
+    slate.status = total && graded + voided === total ? "graded" : "partial";
     slate.gradedAt = new Date().toISOString();
   }
   return history;
 }
 
-function calibration(history) {
+const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+// Typical miss per stat, and, where the projection saved the player's season
+// average at the time, how far that simple average missed on the same games.
+export function calibration(history) {
   const graded = (history.slates || []).flatMap(slate => slate.projections || []).filter(row => row.actual);
   const markets = {};
   const targets = { points: 5.5, rebounds: 2.5, assists: 2.0, threes: 1.1 };
   for (const market of Object.keys(targets)) {
     const errors = graded.map(row => row.errors[market]);
+    const paired = graded.filter(row => row.seasonAverage?.[market] != null);
     markets[market] = {
       samples: errors.length,
-      mae: errors.length ? round(errors.reduce((sum, value) => sum + value, 0) / errors.length) : null,
+      mae: errors.length ? round(mean(errors)) : null,
       targetMae: targets[market],
-      passing: errors.length >= 150 && errors.reduce((sum, value) => sum + value, 0) / errors.length <= targets[market]
+      passing: errors.length >= 150 && mean(errors) <= targets[market],
+      ...(paired.length >= 150 ? {
+        comparedGames: paired.length,
+        modelMaeOnCompared: Number(mean(paired.map(row => Math.abs(row.projections[market].value - row.actual[market]))).toFixed(2)),
+        seasonAverageMae: Number(mean(paired.map(row => Math.abs(row.seasonAverage[market] - row.actual[market]))).toFixed(2))
+      } : {})
     };
   }
   const verified = Object.values(markets).every(market => market.passing);
   return {
     sport: "WNBA", mode: "shadow", generatedAt: new Date().toISOString(), gradedProjections: graded.length,
+    voidedProjections: (history.slates || []).flatMap(slate => slate.projections || []).filter(row => row.void).length,
     minimumSamples: 150, markets, verified, releaseStatus: verified ? "eligible_for_review" : "collecting",
-    notes: ["MAE is measured against frozen pregame projections.", "Passing thresholds make the board eligible for review; they do not automatically publish betting recommendations."]
+    notes: ["MAE is measured against frozen pregame projections.", "Players who did not play are voided, not graded.", "Passing thresholds make the board eligible for review; they do not automatically publish betting recommendations."]
   };
 }
 
@@ -113,6 +140,8 @@ function main() {
           gameId: game.gameId, gameTimeUTC: game.gameTimeUTC, playerId: player.playerId, player: player.player,
           team: team.abbreviation, opponent: opponent.abbreviation, expectedMinutes, confidence,
           role: player.role, roleScore: player.roleScore, injury: player.injury, projections: projected,
+          seasonAverage: Object.fromEntries(MARKETS.map(market => [market, player.season[SEASON_KEY[market]]])),
+          last5: Object.fromEntries(MARKETS.map(market => [market, player.recent?.[market] ?? null])),
           context: { paceFactor: round(paceFactor), opponentDefenseFactor: round(defenseFactor), opponentDefenseRank: opponentEnvironment.defenseRank }
         });
       }
@@ -158,4 +187,4 @@ function main() {
   console.log(`Calibration: ${calibrationOutput.gradedProjections} graded, status ${calibrationOutput.releaseStatus}`);
 }
 
-try { main(); } catch (error) { console.error("WNBA PROJECTION BOARD FAILED"); console.error(error); process.exit(1); }
+if (process.argv[1] === __filename) try { main(); } catch (error) { console.error("WNBA PROJECTION BOARD FAILED"); console.error(error); process.exit(1); }

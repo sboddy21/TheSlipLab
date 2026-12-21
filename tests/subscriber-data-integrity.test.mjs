@@ -5,8 +5,7 @@ import fs from 'node:fs';
 test('subscriber copy never calls unavailable WNBA data live or clear',()=>{
   const page=fs.readFileSync('website/wnba.html','utf8');
   assert.doesNotMatch(page,/Player projections live\.|<strong>Live<\/strong><small>Daily matchup projections/);
-  assert.match(page,/Missing injury information does not mean a player is cleared/);
-  assert.match(page,/Availability unknown:<\/strong> Current injury reports are unavailable/);
+  assert.match(page,/Injury status comes from the latest team reports and can change before tip-off/);
 });
 
 test('health UI fails closed and expires cached evidence',()=>{

@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import {proplineRequest,proplineSettings,normalizePropLineBooks,PROPLINE_BOOKS} from '../providers/propline.mjs';
 const read=n=>JSON.parse(fs.readFileSync(`website/data/${n}.json`));
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+// Some books tag names with a team code: "Breanna Stewart (NYL)".
+const playerName=s=>norm(String(s||'').replace(/\s*\([^)]*\)\s*$/,''));
 const map={player_points:'points',player_rebounds:'rebounds',player_assists:'assists',player_threes:'threes'};
 const games=read('wnba_games_today'),players=read('wnba_player_baselines');
-let catalogEvents=null;try{catalogEvents=catalogPropEvents(read('odds_wnba'));}catch{}
+let catalogEvents=null;try{catalogEvents=catalogPropEvents(read('odds_wnba'));if(!catalogEvents.length)catalogEvents=null;}catch{}
 const output={sport:'WNBA',date:games.date,source:'PropLine',fetchedAt:new Date().toISOString(),authorizedSources:[],lines:[],rejections:[],status:'unavailable',timestampMeaning:'Provider observation time, not necessarily bookmaker publication time'};
 try{
  if(!proplineSettings().key)throw new Error('PropLine key is not configured');
@@ -27,7 +29,7 @@ try{
      if(over.point==null||!Number.isFinite(Number(over.point)))continue;
      const under=market.outcomes.find(o=>o.name==='Under'&&o.description===over.description&&o.point===over.point);
      if(!under||![over.price,under.price].every(p=>p!=null&&Number.isFinite(Number(p))&&Math.abs(Number(p))>=100))continue;
-     const roster=players.players.filter(p=>norm(p.player)===norm(over.description)&&[game.homeTeam.abbreviation,game.awayTeam.abbreviation].includes(p.teamAbbreviation));
+     const roster=players.players.filter(p=>norm(p.player)===playerName(over.description)&&[game.homeTeam.abbreviation,game.awayTeam.abbreviation].includes(p.teamAbbreviation));
      if(roster.length!==1){output.rejections.push({gameId:game.gameId,player:over.description,reason:'player_identity_not_unique'});continue;}
      const source=`PropLine:${book.key}`;output.authorizedSources.push(source);
      output.lines.push({gameId:game.gameId,playerId:roster[0].playerId,player:roster[0].player,market:map[market.key],line:Number(over.point),overOdds:Number(over.price),underOdds:Number(under.price),source,fetchedAt:market.last_update,providerEventId:event.id});

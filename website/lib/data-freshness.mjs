@@ -99,7 +99,9 @@ function delayedReasonsOnly(result) {
 
 export function canServeDelayedDataset(file, payload, freshness, { now = Date.now(), maximumAgeSeconds = 7 * 86400 } = {}) {
   const nfl = DELAY_TOLERANT_NFL.has(file) && hasUsableNflShape(file, payload);
-  const nba = DELAY_TOLERANT_NBA.has(file) && hasUsableNbaShape(file, payload);
+  const nba = (DELAY_TOLERANT_NBA.has(file) && hasUsableNbaShape(file, payload))
+    // The WNBA page is rebuilt by two workflows that GitHub often runs hours apart.
+    || (file === "wnba_page.json" && payload?.sport === "WNBA" && Array.isArray(payload.players) && Array.isArray(payload.games));
   if ((!nfl && !nba) || freshness.available || !delayedReasonsOnly(freshness)) return false;
   const generatedAt = Date.parse(payload.generatedAt || payload.fetchedAt || payload.updatedAt || "");
   const ageLimit = nba ? Math.min(maximumAgeSeconds, 24 * 60 * 60) : maximumAgeSeconds;

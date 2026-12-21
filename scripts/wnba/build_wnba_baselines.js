@@ -108,11 +108,22 @@ function currentAverage(stats, teamId) {
   };
 }
 
-function recentAverage(gameLog, count = 5) {
-  const regular = gameLog?.seasonTypes?.find(item => String(item.displayName || "").includes("Regular Season"));
-  const rows = regular?.categories?.flatMap(category => category.events || []) || [];
+// Regular season and playoffs together, newest first. Playoff games count as
+// recent form, and the log is what frozen projections are graded against, so
+// it must include them (before this, playoff projections were never graded).
+export function gameLogRows(gameLog) {
+  const dateOf = row => Date.parse(gameLog?.events?.[row.eventId]?.gameDate || "") || 0;
+  return (gameLog?.seasonTypes || [])
+    .filter(item => !/preseason|all-star/i.test(String(item.displayName || "")))
+    .flatMap(item => item.categories?.flatMap(category => category.events || []) || [])
+    .sort((a, b) => dateOf(b) - dateOf(a));
+}
+const GRADING_LOG_GAMES = 20;
+
+export function recentAverage(gameLog, count = 5) {
+  const rows = gameLogRows(gameLog);
   const names = Array.isArray(gameLog?.names) ? gameLog.names : [];
-  const recentRows = rows.slice(0, Math.max(count, 10));
+  const recentRows = rows.slice(0, Math.max(count, GRADING_LOG_GAMES));
   const recent = recentRows.slice(0, count).map(row => Object.fromEntries(names.map((name, index) => [name, row.stats?.[index] ?? ""])));
   if (!recent.length) return null;
   const average = key => Number((recent.reduce((sum, row) => sum + number(row[key]), 0) / recent.length).toFixed(1));
@@ -128,7 +139,10 @@ function recentAverage(gameLog, count = 5) {
   });
   return {
     games: recent.length, minutes: average("minutes"), points: average("points"), rebounds: average("totalRebounds"),
-    assists: average("assists"), steals: average("steals"), blocks: average("blocks"), turnovers: average("turnovers"), gameLog: games
+    assists: average("assists"), steals: average("steals"), blocks: average("blocks"), turnovers: average("turnovers"),
+    // Shown as recent form only; the threes projection still uses the season rate.
+    threes: Number((recent.reduce((sum, row) => sum + splitMadeAttempted(row["threePointFieldGoalsMade-threePointFieldGoalsAttempted"]).made, 0) / recent.length).toFixed(1)),
+    gameLog: games
   };
 }
 
@@ -324,7 +338,7 @@ function useCachedBaselines(error) {
   console.warn(`WNBA BASELINES CACHED FALLBACK: ${playerOutput.players.length} players and ${teamOutput.teams.length} teams; data as of ${dataAsOf} (${ageHours}h old)`);
 }
 
-main().catch(error => {
+if (process.argv[1] === __filename) main().catch(error => {
   try { useCachedBaselines(error); }
   catch (fallbackError) {
     console.error("WNBA BASELINES FAILED");
