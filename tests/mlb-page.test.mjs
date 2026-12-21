@@ -66,3 +66,30 @@ test('the "why" list states facts from the card, with no invented scores', () =>
   assert.match(facts[2], /right-handed pitching: \.900 OPS and 16 HR in 300 PA/);
   assert.ok(facts.every(f => !/score|edge|value/i.test(f)));
 });
+
+import { buildSpray, sprayAngle, SPRAY_POINTS } from '../scripts/mlb/build_pitch_type_damage.js';
+import { sprayView } from '../website/assets/tsl/mlb.js';
+
+test('spray charts use only balls in play, newest first, with pull judged by batting side', () => {
+  const row = (x, y, events, date, stand = 'R', type = 'X') => ({ hc_x: String(x), hc_y: String(y), events, game_date: date, stand, type });
+  const spray = buildSpray([
+    row(60, 120, 'home_run', '2026-08-01'),            // left field: pulled by a righty
+    row(125, 90, 'single', '2026-08-03'),              // center
+    row(190, 120, 'double', '2026-08-02'),             // right field: opposite for a righty
+    row(190, 120, 'field_out', '2026-08-04', 'L'),     // right field: pulled by a lefty
+    row(100, 100, '', '2026-08-05', 'R', 'S'),         // a strike, not in play
+    row('', '', 'strikeout', '2026-08-05', 'R', 'S')
+  ]);
+  assert.equal(spray.battedBalls, 4); assert.equal(spray.hits, 3); assert.equal(spray.homeRuns, 1);
+  assert.deepEqual([spray.pull, spray.center, spray.oppo], [0.5, 0.25, 0.25]);
+  assert.deepEqual(spray.points.map(p => p[2]), [0, 1, 2, 3]);
+  assert.ok(sprayAngle(60, 120) < -15 && sprayAngle(190, 120) > 15);
+  assert.equal(buildSpray([row('', '', 'strikeout', '2026-08-05', 'R', 'S')]), null);
+  const many = buildSpray(Array.from({ length: 200 }, (_, i) => row(125, 100, 'field_out', `2026-07-${String(1 + (i % 28)).padStart(2, '0')}`)));
+  assert.equal(many.points.length, SPRAY_POINTS); assert.equal(many.battedBalls, 200);
+  const view = sprayView(spray);
+  assert.deepEqual(view.points.map(p => p[2]), [0, 1, 2, 3]);
+  assert.deepEqual(view.split, [['Pull', '50%'], ['Center', '25%'], ['Opposite', '25%']]);
+  assert.equal(view.thin, true);
+  assert.equal(sprayView(null), null);
+});

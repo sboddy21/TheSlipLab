@@ -9,6 +9,7 @@ const DATA_DIR = path.join(ROOT, "website", "data");
 const PLAYER_POOL_FILE = path.join(DATA_DIR, "mlb_player_pool.json");
 const OUT_FILE = path.join(DATA_DIR, "pitch_type_damage.json");
 const CACHE_FILE = path.join(DATA_DIR, "pitch_type_damage_cache.json");
+const SPRAY_FILE = path.join(DATA_DIR, "mlb_spray.json");
 const FETCH_CONCURRENCY = Math.min(12, Math.max(1, Number(process.env.MLB_STATCAST_CONCURRENCY) || 8));
 const MAX_FETCH_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;
@@ -52,9 +53,9 @@ function readJson(file, fallback) {
   }
 }
 
-function writeJson(file, data) {
+function writeJson(file, data, { compact = false } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+  fs.writeFileSync(file, compact ? `${JSON.stringify(data)}\n` : JSON.stringify(data, null, 2));
 }
 
 function rowsFrom(input) {
@@ -123,6 +124,53 @@ function parseCsv(text) {
     });
     return obj;
   });
+}
+
+// Spray chart from the same pitch log: where each ball put in play landed.
+// Statcast hit coordinates put home plate near (125.42, 198.27), with y
+// shrinking toward the outfield. Angle < 0 is the left-field side.
+export const SPRAY_POINTS = 150;
+const SPRAY_TYPE = { out: 0, single: 1, extra: 2, hr: 3 };
+export function sprayType(row) {
+  const event = clean(row.events).toLowerCase();
+  if (event === "home_run") return SPRAY_TYPE.hr;
+  if (event === "double" || event === "triple") return SPRAY_TYPE.extra;
+  if (event === "single") return SPRAY_TYPE.single;
+  return SPRAY_TYPE.out;
+}
+export function sprayAngle(x, y) {
+  return Math.atan2(x - 125.42, 198.27 - y) * 180 / Math.PI;
+}
+export function buildSpray(rows) {
+  const balls = rows
+    .filter(row => isBattedBall(row) && Number.isFinite(parseFloat(row.hc_x)) && Number.isFinite(parseFloat(row.hc_y)))
+    .map(row => ({ date: clean(row.game_date), x: parseFloat(row.hc_x), y: parseFloat(row.hc_y), t: sprayType(row), stand: clean(row.stand) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  if (!balls.length) return null;
+  let pull = 0, oppo = 0;
+  for (const ball of balls) {
+    const angle = sprayAngle(ball.x, ball.y);
+    const pulled = ball.stand === "L" ? angle > 15 : angle < -15;
+    const opposite = ball.stand === "L" ? angle < -15 : angle > 15;
+    if (pulled) pull++;
+    else if (opposite) oppo++;
+  }
+  const share = n => Number((n / balls.length).toFixed(3));
+  return {
+    battedBalls: balls.length,
+    hits: balls.filter(b => b.t > 0).length,
+    homeRuns: balls.filter(b => b.t === SPRAY_TYPE.hr).length,
+    pull: share(pull), center: share(balls.length - pull - oppo), oppo: share(oppo),
+    // Most recent balls in play, compact: [x, y, type] with type 0 out, 1 single, 2 double/triple, 3 HR.
+    points: balls.slice(0, SPRAY_POINTS).map(b => [Math.round(b.x), Math.round(b.y), b.t])
+  };
+}
+
+function sprayFile(players) {
+  return {
+    sport: "MLB", date: SLATE_DATE, generatedAt: new Date().toISOString(),
+    source: "Baseball Savant Statcast pitch log", season: SEASON, startDate: START_DATE, endDate: END_DATE, players
+  };
 }
 
 function statcastUrl(playerId) {
@@ -371,6 +419,7 @@ async function main() {
     }
 
     writeJson(CACHE_FILE, cache);
+    writeJson(SPRAY_FILE, sprayFile({}), { compact: true });
     writeJson(OUT_FILE, {
       updated_at: new Date().toISOString(),
       source: "baseball_savant_statcast_pitch_events",
@@ -448,7 +497,8 @@ async function main() {
           pitchDamage: cached.pitchDamage,
           pitchDamageSource: "real_statcast_pitch_events_cache",
           cached_at: cached.cached_at
-        }
+        },
+        spray: cached.spray ?? null
       };
 
       console.log("CACHE", player, Object.keys(cached.pitchDamage).join(", ") || "no sample");
@@ -477,6 +527,7 @@ async function main() {
           rows: statcastRows
         });
         const pitchDamage = buildPitchDamage(statcastRows);
+        const spray = buildSpray(statcastRows);
         const cachedAt = new Date().toISOString();
 
         results[index] = {
@@ -490,11 +541,13 @@ async function main() {
               ? "real_statcast_pitch_events"
               : "no_real_pitch_sample"
           },
+          spray,
           cacheKey,
           cacheValue: {
             player,
             playerId,
             pitchDamage,
+            spray,
             cached_at: cachedAt
           }
         };
@@ -516,6 +569,7 @@ async function main() {
     throw firstFailure;
   }
 
+  const sprayPlayers = {};
   for (const result of results) {
     if (!result) {
       throw new Error("Pitch type damage did not complete every current player; existing outputs were not replaced");
@@ -525,6 +579,8 @@ async function main() {
       player: result.player,
       ...result.value
     };
+
+    if (result.spray) sprayPlayers[result.value.playerId] = result.spray;
 
     if (result.cacheKey) {
       cache.players[result.cacheKey] = result.cacheValue;
@@ -546,11 +602,13 @@ async function main() {
     );
   }
 
-  writeJson(CACHE_FILE, cache);
+  // Compact: the cache now carries spray points for every hitter seen this season.
+  writeJson(CACHE_FILE, cache, { compact: true });
   writeJson(OUT_FILE, output);
+  writeJson(SPRAY_FILE, sprayFile(sprayPlayers), { compact: true });
 
   console.log("PITCH TYPE DAMAGE COMPLETE");
-  console.log(`Players: ${Object.keys(output.players).length}`);
+  console.log(`Players: ${Object.keys(output.players).length}; spray charts: ${Object.keys(sprayPlayers).length}`);
   console.log(`Saved: ${OUT_FILE}`);
 }
 

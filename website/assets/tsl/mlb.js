@@ -48,6 +48,18 @@ export function zoneCell(slg, ab) {
   return { text: avg3(slg), level };
 }
 
+// Spray chart geometry: Statcast hit coordinates, home plate near (125.42, 198.27).
+export const HOME = [125.42, 198.27];
+export const SPRAY_KINDS = ['Out', 'Single', 'Double or triple', 'Home run'];
+export function sprayView(spray) {
+  if (!spray?.points?.length) return null;
+  // Outs first so hits and home runs draw on top.
+  const points = [...spray.points].sort((a, b) => a[2] - b[2]);
+  const pct = v => `${Math.round(v * 100)}%`;
+  return { points, shown: spray.points.length, total: spray.battedBalls, thin: spray.battedBalls < 30,
+    split: [['Pull', pct(spray.pull)], ['Center', pct(spray.center)], ['Opposite', pct(spray.oppo)]] };
+}
+
 // Plain facts behind the pick, all from the data on the card.
 export function whyFacts(player, card, pitcher, game, rank, total) {
   const facts = [];
@@ -66,7 +78,7 @@ export const weather = w => [w.tempF != null ? `${Math.round(w.tempF)}°F` : nul
 
 // --------------------------------------------------------------- rendering
 
-const state = { page: null, cards: null, report: null, market: 'hr', games: [], showAll: false, loading: false };
+const state = { page: null, cards: null, spray: null, report: null, market: 'hr', games: [], showAll: false, loading: false };
 const tile = (label, value) => el('div', { class: 'tsl-tile' }, [el('p', { class: 'tsl-tile__label', text: label }), el('p', { class: 'tsl-tile__value', text: value })]);
 const section = (id, title, ...children) => el('section', { class: 'tsl-card tsl-stack', id }, [el('h3', { class: 'tsl-h3', text: title }), ...children.flat()]);
 const table = (head, rows) => el('div', { class: 'tsl-table-wrap' }, el('table', { class: 'tsl-table' }, [
@@ -74,6 +86,31 @@ const table = (head, rows) => el('div', { class: 'tsl-table-wrap' }, el('table',
   el('tbody', {}, rows.map(row => el('tr', {}, row.map((c, i) => (i ? el('td', { class: 'tsl-cell-num', text: c }) : el('th', { scope: 'row', text: c }))))))
 ]));
 const kv = pairs => el('dl', { class: 'tsl-kv' }, pairs.filter(([, v]) => v != null && v !== '').map(([k, v]) => el('div', {}, [el('dt', { text: k }), el('dd', { text: String(v) })])));
+
+const SVG = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs = {}, children = []) => {
+  const node = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(attrs)) if (value != null) node.setAttribute(key, String(value));
+  for (const child of [children].flat()) if (child) node.append(child);
+  return node;
+};
+
+function sprayChart(name, spray) {
+  const view = sprayView(spray);
+  if (!view) return el('p', { class: 'tsl-meta', text: state.spray ? 'No batted-ball locations yet this season.' : 'Loading…' });
+  const [hx, hy] = HOME, r = 160, d = r / Math.SQRT2, base = 25.5;
+  const field = svg('svg', { class: 'tsl-spray', viewBox: '-10 0 271 207', role: 'img', 'aria-label': `${name} spray chart: ${view.split.map(([k, v]) => `${k.toLowerCase()} ${v}`).join(', ')}` }, [
+    svg('path', { class: 'tsl-spray__grass', d: `M ${hx} ${hy} L ${hx - d} ${hy - d} A ${r} ${r} 0 0 1 ${hx + d} ${hy - d} Z` }),
+    svg('path', { class: 'tsl-spray__line', d: `M ${hx - d} ${hy - d} L ${hx} ${hy} L ${hx + d} ${hy - d} A ${r} ${r} 0 0 0 ${hx - d} ${hy - d}` }),
+    svg('path', { class: 'tsl-spray__line', d: `M ${hx} ${hy} L ${hx + base} ${hy - base} L ${hx} ${hy - 2 * base} L ${hx - base} ${hy - base} Z` }),
+    ...view.points.map(([x, y, t]) => svg('circle', { class: `tsl-spray__dot tsl-spray__dot--${t}`, cx: x, cy: y, r: t === 3 ? 3.2 : 2.4 }))
+  ]);
+  return el('div', { class: 'tsl-spray-wrap' }, [field, el('div', { class: 'tsl-stack' }, [
+    el('div', { class: 'tsl-tiles' }, view.split.map(([k, v]) => tile(k, v))),
+    el('div', { class: 'tsl-legend' }, SPRAY_KINDS.map((k, i) => el('span', {}, [el('span', { class: `tsl-swatch tsl-swatch--${i}` }), k]))),
+    el('p', { class: 'tsl-fine', text: `His ${view.shown === view.total ? view.total : `latest ${view.shown} of ${view.total}`} balls in play this season (Statcast). Pull, center and opposite field use all ${view.total}.${view.thin ? ' Small sample so far.' : ''}` })
+  ])]);
+}
 
 function zoneMap(title, grid, caption) {
   if (!grid) return el('div', {}, [el('h4', { class: 'tsl-label', text: title }), el('p', { class: 'tsl-meta', text: 'No pitch-location data yet.' })]);
@@ -94,7 +131,7 @@ function openCard(playerId) {
   const ranked = boardRows(page, { market: 'hr', now: Date.now() }), hrRank = ranked.findIndex(x => x.id === p.id) + 1;
   const dialog = $('playerCard');
   const s = card?.season, sc = card?.statcast;
-  const jumps = [['why', 'Why'], ['season', 'Season'], ['matchup', 'Matchup'], ['pitches', 'Pitches'], ['zones', 'Zones'], ['park', 'Park'], ['bullpen', 'Bullpen'], ['lineup', 'Lineup'], ['recent', 'Recent']];
+  const jumps = [['why', 'Why'], ['season', 'Season'], ['matchup', 'Matchup'], ['pitches', 'Pitches'], ['zones', 'Zones'], ['spray', 'Spray'], ['park', 'Park'], ['bullpen', 'Bullpen'], ['lineup', 'Lineup'], ['recent', 'Recent']];
   dialog.replaceChildren(
     el('div', { class: 'tsl-dialog__head' }, [
       el('div', {}, [
@@ -123,6 +160,7 @@ function openCard(playerId) {
         zoneMap(pitcher ? `${pitcher.name}: slugging allowed` : 'Starter not announced', pitcher?.zones, 'Where this pitcher gets hit.')
       ]), el('div', { class: 'tsl-legend' }, ['Under .300', '.300+', '.450+', '.600+', '.800+'].map((t, i) => el('span', { class: `tsl-zone tsl-zone--${i}`, text: t })).concat(el('span', { class: 'tsl-zone tsl-zone--thin', text: 'Under 5 AB' }))),
         el('p', { class: 'tsl-fine', text: 'A 5×5 grid of the strike zone and its edges, from Statcast pitch locations. Hover a cell for at-bats and home runs.' })),
+      section('card-spray', 'Spray chart', sprayChart(p.name, state.spray?.players?.[p.id])),
       section('card-park', 'Park and weather', kv([['Ballpark', game.venue], ['Forecast', game.weather ? weather(game.weather) : 'No forecast yet'], ['First pitch', timeET(game.start)]])),
       section('card-bullpen', `${oppSide.name} bullpen`, oppSide.bullpen ? [el('div', { class: 'tsl-tiles' }, [tile('Bullpen ERA', fixed(oppSide.bullpen.era, 2)), tile('HR/9', fixed(oppSide.bullpen.hrPer9, 2)), tile('Innings', fixed(oppSide.bullpen.innings, 1))]),
         oppSide.bullpen.mostHomers.length ? table(['Most homer-prone (10+ IP)', 'IP', 'HR', 'HR/9'], oppSide.bullpen.mostHomers.map(x => [`${x.name} (${x.hand})`, x.innings, x.homeRuns, fixed(x.hrPer9, 2)])) : null].filter(Boolean) : el('p', { class: 'tsl-meta', text: 'No bullpen data yet.' })),
@@ -133,7 +171,12 @@ function openCard(playerId) {
   );
   $('closeCard').addEventListener('click', () => dialog.close());
   if (!dialog.open) dialog.showModal();
-  if (!state.cards) loadCards().then(() => { if (dialog.open) openCard(playerId); });
+  if (!state.cards || !state.spray) Promise.all([loadCards(), loadSpray()]).then(() => { if (dialog.open) openCard(playerId); });
+}
+
+async function loadSpray() {
+  if (state.spray) return;
+  try { state.spray = await getJson('mlb_spray.json'); } catch { state.spray = { players: {} }; }
 }
 
 async function loadCards() {
