@@ -129,6 +129,8 @@ function render() {
   $('calibrationCard').hidden = !td?.calibration?.length;
   if (td?.calibration?.length) {
     $('calibrationMeta').textContent = `${td.graded.toLocaleString()} graded players since week ${td.sinceWeek}: chances averaged ${td.averageShown}%, and ${td.scoredRate}% scored.`;
+    $('calibrationNote').textContent = td.note || '';
+    $('calibrationNote').hidden = !td.note;
     $('calibrationList').replaceChildren(...td.calibration.map(row => el('div', {}, [el('dt', { text: row.range }), el('dd', { text: `${Math.round(row.scored)}% scored (${row.count})` })])));
   }
   const rec = page.record?.receiving;

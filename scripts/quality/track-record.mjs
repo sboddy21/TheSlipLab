@@ -63,7 +63,7 @@ export function nflRecord(page) {
     headline: { value: pct(td.scoredRate), label: `of anytime TD picks scored (chances averaged ${pct(td.averageShown)})` },
     detail: `${td.graded.toLocaleString()} graded since week ${td.sinceWeek}.${rec?.graded ? ` Receiving projections miss by ${rec.typicalMiss} yards on average.` : ''}`,
     table: { title: 'By the TD chance shown', caption: 'The chance shown before the game, and how often it actually happened.', columns: ['Shown', 'Players', 'Scored'], rows: (td.calibration || []).map(r => [r.range, r.count.toLocaleString(), pct(r.scored)]) },
-    note: 'The highest chances have run above what actually happened.'
+    note: td.note || null
   };
 }
 

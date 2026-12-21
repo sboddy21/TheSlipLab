@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { TD_CALIBRATION, correctTdProbability } from "./td-calibration.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.resolve(__dirname, "../../website/data");
@@ -55,9 +56,10 @@ function scoreRow(role, assignment, context, practice, weather) {
   const environmentMultiplier = Math.max(0.75, Math.min(1.25, context.scoringEnvironment.projectedTeamTouchdownsBaseline / Math.max(0.1, context.scoringEnvironment.leagueTouchdownsPerGame)));
   const defenseMultiplier = Math.max(0.85, Math.min(1.15, 0.85 + (defensiveVulnerabilityScore / 100) * 0.3));
   const touchdownLambda = Math.max(0, shrunkTdRate * environmentMultiplier * defenseMultiplier);
-  const touchdownProbability = Math.max(0, Math.min(0.95, 1 - Math.exp(-touchdownLambda)));
-  const probabilityLow = Math.max(0, 1 - Math.exp(-(touchdownLambda * 0.75)));
-  const probabilityHigh = Math.min(0.98, 1 - Math.exp(-(touchdownLambda * 1.25)));
+  const rawTouchdownProbability = Math.max(0, Math.min(0.95, 1 - Math.exp(-touchdownLambda)));
+  const touchdownProbability = correctTdProbability(rawTouchdownProbability);
+  const probabilityLow = correctTdProbability(Math.max(0, 1 - Math.exp(-(touchdownLambda * 0.75))));
+  const probabilityHigh = correctTdProbability(Math.min(0.98, 1 - Math.exp(-(touchdownLambda * 1.25))));
   const dataConfidence = clamp(
     Math.min(40, number(role.historicalOpportunity?.games) * 1.5) +
     (role.depth ? 25 : 0) +
@@ -94,6 +96,7 @@ function scoreRow(role, assignment, context, practice, weather) {
     dataConfidence: round(dataConfidence),
     scoreType: "touchdown_probability",
     touchdownProbability: round(touchdownProbability * 100, 1),
+    rawTouchdownProbability: round(rawTouchdownProbability * 100, 1),
     probabilityRange: { low: round(probabilityLow * 100, 1), high: round(probabilityHigh * 100, 1) },
     fairAmericanOdds: touchdownProbability <= 0 ? null : touchdownProbability >= 0.5 ? Math.round(-100 * touchdownProbability / (1 - touchdownProbability)) : Math.round(100 * (1 - touchdownProbability) / touchdownProbability),
     probabilityInputs: { currentSeasonGames: currentGames, currentSeasonTdPerGame: round(currentTdRate, 3), historicalTdPerGame: round(historicalTdRate, 3), shrunkTdRate: round(shrunkTdRate, 3), scoringEnvironmentMultiplier: round(environmentMultiplier, 3), defenseMultiplier: round(defenseMultiplier, 3) },
@@ -179,6 +182,7 @@ function main() {
     market: "anytime_touchdown",
     recommendationStatus: "member_research_signal",
     projectionStatus: "empirical_touchdown_probability",
+    probabilityModel: TD_CALIBRATION?.accepted ? TD_CALIBRATION.version : "raw",
     scoreLabel: "Touchdown Probability",
     scoreDisclaimer: "Probability is an empirical current-season/historical estimate with team and opponent adjustments. It is not a guarantee or betting recommendation.",
     launchGate: "Requires verified regular-season role, opponent, defensive matchup, and game environment before recommendations can be considered.",

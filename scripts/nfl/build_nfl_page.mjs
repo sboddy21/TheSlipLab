@@ -13,15 +13,17 @@ const round1 = value => (value === null ? null : Math.round(value * 10) / 10);
 
 // Shown touchdown chance vs. how often those players scored, from snapshots
 // locked before kickoff, in 10-point groups with at least `minBucket` players.
-export function gradeTouchdowns(snapshots = [], games = [], { sinceWeek = PROBABILITY_SINCE_WEEK, minBucket = 15 } = {}) {
+// `model` picks one version of the chances: snapshots record which one they saved
+// (older snapshots have none and are the raw version).
+export function gradeTouchdowns(snapshots = [], games = [], { sinceWeek = PROBABILITY_SINCE_WEEK, minBucket = 15, model = 'raw' } = {}) {
   const scored = new Map();
   for (const game of games) for (const p of game.players || []) {
     scored.set(`${game.gameId}:${p.playerId}`, (Number(p.rushingTds) || 0) + (Number(p.receivingTds) || 0) > 0);
   }
   const buckets = new Map();
-  let n = 0, hits = 0, shownSum = 0;
+  let n = 0, hits = 0, shownSum = 0, firstWeek = null;
   for (const snap of snapshots) {
-    if (!(Number(snap.week) >= sinceWeek)) continue;
+    if (!(Number(snap.week) >= sinceWeek) || (snap.tdModel || 'raw') !== model) continue;
     for (const pick of snap.anytimeTouchdown || []) {
       const hit = scored.get(`${snap.gameId}:${pick.playerId}`);
       const shown = num(pick.score);
@@ -30,14 +32,26 @@ export function gradeTouchdowns(snapshots = [], games = [], { sinceWeek = PROBAB
       const e = buckets.get(b) || { count: 0, scored: 0, sum: 0 };
       e.count++; e.scored += hit ? 1 : 0; e.sum += shown; buckets.set(b, e);
       n++; hits += hit ? 1 : 0; shownSum += shown;
+      firstWeek = firstWeek === null ? Number(snap.week) : Math.min(firstWeek, Number(snap.week));
     }
   }
   return {
-    sinceWeek, graded: n,
+    model, sinceWeek: firstWeek ?? sinceWeek, graded: n,
     averageShown: n ? round1(shownSum / n) : null, scoredRate: n ? round1(hits / n * 100) : null,
     calibration: [...buckets].sort((a, b) => a[0] - b[0]).filter(([, e]) => e.count >= minBucket)
       .map(([b, e]) => ({ range: `${b * 10}–${b * 10 + 10}%`, count: e.count, shown: round1(e.sum / e.count), scored: round1(e.scored / e.count * 100) }))
   };
+}
+
+// Grade the corrected chances once enough are graded; until then show the raw
+// record and say that new picks are already corrected.
+export const MIN_CORRECTED_GRADED = 30;
+export function touchdownRecord(snapshots, games, model = 'raw') {
+  const raw = gradeTouchdowns(snapshots, games);
+  if (!model || model === 'raw') return { ...raw, note: null };
+  const corrected = gradeTouchdowns(snapshots, games, { model });
+  if (corrected.graded >= MIN_CORRECTED_GRADED) return { ...corrected, note: `Graded since the week ${corrected.sinceWeek} correction to the chances.` };
+  return { ...raw, note: `Before the correction, the highest chances ran above what actually happened. New picks use corrected chances; this table switches to them once ${MIN_CORRECTED_GRADED} are graded.` };
 }
 
 // Receiving-yard projections vs. what happened: the typical miss.
@@ -82,7 +96,7 @@ export function buildNflPage({ td, receiving, schedule, weather, results, histor
       projection: round1(num(row.receivingYardsProjection)), low: num(row.projectionRange?.floor20), high: num(row.projectionRange?.ceiling80),
       seasonAvg: round1(num(row.currentSeason?.receivingYardsPerGame)), last3Avg: round1(num(row.currentSeason?.last3ReceivingYardsPerGame)), targets: round1(num(row.currentSeason?.targetsPerGame))
     })).sort((a, b) => b.projection - a.projection),
-    record: { touchdowns: gradeTouchdowns(results?.snapshots, history?.games), receiving: gradeReceiving(results?.snapshots, history?.games) }
+    record: { touchdowns: touchdownRecord(results?.snapshots, history?.games, td?.probabilityModel), receiving: gradeReceiving(results?.snapshots, history?.games) }
   };
 }
 

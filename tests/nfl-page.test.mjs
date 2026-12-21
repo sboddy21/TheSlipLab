@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildNflPage, gradeTouchdowns, gradeReceiving, PROBABILITY_SINCE_WEEK } from '../scripts/nfl/build_nfl_page.mjs';
+import { buildNflPage, gradeTouchdowns, gradeReceiving, touchdownRecord, PROBABILITY_SINCE_WEEK, MIN_CORRECTED_GRADED } from '../scripts/nfl/build_nfl_page.mjs';
+import { TD_CALIBRATION, correctTdProbability } from '../scripts/nfl/td-calibration.mjs';
 import { boardIsCurrent, mergeLive, gameState, gameStatus, rankRows, weatherText } from '../website/assets/tsl/nfl.js';
 
 const NOW = Date.parse('2026-12-20T20:40:00Z');
@@ -65,4 +66,26 @@ test('the NFL page is on the shared design', async () => {
   assert.doesNotMatch(html, /nfl-lab|sports-notebook|site-header|nfl-coming-soon/);
   const pages = JSON.parse(await readFile(new URL('../website/assets/tsl/pages.json', import.meta.url), 'utf8'));
   assert.ok(pages.pages.includes('nfl.html'));
+});
+
+test('TD correction: accepted only because it beat raw chances on held-out weeks, never reorders', () => {
+  assert.equal(TD_CALIBRATION.accepted, true);
+  assert.ok(TD_CALIBRATION.heldOut.brierCorrected < TD_CALIBRATION.heldOut.brierRaw);
+  assert.ok(TD_CALIBRATION.heldOut.logLossCorrected < TD_CALIBRATION.heldOut.logLossRaw);
+  assert.ok(TD_CALIBRATION.testedOn.weeks[0] > TD_CALIBRATION.fittedOn.weeks[1]);
+  const points = [0, 0.05, 0.2, 0.4, 0.6, 0.81, 0.95].map(p => correctTdProbability(p));
+  assert.ok(points.every((v, i) => !i || v >= points[i - 1]));
+  assert.ok(Math.abs(correctTdProbability(0.81) - 0.56) < 0.02);
+  assert.equal(correctTdProbability(0.4, { accepted: false }), 0.4);
+});
+
+test('TD record: raw table with a note until enough corrected picks are graded', () => {
+  const games = [{ gameId: 'a', players: [{ playerId: '1', rushingTds: 1, receivingTds: 0 }, { playerId: '2', rushingTds: 0, receivingTds: 0 }] }];
+  const snaps = (week, model, count) => Array.from({ length: count }, () => ({ week, gameId: 'a', ...(model ? { tdModel: model } : {}), anytimeTouchdown: [{ playerId: '1', score: 40 }, { playerId: '2', score: 30 }] }));
+  const early = touchdownRecord([...snaps(10, null, 20), ...snaps(16, 'nfl-td-platt1', 5)], games, 'nfl-td-platt1');
+  assert.equal(early.model, 'raw'); assert.equal(early.graded, 40); assert.match(early.note, /switches to them once/);
+  const later = touchdownRecord([...snaps(10, null, 20), ...snaps(16, 'nfl-td-platt1', MIN_CORRECTED_GRADED / 2)], games, 'nfl-td-platt1');
+  assert.equal(later.model, 'nfl-td-platt1'); assert.equal(later.graded, MIN_CORRECTED_GRADED); assert.equal(later.sinceWeek, 16);
+  assert.match(later.note, /week 16 correction/);
+  assert.equal(touchdownRecord(snaps(10, null, 20), games, 'raw').note, null);
 });

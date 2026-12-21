@@ -175,6 +175,12 @@ function parseTeamDefense(data) {
   }).filter(t => t.teamAbbr);
 }
 
+// ESPN abbreviates six teams differently from the NBA feed every other file
+// uses. Without this, players facing these teams silently lost their defense
+// adjustment whenever the ESPN fallback supplied the data.
+export const ESPN_TO_NBA_ABBR = { GS: "GSW", NO: "NOP", NY: "NYK", SA: "SAS", UTAH: "UTA", WSH: "WAS" };
+const nbaAbbr = abbreviation => ESPN_TO_NBA_ABBR[abbreviation] || abbreviation || "";
+
 export function parseEspnStandingsDefense(data) {
   const entries = (data?.children || []).flatMap(group => group?.standings?.entries || []);
   return entries.map(entry => {
@@ -182,7 +188,7 @@ export function parseEspnStandingsDefense(data) {
     return {
       teamId: String(entry.team?.id || ""),
       team: entry.team?.displayName || entry.team?.name || "",
-      teamAbbr: entry.team?.abbreviation || "",
+      teamAbbr: nbaAbbr(entry.team?.abbreviation),
       games: num(stats.get("wins")) + num(stats.get("losses")),
       wins: num(stats.get("wins")),
       losses: num(stats.get("losses")),

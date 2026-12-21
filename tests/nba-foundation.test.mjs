@@ -55,6 +55,13 @@ test("NBA team defense has a verified ESPN standings fallback", async () => {
   assert.deepEqual(teams.map(team => ({ team: team.teamAbbr, games: team.games, pointsAllowed: team.pointsAllowed })), [{ team: "BOS", games: 5, pointsAllowed: 105.4 }]);
 });
 
+test("ESPN fallback defense uses the NBA feed's team codes", async () => {
+  const { parseEspnStandingsDefense } = await import("../scripts/nba/build_team_defense.js");
+  const entry = abbreviation => ({ team: { id: abbreviation, abbreviation, displayName: abbreviation }, stats: [{ name: "wins", value: 3 }, { name: "losses", value: 2 }, { name: "avgPointsAgainst", value: 110 }] });
+  const teams = parseEspnStandingsDefense({ children: [{ standings: { entries: ["GS", "NO", "NY", "SA", "UTAH", "WSH", "BOS"].map(entry) } }] });
+  assert.deepEqual(teams.map(team => team.teamAbbr), ["GSW", "NOP", "NYK", "SAS", "UTA", "WAS", "BOS"]);
+});
+
 test("NBA market projections apply opportunity factors and uncertainty ranges", async () => {
   const { buildTeamAbsenceContext, projectMarket } = await import("../scripts/nba/projection_factors.mjs");
   const players = [{ player: "Out Teammate", teamAbbr: "BOS", minutes: { availabilityStatus: "OUT" }, history: { season: { fieldGoalAttempts: 20, rebounds: 8, assists: 6, threesAttempted: 7 } } }];

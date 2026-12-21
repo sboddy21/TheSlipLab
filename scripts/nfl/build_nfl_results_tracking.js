@@ -38,7 +38,7 @@ function lockSnapshots(existing, games, td, receiving) {
   const snapshots = Array.isArray(existing?.snapshots) ? existing.snapshots.filter(row => row.gameId) : [];
   for (const game of games.filter(row => !row.completed && Date.parse(row.kickoffUTC) > Date.now())) {
     const snapshotId = `week-${game.week}|game-${game.gameId}`; if (snapshots.some(row => row.snapshotId === snapshotId)) continue;
-    snapshots.push({ snapshotId, snapshotAt: generatedAt, week: game.week, gameId: game.gameId, kickoffUTC: game.kickoffUTC, status: "locked_pre_kickoff_member_snapshot",
+    snapshots.push({ snapshotId, snapshotAt: generatedAt, week: game.week, gameId: game.gameId, kickoffUTC: game.kickoffUTC, status: "locked_pre_kickoff_member_snapshot", tdModel: td.probabilityModel || "raw",
       anytimeTouchdown: td.rows.filter(row => row.gameId === game.gameId && row.launchEligible).map(row => ({ playerId: row.playerId, playerName: row.playerName, rank: row.shadowRank, score: row.tdSignalScore })),
       receivingYards: receiving.rows.filter(row => row.gameId === game.gameId && row.launchEligible).map(row => ({ playerId: row.playerId, playerName: row.playerName, rank: row.shadowRank, projection: row.receivingYardsProjection })) });
   }
