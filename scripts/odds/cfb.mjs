@@ -1,6 +1,10 @@
 import {matchEvent,fresh,decimal} from './core.mjs';
-export function preserveLastCfbOdds(game,previous){
+// Keep the last observed market through a refresh that found none, but only
+// briefly: an old line shown as current is worse than no line.
+export const PRESERVE_ODDS_MS=6*3600_000;
+export function preserveLastCfbOdds(game,previous,now=Date.now()){
  if(game.market||game.state!=='pre'||!previous?.market)return game;
+ if(!(now-Date.parse(previous.oddsRetrievedAt)<=PRESERVE_ODDS_MS))return game;
  const compatible=String(game.id)===String(previous.id)&&game.home?.id===previous.home?.id&&game.away?.id===previous.away?.id&&game.neutral===previous.neutral;
  if(!compatible)return game;
  return {...game,market:previous.market,sportsbookQuotes:previous.sportsbookQuotes||[],oddsRetrievedAt:previous.oddsRetrievedAt||null};
@@ -63,5 +67,7 @@ export function attachCfbOdds(game,feed,now=Date.now(),observations=[]){
   market.source=sources.size>1?'Sportsbook feed + ESPN scoreboard':'ESPN scoreboard';
   market.provider=sources.size>1?'Sportsbook feed and ESPN scoreboard':'ESPN scoreboard';
  }
- return {...game,market:Object.keys(market.quoteDetails).length?market:null,sportsbookQuotes:quotes,oddsRetrievedAt:feed?.retrievedAt||null};
+ // When the line was seen: the newest observation behind the market shown.
+ const seen=Object.values(market.quoteDetails).flatMap(pair=>Object.values(pair).map(q=>Date.parse(q.quotedAt))).filter(Number.isFinite);
+ return {...game,market:Object.keys(market.quoteDetails).length?market:null,sportsbookQuotes:quotes,oddsRetrievedAt:seen.length?new Date(Math.max(...seen)).toISOString():feed?.retrievedAt||null};
 }

@@ -1,5 +1,5 @@
 import { currentSeasonStart } from '../../website/lib/current-season.mjs';
-import { attachCfbOdds,preserveLastCfbOdds } from '../odds/cfb.mjs';
+import { attachCfbOdds,preserveLastCfbOdds,espnCfbQuotes } from '../odds/cfb.mjs';
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
@@ -40,7 +40,14 @@ try{odds=JSON.parse(await fs.readFile(new URL('../../website/data/odds_ncaaf.jso
 const slateFallback=[...(previous.games||[]),...history];
 const slateEvents=await fetchScoreboardRange(monday,end,{fallback:slateFallback,strict:true});
 const previousById=new Map((previous.games||[]).map(game=>[String(game.id),game]));
-const slate=slateEvents.map(event=>event.home&&event.away?event:normalize(event)).filter(Boolean).map(g=>preserveLastCfbOdds(attachCfbOdds(g,odds,now.getTime()),previousById.get(String(g.id))));
+// Lines: ESPN's scoreboard (the sportsbook feed it used to share with was retired).
+// A fallback game copied from the last board has no raw ESPN data, so no new line.
+const slate=slateEvents.map(event=>{
+  const game=event.home&&event.away?event:normalize(event);
+  if(!game)return null;
+  const espn=event.competitions?espnCfbQuotes(game,event,now.toISOString(),now.getTime()):[];
+  return preserveLastCfbOdds(attachCfbOdds(game,odds,now.getTime(),espn),previousById.get(String(game.id)),now.getTime());
+}).filter(Boolean);
 if(!slate.length)throw new Error('No current-week games available from ESPN or the last-known-good board');
 const all = [...new Map([...history,...slate].map(g => [g.id,g])).values()];
 const marketPolicy='rapidapi-best-same-line-v1';
@@ -69,7 +76,7 @@ for (const pick of archive) {
 const prospective=archive.filter(p=>p.model===MODEL && p.marketPolicy===marketPolicy && p.configSha256===configSha256 && p.trainingCutoff && Date.parse(p.trainingCutoff)<=Date.parse(p.recordedAt) && Date.parse(p.recordedAt)>=Date.parse(frozenAt) && Date.parse(p.recordedAt)<Date.parse(p.kickoff)).map(p=>({...p,date:p.kickoff,fold:new Date(weekCutoff(p.kickoff)).toISOString()}));
 const edgeStatus=Object.fromEntries(["spread","total"].map(kind=>[kind,qualification(prospective.filter(p=>p.market===kind),protocol.promotion)]));
 const board = { schemaVersion:1, season, baselineMode:'current_season', generatedAt:now.toISOString(), weekStart:iso(monday), weekEnd:iso(end),
-  source:'ESPN scores and odds', marketPolicy, model:MODEL, configSha256, config, calibration, edgeStatus, ratingsGeneratedAt:now.toISOString(), games, archive };
+  source:'ESPN scores and lines', marketPolicy, model:MODEL, configSha256, config, calibration, edgeStatus, ratingsGeneratedAt:now.toISOString(), games, archive };
 await fs.writeFile(historyPath,JSON.stringify({updatedAt:now.toISOString(),games:all})+"\n");
 await fs.writeFile(`${output}.tmp`,JSON.stringify(board,null,2)+'\n');
 await fs.rename(`${output}.tmp`,output);

@@ -100,3 +100,21 @@ test('an observed better price cannot replace a verified price in a model receip
  const pick=valuePicks(attached,{margin:20,total:55},{spread:{intercept:3,slope:0}},now)[0];
  assert.equal(pick.decimalOdds,1.925);assert.equal(pick.price,verified[0].price);assert.equal(pick.book,'DraftKings');
 });
+
+test('scheduled CFB refresh takes ESPN lines with an honest time, and old lines expire',async()=>{
+ const {espnCfbQuotes}=await import('../scripts/odds/cfb.mjs');const {normalize}=await import('../scripts/cfb/core.mjs');
+ const t=Date.parse('2026-12-20T15:00:00Z'),seen=new Date(t).toISOString();
+ const side=(line,odds)=>({close:{line,odds}});
+ const event={id:'9',date:'2026-12-20T20:00:00Z',status:{type:{state:'pre',name:'STATUS_SCHEDULED'}},competitions:[{competitors:[{homeAway:'home',team:{id:'h',displayName:'Home'}},{homeAway:'away',team:{id:'a',displayName:'Away'}}],
+  odds:[{provider:{name:'DraftKings'},pointSpread:{home:side('-6.5','-110'),away:side('+6.5','-110')},total:{over:side('o52.5','-110'),under:side('u52.5','-110')}}]}]};
+ const game=normalize(event);
+ // The odds file is from an older run with no matching events: ESPN still supplies the line.
+ const attached=attachCfbOdds(game,{events:[],quotes:[],retrievedAt:'2026-12-19T00:00:00Z'},t,espnCfbQuotes(game,event,seen,t));
+ assert.equal(attached.market.homeSpread,-6.5);assert.equal(attached.market.total,52.5);
+ assert.equal(attached.market.source,'ESPN scoreboard');assert.equal(attached.oddsRetrievedAt,seen);
+ const noLine={...game,market:null};
+ const previous={...game,market:{homeSpread:-3},oddsRetrievedAt:new Date(t-2*3600_000).toISOString()};
+ assert.equal(preserveLastCfbOdds(noLine,previous,t).market.homeSpread,-3);
+ assert.equal(preserveLastCfbOdds(noLine,{...previous,oddsRetrievedAt:new Date(t-7*3600_000).toISOString()},t).market,null);
+ assert.equal(preserveLastCfbOdds(noLine,{...previous,oddsRetrievedAt:null},t).market,null);
+});
