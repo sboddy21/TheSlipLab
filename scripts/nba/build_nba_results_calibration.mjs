@@ -34,12 +34,16 @@ function projectionRows(payloads) {
   })).filter(row => MARKETS.every(market => finite(row.projections[market])));
 }
 
-export function updateTracking({ games, pool, points, rebounds, assists, threes, lines, history, playerHistory = { players: [] } }, now = Date.now()) {
+export function updateTracking({ games, pool, points, rebounds, assists, threes, lines, history, playerHistory = { players: [] }, backfill = null }, now = Date.now()) {
   const output = structuredClone(history || { sport: "NBA", version: "1.0", snapshots: [] });
   if (!Array.isArray(output.snapshots)) output.snapshots = [];
   const projections = projectionRows({ points, rebounds, assists, threes });
   const gamesById = new Map((games.games || []).map(game => [String(game.gameId), game]));
-  const existing = new Set(output.snapshots.map(row => `${row.gameId}:${row.playerId}`));
+  // The schedule feed switches between NBA.com and ESPN game IDs, so one game
+  // can arrive under two IDs. A player-game is the player plus the tip-off
+  // time: keep only the first snapshot frozen for it, and never add a second.
+  output.snapshots = firstSnapshotPerPlayerGame(output.snapshots);
+  const existing = new Set(output.snapshots.map(row => playerGameKey(row)));
   const lineRows = Array.isArray(lines.lines) ? lines.lines : [];
 
   // Projections stay frozen at first capture, but sportsbook lines usually
@@ -53,7 +57,7 @@ export function updateTracking({ games, pool, points, rebounds, assists, threes,
 
   for (const projection of projections) {
     const game = gamesById.get(String(projection.gameId));
-    const key = `${projection.gameId}:${projection.playerId}`;
+    const key = playerGameKey(projection);
     if (existing.has(key) || !game || Number(game.gameStatus) !== 1 || Date.parse(game.gameTimeUTC) <= now) continue;
     const playerLines = lineRows.filter(line => String(line.gameId) === String(projection.gameId) && String(line.playerId) === String(projection.playerId));
     output.snapshots.push({
@@ -67,20 +71,35 @@ export function updateTracking({ games, pool, points, rebounds, assists, threes,
     existing.add(key);
   }
 
-  // Completed historical logs let receipts settle after their game leaves today's slate.
-  const historical = new Map();
+  // Completed game logs settle snapshots after their game leaves today's slate.
+  // Logs use ESPN game IDs and snapshots use NBA.com's, so match on the player
+  // and the tip-off time (within 6 hours) instead of the game ID.
+  const logsByPlayer = new Map();
   for (const row of playerHistory.players || []) for (const log of row.recentGames || []) {
-    if (!log.gameId || Date.parse(log.gameDate) >= now - 6 * 3600_000) continue;
+    if (!Number.isFinite(Date.parse(log.gameDate)) || Date.parse(log.gameDate) >= now - 6 * 3600_000) continue;
     const values = [log.points, log.rebounds, log.assists, log.threesMade, log.minutes];
     if (values.some(value => value == null || value === "" || !Number.isFinite(Number(value)))) continue;
-    historical.set(`${log.gameId}:${row.playerId}`, { gameId: log.gameId, playerId: row.playerId, played: Number(log.minutes) > 0, boxScore: log });
+    const list = logsByPlayer.get(String(row.playerId)) || [];
+    list.push(log);
+    logsByPlayer.set(String(row.playerId), list);
   }
+  const SAME_GAME_MS = 6 * 3600_000;
   const poolByKey = new Map((pool.players || []).map(player => [`${player.gameId}:${player.playerId}`, player]));
   for (const snapshot of output.snapshots) {
     if (snapshot.status === "graded" || snapshot.status === "dnp") continue;
+    const recovered = backfill?.get(`${snapshot.gameId}:${snapshot.playerId}`);
+    if (recovered && snapshot.frozenPregame && Date.parse(snapshot.capturedAt) < Date.parse(snapshot.gameTimeUTC)) {
+      settle(snapshot, recovered, now, "recovered");
+      continue;
+    }
     const game = gamesById.get(String(snapshot.gameId));
     const key = `${snapshot.gameId}:${snapshot.playerId}`;
-    const historicalPlayer = historical.get(key);
+    const tip = Date.parse(snapshot.gameTimeUTC);
+    const logs = logsByPlayer.get(String(snapshot.playerId)) || [];
+    const log = logs.find(row => Math.abs(Date.parse(row.gameDate) - tip) < SAME_GAME_MS);
+    // Later games logged but not this one: the player did not play.
+    const laterOnly = !log && logs.some(row => Date.parse(row.gameDate) > tip + 2 * SAME_GAME_MS);
+    const historicalPlayer = log ? { played: Number(log.minutes) > 0, boxScore: log } : laterOnly ? { played: false } : null;
     if ((!game || Number(game.gameStatus) !== 3) && !historicalPlayer) continue;
     if (!snapshot.frozenPregame || !Number.isFinite(Date.parse(snapshot.capturedAt)) || Date.parse(snapshot.capturedAt) >= Date.parse(snapshot.gameTimeUTC)) continue;
     const player = historicalPlayer || poolByKey.get(key);
@@ -92,18 +111,13 @@ export function updateTracking({ games, pool, points, rebounds, assists, threes,
       continue;
     }
     if (["points", "rebounds", "assists", "threesMade"].some(key => player.boxScore?.[key] == null || !Number.isFinite(Number(player.boxScore[key])))) continue;
-    const actual = {
+    settle(snapshot, {
       points: Number(player.boxScore?.points || 0),
       rebounds: Number(player.boxScore?.rebounds || 0),
       assists: Number(player.boxScore?.assists || 0),
       threes: Number(player.boxScore?.threesMade || 0),
       minutes: player.boxScore?.minutes || player.boxScore?.minutesCalculated || ""
-    };
-    snapshot.actual = actual;
-    snapshot.errors = Object.fromEntries(MARKETS.map(market => [market, round(Math.abs(Number(snapshot.projections[market]) - actual[market]))]));
-    snapshot.signedErrors = Object.fromEntries(MARKETS.map(market => [market, round(Number(snapshot.projections[market]) - actual[market])]));
-    snapshot.status = "graded";
-    snapshot.settledAt = new Date(now).toISOString();
+    }, now);
   }
 
   output.snapshots.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.gameId).localeCompare(String(b.gameId)) || String(a.player).localeCompare(String(b.player)));
@@ -131,6 +145,38 @@ export function byModel(rows, market) {
   const groups = {};
   for (const row of rows) (groups[row.model || "before nba-rate-v1"] ||= []).push(Math.abs(Number(row.errors[market])));
   return Object.fromEntries(Object.entries(groups).map(([model, errors]) => [model, { samples: errors.length, mae: round(errors.reduce((sum, value) => sum + value, 0) / errors.length) }]));
+}
+
+const TIP_BUCKET_MS = 6 * 3600_000;
+export const playerGameKey = row => `${row.playerId}:${Math.round(Date.parse(row.gameTimeUTC) / TIP_BUCKET_MS)}`;
+export function firstSnapshotPerPlayerGame(snapshots) {
+  const first = new Map();
+  for (const row of snapshots || []) {
+    const key = playerGameKey(row);
+    const kept = first.get(key);
+    if (!kept || Date.parse(row.capturedAt) < Date.parse(kept.capturedAt)) first.set(key, row);
+  }
+  return [...first.values()];
+}
+
+// Grade one snapshot; actual null marks a player who did not play.
+function settle(snapshot, actual, now, source = null) {
+  snapshot.settledAt = new Date(now).toISOString();
+  if (source) snapshot.settledFrom = source;
+  if (actual === null || actual.didNotPlay) { snapshot.status = "dnp"; return; }
+  snapshot.actual = actual;
+  snapshot.errors = Object.fromEntries(MARKETS.map(market => [market, round(Math.abs(Number(snapshot.projections[market]) - actual[market]))]));
+  snapshot.signedErrors = Object.fromEntries(MARKETS.map(market => [market, round(Number(snapshot.projections[market]) - actual[market])]));
+  snapshot.status = "graded";
+}
+
+// One-time recovery file: box scores for snapshots the old ID matching missed.
+export function loadBackfill(rows) {
+  const map = new Map();
+  for (const [gameId, playerId, points, rebounds, assists, threes, minutes] of rows || []) {
+    map.set(`${gameId}:${playerId}`, points === null ? { didNotPlay: true } : { points, rebounds, assists, threes, minutes });
+  }
+  return map;
 }
 
 function validProjectionSnapshot(row) {
@@ -230,6 +276,12 @@ function write(name, payload) {
   fs.renameSync(temporary, target);
 }
 
+// results-recovery.json: box scores (from the site's own saved ESPN game logs)
+// for projections the old game-ID matching never graded. Used once; harmless after.
+function recoveryRows() {
+  try { return JSON.parse(fs.readFileSync(new URL("./results-recovery.json", import.meta.url), "utf8")).rows; } catch { return []; }
+}
+
 function main() {
   const games = read("nba_games_today");
   const history = updateTracking({
@@ -241,7 +293,8 @@ function main() {
     assists: read("nba_assists"),
     threes: read("nba_threes"),
     lines: read("nba_market_lines"),
-    history: readOr("nba_projection_history", { sport: "NBA", version: "1.0", snapshots: [] })
+    history: readOr("nba_projection_history", { sport: "NBA", version: "1.0", snapshots: [] }),
+    backfill: loadBackfill(recoveryRows())
   });
   const calibration = buildCalibration(history, games.date, Date.now(), readOr("nba_model_backtest", { markets: {} }));
   const results = buildResults(history, calibration, games.date);

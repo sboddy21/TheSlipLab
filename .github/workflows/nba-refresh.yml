@@ -44,6 +44,9 @@ jobs:
       - name: Build the NBA page file
         run: node scripts/nba/build_nba_page.mjs
 
+      - name: Build the NBA results page file
+        run: node scripts/nba/build_nba_results_page.mjs
+
       - name: Validate refreshed NBA foundation
         run: node --test tests/nba-foundation.test.mjs tests/nba-first-basket.test.mjs tests/nba-market-gate.test.mjs tests/nba-results-calibration.test.mjs tests/nba-results-page.test.mjs tests/nba-live-workspace.test.mjs tests/nba-page.test.mjs tests/nba-rate-model.test.mjs
 
