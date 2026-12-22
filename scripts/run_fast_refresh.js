@@ -85,25 +85,6 @@ function validateSlateDate(file, field, expectedDate) {
   }
 }
 
-function validateLiveChangeAlerts(expectedDate) {
-  const payload = readJson(outputPath("live_change_alerts.json"));
-  const statuses = new Set(["baseline_established", "ready", "no_games_scheduled"]);
-  if (payload?.schemaVersion !== "1.0" || payload?.date !== expectedDate || !statuses.has(payload?.status)) {
-    throw new Error("live_change_alerts.json has invalid metadata");
-  }
-  if (!Array.isArray(payload.alerts) || !payload.snapshot?.players || !payload.snapshot?.pitchers) {
-    throw new Error("live_change_alerts.json has invalid collections");
-  }
-  const ids = new Set();
-  for (const alert of payload.alerts) {
-    if (!alert?.id || !alert?.kind || !alert?.entityType || !alert?.entityId || !alert?.entityName || alert?.date !== expectedDate || alert?.sport !== "MLB" || !Number.isFinite(Date.parse(alert?.createdAt))) {
-      throw new Error("live_change_alerts.json contains an invalid alert");
-    }
-    if (ids.has(alert.id)) throw new Error(`live_change_alerts.json contains duplicate alert ${alert.id}`);
-    ids.add(alert.id);
-  }
-}
-
 function validateDependencyOrder(times, before, after) {
   if (times.get(before) > times.get(after)) {
     throw new Error(`${before} was written after dependent output ${after}`);
@@ -721,24 +702,13 @@ const allSteps = [
   ["Lineup Impact", "node scripts/mlb/build_lineup_impact_engine.js"],
   ["Statcast Zones", "node scripts/statcast_zone_engine.js"],
   ["Pitcher Attack Zones", "node scripts/mlb/build_pitcher_attack_zones.js"],
-  ["Hits Board", "node scripts/mlb/build_hits_board.js"],
-  ["Total Bases Board", "node scripts/mlb/build_total_bases_board.js"],
-  ["RBI Board", "node scripts/mlb/build_rbi_board.js"],
-  ["Pitcher Strikeouts Board", "node scripts/mlb/build_pitcher_strikeouts_board.js"],
 
   ["HR Decision Center", "node scripts/mlb/build_hr_decision_center.js"],
   ["Final Ownership Check", "node scripts/validate_decision_center_ownership.cjs"],
 
   ["Player Card Data", "node scripts/build_player_card_data.js"],
-  ["Live Change Alerts", "node scripts/mlb/build_live_change_alerts.js"],
   ["AI Breakdowns", "node scripts/build_hr_ai_breakdowns.cjs"],
   ["AI History", "node scripts/build_hr_ai_history.cjs"],
-  ["AI Movement", "node scripts/build_hr_ai_movement.cjs"],
-  ["AI Trust Engine", "node scripts/build_ai_trust_engine.cjs"],
-  ["AI Reasoning Engine", "node scripts/build_ai_reasoning_engine.cjs"],
-  ["Tag Registry", "node scripts/build_tag_registry.cjs"],
-  ["Public Tags", "node scripts/build_public_tags.cjs"],
-  ["AI 2.0", "node scripts/build_ai_2.cjs"],
   ["Health Status", "node scripts/build_health_status.js"]
 ];
 
@@ -750,9 +720,6 @@ const pulseLabels = new Set([
   "HR Decision Center",
   "Final Ownership Check",
   "Player Card Data",
-  "Live Change Alerts",
-  "Public Tags",
-  "AI 2.0",
   "Health Status"
 ]);
 const preflightLabels = new Set(["Decision Center Ownership Check", "Canonical Ownership Check", "MLB Today", "MLB Player Pool"]);
@@ -772,10 +739,6 @@ const allRequiredOutputs = [
   { file: "pitcher_attack_zones.json", timestampFields: ["updated_at"] },
   { file: "statcast_zones.json", timestampFields: ["updated_at"] },
   { file: "pitcher_vulnerability.json", timestampFields: ["updatedAt"] },
-  { file: "mlb_hits.json" },
-  { file: "mlb_total_bases.json" },
-  { file: "mlb_rbis.json" },
-  { file: "mlb_pitcher_strikeouts.json" },
   { file: "pitch_type_damage.json", timestampFields: ["updated_at"] },
   { file: "pitch_type_damage_cache.json" },
   { file: "mlb_weather.json", timestampFields: ["updatedAt"] },
@@ -785,16 +748,8 @@ const allRequiredOutputs = [
   { file: "mlb_market_odds.json", timestampFields: ["generatedAt"] },
   { file: "hr_decision_center.json", timestampFields: ["updatedAt"] },
   { file: "player_card_data.json", timestampFields: ["updatedAt"] },
-  { file: "live_change_alerts.json", timestampFields: ["generatedAt"] },
   { file: "hr_ai_breakdowns.json", timestampFields: ["updatedAt"] },
   { file: "hr_ai_history.json", timestampFields: ["updatedAt"] },
-  { file: "hr_ai_movement.json", timestampFields: ["updatedAt"] },
-  { file: "ai_trust_engine.json", timestampFields: ["updatedAt"] },
-  { file: "ai_reasoning_engine.json", timestampFields: ["updatedAt"] },
-  { file: "tag_registry.json", timestampFields: ["generatedAt"] },
-  { file: "public_tags.json", timestampFields: ["generatedAt"] },
-  { file: "ai_2.json", timestampFields: ["generatedAt"] },
-  { file: "content/x_live_ai_board.json", timestampFields: ["generatedAt"] },
   { file: "health_status.json", timestampFields: ["generatedAt"] }
 ];
 
@@ -807,10 +762,6 @@ const pulseOutputFiles = new Set([
   "mlb_market_odds.json",
   "hr_decision_center.json",
   "player_card_data.json",
-  "live_change_alerts.json",
-  "public_tags.json",
-  "ai_2.json",
-  "content/x_live_ai_board.json",
   "health_status.json"
 ]);
 const requiredOutputs = refreshProfile === "full"
@@ -886,8 +837,6 @@ try {
   validateSlateDate("pitcher_vulnerability.json", "date", slateDate);
   validateSlateDate("mlb_weather.json", "date", slateDate);
   validateSlateDate("hr_decision_center.json", "pitcherDate", slateDate);
-  validateSlateDate("live_change_alerts.json", "date", slateDate);
-  validateLiveChangeAlerts(slateDate);
   validatePlayerPoolOwnership();
   validatePitchDamageCache(slateDate);
   validatePitcherVulnerability(slateDate);
@@ -917,26 +866,11 @@ try {
     validateDependencyOrder(outputTimes, "mlb_home_runs.json", "statcast_zones.json");
     validateDependencyOrder(outputTimes, "mlb_home_runs.json", "hr_probability_tracking.json");
     validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "mlb_market_odds.json");
-    validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "mlb_hits.json");
-    validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "mlb_total_bases.json");
-    validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "mlb_pitcher_strikeouts.json");
     validateDependencyOrder(outputTimes, "lineup_impact_engine.json", "hr_decision_center.json");
     validateDependencyOrder(outputTimes, "pitcher_attack_zones.json", "hr_decision_center.json");
     validateDependencyOrder(outputTimes, "statcast_zones.json", "hr_decision_center.json");
   }
   validateDependencyOrder(outputTimes, "hr_ai_breakdowns.json", "hr_ai_history.json");
-  validateDependencyOrder(outputTimes, "hr_ai_history.json", "hr_ai_movement.json");
-  validateDependencyOrder(outputTimes, "hr_ai_movement.json", "ai_trust_engine.json");
-  validateDependencyOrder(outputTimes, "ai_trust_engine.json", "ai_reasoning_engine.json");
-  validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "ai_reasoning_engine.json");
-  validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "tag_registry.json");
-  validateDependencyOrder(outputTimes, "mlb_player_pool.json", "live_change_alerts.json");
-  validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "live_change_alerts.json");
-  validateDependencyOrder(outputTimes, "pitcher_vulnerability.json", "live_change_alerts.json");
-  validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "live_change_alerts.json");
-  validateDependencyOrder(outputTimes, "player_card_data.json", "live_change_alerts.json");
-  validateDependencyOrder(outputTimes, "tag_registry.json", "public_tags.json");
-  validateDependencyOrder(outputTimes, "public_tags.json", "ai_2.json");
 } catch (error) {
   console.error("FAILED: refresh freshness validation");
   console.error(error.message);

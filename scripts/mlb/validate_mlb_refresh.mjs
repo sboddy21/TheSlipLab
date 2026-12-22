@@ -242,32 +242,6 @@ function validateMarketOdds(expectedDate) {
   }
 }
 
-function validateLiveChangeAlerts(expectedDate) {
-  const payload = read("live_change_alerts.json");
-  const validStatuses = new Set(["baseline_established", "ready", "no_games_scheduled"]);
-
-  if (payload?.schemaVersion !== "1.0") fail("live_change_alerts.json has an invalid schemaVersion");
-  if (payload?.date !== expectedDate) fail(`live_change_alerts.json date is ${payload?.date || "missing"}, expected ${expectedDate}`);
-  if (!validStatuses.has(payload?.status)) fail(`live_change_alerts.json has invalid status ${payload?.status || "missing"}`);
-  if (!Array.isArray(payload?.alerts)) fail("live_change_alerts.json alerts must be an array");
-  if (!payload?.snapshot || typeof payload.snapshot !== "object" || Array.isArray(payload.snapshot)) {
-    fail("live_change_alerts.json has an invalid snapshot");
-  }
-
-  const ids = new Set();
-  for (const alert of payload.alerts) {
-    const required = ["id", "kind", "entityType", "entityId", "entityName", "date", "sport", "createdAt"];
-    for (const field of required) {
-      if (alert?.[field] === undefined || alert?.[field] === null || alert?.[field] === "") {
-        fail(`live_change_alerts.json alert is missing ${field}`);
-      }
-    }
-    if (alert.date !== expectedDate || alert.sport !== "MLB") fail(`live_change_alerts.json alert ${alert.id} has invalid slate identity`);
-    if (ids.has(alert.id)) fail(`live_change_alerts.json contains duplicate alert ${alert.id}`);
-    ids.add(alert.id);
-  }
-}
-
 function validatePlayerCardSignals() {
   const payload = read("player_card_data.json");
   const players = Array.isArray(payload.players) ? payload.players : [];
@@ -881,10 +855,6 @@ const currentOutputs = [
   ["pitcher_attack_zones.json", ["updated_at"]],
   ["statcast_zones.json", ["updated_at"]],
   ["pitcher_vulnerability.json", ["updatedAt"]],
-  ["mlb_hits.json", []],
-  ["mlb_total_bases.json", []],
-  ["mlb_rbis.json", []],
-  ["mlb_pitcher_strikeouts.json", []],
   ["pitch_type_damage.json", ["updated_at"]],
   ["pitch_type_damage_cache.json", []],
   ["mlb_weather.json", ["updatedAt"]],
@@ -894,16 +864,8 @@ const currentOutputs = [
   ["mlb_market_odds.json", ["generatedAt"]],
   ["hr_decision_center.json", ["updatedAt"]],
   ["player_card_data.json", ["updatedAt"]],
-  ["live_change_alerts.json", ["generatedAt"]],
   ["hr_ai_breakdowns.json", ["updatedAt"]],
   ["hr_ai_history.json", ["updatedAt"]],
-  ["hr_ai_movement.json", ["updatedAt"]],
-  ["ai_trust_engine.json", ["updatedAt"]],
-  ["ai_reasoning_engine.json", ["updatedAt"]],
-  ["tag_registry.json", ["generatedAt"]],
-  ["public_tags.json", ["generatedAt"]],
-  ["ai_2.json", ["generatedAt"]],
-  ["content/x_live_ai_board.json", ["generatedAt"]],
   ["health_status.json", ["generatedAt"]],
   ["site_last_updated.json", ["updatedAt", "updated_at"]]
 ];
@@ -930,25 +892,10 @@ validateDependencyOrder(outputTimes, "mlb_home_runs.json", "pitcher_attack_zones
 validateDependencyOrder(outputTimes, "mlb_home_runs.json", "statcast_zones.json");
 validateDependencyOrder(outputTimes, "mlb_home_runs.json", "hr_probability_tracking.json");
 validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "mlb_market_odds.json");
-validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "mlb_hits.json");
-validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "mlb_total_bases.json");
-validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "mlb_pitcher_strikeouts.json");
 validateDependencyOrder(outputTimes, "lineup_impact_engine.json", "hr_decision_center.json");
 validateDependencyOrder(outputTimes, "pitcher_attack_zones.json", "hr_decision_center.json");
 validateDependencyOrder(outputTimes, "statcast_zones.json", "hr_decision_center.json");
 validateDependencyOrder(outputTimes, "hr_ai_breakdowns.json", "hr_ai_history.json");
-validateDependencyOrder(outputTimes, "hr_ai_history.json", "hr_ai_movement.json");
-validateDependencyOrder(outputTimes, "hr_ai_movement.json", "ai_trust_engine.json");
-validateDependencyOrder(outputTimes, "ai_trust_engine.json", "ai_reasoning_engine.json");
-validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "ai_reasoning_engine.json");
-validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "tag_registry.json");
-validateDependencyOrder(outputTimes, "mlb_player_pool.json", "live_change_alerts.json");
-validateDependencyOrder(outputTimes, "game_pitcher_matchups.json", "live_change_alerts.json");
-validateDependencyOrder(outputTimes, "pitcher_vulnerability.json", "live_change_alerts.json");
-validateDependencyOrder(outputTimes, "hr_probability_tracking.json", "live_change_alerts.json");
-validateDependencyOrder(outputTimes, "player_card_data.json", "live_change_alerts.json");
-validateDependencyOrder(outputTimes, "tag_registry.json", "public_tags.json");
-validateDependencyOrder(outputTimes, "public_tags.json", "ai_2.json");
 validateDependencyOrder(outputTimes, "health_status.json", "site_last_updated.json");
 
 validateSlateDate("mlb_games_today.json", "date", today);
@@ -957,7 +904,6 @@ validateSlateDate("game_pitcher_matchups.json", "date", today);
 validateSlateDate("pitcher_vulnerability.json", "date", today);
 validateSlateDate("mlb_weather.json", "date", today);
 validateSlateDate("hr_decision_center.json", "pitcherDate", today);
-validateSlateDate("live_change_alerts.json", "date", today);
 validateMarketOdds(today);
 validatePitchDamageCache(today);
 validatePitcherVulnerability(today);
@@ -966,7 +912,6 @@ validateRealStatcastZones(today);
 validateRealPitcherAttackZones(today);
 validateHealthStatus(today, refreshAnchor);
 validatePlayerCardSignals();
-validateLiveChangeAlerts(today);
 validatePlayerResultEvents();
 validateVerifiedPregameReceipts();
 validateCalibrationReport();
@@ -979,96 +924,14 @@ if (siteUpdated.updatedAt !== siteUpdated.updated_at) {
   fail("site_last_updated.json timestamp fields do not match");
 }
 
-const obsoleteProductionSources = new Set([
-  "advanced_player_intelligence.json",
-  "player_card_profiles.json",
-  "unified_player_tags.json",
-  "mlb_team_stacks.json",
-  "mlb_context_factors.json",
-  "hr_chain_reaction.json"
-]);
-
-const reasoning = read("ai_reasoning_engine.json");
-for (const source of Object.keys(reasoning.sourceDebug || {})) {
-  if (obsoleteProductionSources.has(source)) {
-    fail(`ai_reasoning_engine.json reused obsolete source ${source}`);
-  }
-}
-
-function validateReasoningSignals() {
-  const trust = read("ai_trust_engine.json");
-  const trustByPlayer = new Map(
-    (trust.players || []).map(row => [playerKey(row.player), Number(row.trustScore)])
-  );
-  const allowedSources = new Set([
-    "ai_trust_engine.json",
-    "hr_power_profiles.json",
-    "hr_probability_tracking.json"
-  ]);
-  const reports = Array.isArray(reasoning.reports) ? reasoning.reports : [];
-
-  if (!reports.length && !noGamesScheduled) {
-    fail("ai_reasoning_engine.json has no reports for the active slate");
-  }
-
-  for (const report of reports) {
-    const player = playerKey(report.player);
-    if (!player) fail("ai_reasoning_engine.json contains a report without a player");
-    if (!Array.isArray(report.supportingSignals) || !Array.isArray(report.counterSignals)) {
-      fail(`AI Reasoning is missing balanced signal arrays for ${report.player}`);
-    }
-    if (!Array.isArray(report.whyToday) || !Array.isArray(report.riskFactors)) {
-      fail(`AI Reasoning has invalid explanation arrays for ${report.player}`);
-    }
-
-    const expectedTrust = trustByPlayer.get(player);
-    if (!Number.isFinite(expectedTrust) || Number(report.confidence) !== expectedTrust) {
-      fail(`AI Reasoning confidence does not match AI Trust for ${report.player}`);
-    }
-
-    for (const item of [...report.supportingSignals, ...report.counterSignals]) {
-      if (!item || !String(item.key || "").trim() || !String(item.label || "").trim() || !String(item.detail || "").trim()) {
-        fail(`AI Reasoning has an incomplete structured signal for ${report.player}`);
-      }
-      if (!allowedSources.has(item.source)) {
-        fail(`AI Reasoning has an unverified signal source for ${report.player}: ${item.source || "missing"}`);
-      }
-      if (!new Set(["support", "moderate", "high"]).has(item.severity)) {
-        fail(`AI Reasoning has an invalid signal severity for ${report.player}`);
-      }
-      if (item.value !== null && !Number.isFinite(Number(item.value))) {
-        fail(`AI Reasoning has a non-numeric signal value for ${report.player}`);
-      }
-    }
-
-    const expected = report.expected || {};
-    if (expected.pitch === "Best matchup pitch" || expected.zone === "Damage zone" || expected.count === "Hitter's count") {
-      fail(`AI Reasoning reused a legacy invented expectation for ${report.player}`);
-    }
-  }
-}
-
-const registry = read("tag_registry.json");
-for (const tag of registry.tags || []) {
-  for (const source of tag.source || []) {
-    if (obsoleteProductionSources.has(source)) {
-      fail(`tag_registry.json reused obsolete source ${source}`);
-    }
-  }
-}
-
 function playerKey(value) {
   return String(value || "").trim().toLowerCase();
 }
 
-validateReasoningSignals();
 
 const tracking = read("hr_probability_tracking.json");
 const trackingByPlayer = new Map(
   (tracking.players || []).map(row => [playerKey(row.player), Number(row.realHrProbability)])
-);
-const reasoningByPlayer = new Map(
-  (reasoning.reports || []).map(row => [playerKey(row.player), Number(row.probability)])
 );
 const breakdowns = read("hr_ai_breakdowns.json");
 const breakdownByPlayer = new Map(
@@ -1076,11 +939,6 @@ const breakdownByPlayer = new Map(
 );
 
 for (const [player, probability] of trackingByPlayer) {
-  if (!reasoningByPlayer.has(player)) fail(`AI Reasoning is missing probability row for ${player}`);
-  if (Math.abs(reasoningByPlayer.get(player) - probability) > 0.05) {
-    fail(`AI Reasoning probability does not match tracking for ${player}`);
-  }
-
   if (!breakdownByPlayer.has(player)) fail(`AI Breakdowns is missing probability row for ${player}`);
   if (Math.abs(breakdownByPlayer.get(player) - probability) > 0.05) {
     fail(`AI Breakdowns confidence does not match tracking for ${player}`);
@@ -1122,10 +980,7 @@ if (noGamesScheduled) {
     ["mlb_player_pool.json", pool.availability === "no_games_scheduled" && pool.players.length === 0],
     ["game_pitcher_matchups.json", read("game_pitcher_matchups.json").availability === "no_games_scheduled" && read("game_pitcher_matchups.json").games?.length === 0],
     ["hr_decision_center.json", read("hr_decision_center.json").availability === "no_games_scheduled" && read("hr_decision_center.json").allPlayers?.length === 0],
-    ["mlb_home_runs.json", Array.isArray(read("mlb_home_runs.json")) && read("mlb_home_runs.json").length === 0],
-    ["mlb_hits.json", Array.isArray(read("mlb_hits.json")) && read("mlb_hits.json").length === 0],
-    ["mlb_total_bases.json", Array.isArray(read("mlb_total_bases.json")) && read("mlb_total_bases.json").length === 0],
-    ["mlb_rbis.json", Array.isArray(read("mlb_rbis.json")) && read("mlb_rbis.json").length === 0]
+    ["mlb_home_runs.json", Array.isArray(read("mlb_home_runs.json")) && read("mlb_home_runs.json").length === 0]
   ];
 
   for (const [file, valid] of zeroSlateOutputs) {
@@ -1195,15 +1050,5 @@ for (const g of matchups.games) {
 const hr = read("mlb_home_runs.json");
 const minimumHrRows = specialEventSlate ? Math.min(40, pool.players.length) : 40;
 if (!Array.isArray(hr) || (!noGamesScheduled && hr.length < minimumHrRows)) fail("HR board is too small");
-
-const hits = read("mlb_hits.json");
-const minimumPropRows = specialEventSlate ? Math.min(20, pool.players.length) : 20;
-if (!Array.isArray(hits) || (!noGamesScheduled && hits.length < minimumPropRows)) fail("Hits board is too small");
-
-const tb = read("mlb_total_bases.json");
-if (!Array.isArray(tb) || (!noGamesScheduled && tb.length < minimumPropRows)) fail("Total Bases board is too small");
-
-const rbis = read("mlb_rbis.json");
-if (!Array.isArray(rbis) || (!noGamesScheduled && rbis.length < minimumPropRows)) fail("RBI board is too small");
 
 console.log("MLB validation passed:", slateDate);

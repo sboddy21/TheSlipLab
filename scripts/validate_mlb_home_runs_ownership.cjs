@@ -17,10 +17,6 @@ const ownershipRules = [
     allowedWriters: new Set(["scripts/build_player_card_data.js"])
   },
   {
-    target: "live_change_alerts.json",
-    allowedWriters: new Set(["scripts/mlb/build_live_change_alerts.js"])
-  },
-  {
     target: "mlb_market_odds.json",
     allowedWriters: new Set(["scripts/mlb/build_market_odds.js"])
   },
