@@ -1,14 +1,64 @@
 <!doctype html>
-<html lang="en" data-sport="nfl" data-disable-odds="true"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Touchdown AI | The Slip Lab</title><meta name="description" content="The Slip Lab Touchdown AI: a curated, evidence-backed read of the NFL slate's strongest touchdown signals.">
-<link rel="stylesheet" href="./assets/site-header.css?v=20260830-premium4"><link rel="stylesheet" href="./assets/nfl-editorial.css?v=20260906-4"><link rel="stylesheet" href="./assets/nfl-touchdown-ai.css?v=20260906-1">
-<script src="./assets/member-data.js"></script><script defer src="./assets/site-header.js?v=20260906-members1"></script></head>
-<body class="tsl-tool-page tsl-nfl-page tsl-td-ai-page"><main class="tdai-shell">
-<header class="tdai-hero"><div><div class="tdai-kicker">THE SLIP LAB / NFL INTELLIGENCE</div><h1>Touchdown <em>AI.</em></h1><p>A curated slate read built from scoring role, goal-line work, recent usage and opponent context.</p></div><div class="tdai-stamp"><span>WEEK</span><strong id="weekNumber">1</strong><small id="updatedAt">Verifying data</small></div></header>
-<nav class="tdai-nav" aria-label="NFL touchdown tools"><a class="active" href="./nfl-touchdown-ai.html">Touchdown AI</a><a href="./nfl.html#touchdowns">Full Anytime TD Board</a><a href="./nfl.html#live">Live Tracker</a><a href="./nfl.html#results">Results</a></nav>
-<div class="tdai-status" id="pageStatus"><i></i><span>Loading verified touchdown intelligence…</span></div>
-<section class="tdai-lead" id="leadStory" aria-live="polite"></section>
-<section class="tdai-section"><div class="tdai-section-head"><div><span>THE SHORTLIST</span><h2>Best touchdown profiles</h2></div><p>Ranked by signal strength—not implied probability.</p></div><div class="tdai-filters"><button class="active" data-filter="all">All</button><button data-filter="RB">Running backs</button><button data-filter="WR">Receivers</button><button data-filter="TE">Tight ends</button><select id="teamFilter"><option value="all">All teams</option></select></div><div class="tdai-grid" id="shortlist"></div></section>
-<section class="tdai-caution"><div><span>READ THE RISK</span><h2>What Touchdown AI refuses to ignore</h2></div><div id="cautionList"></div></section>
-<footer class="tdai-note">Touchdown Signal is a comparative research score, not a touchdown probability or guarantee. Final publication remains subject to verified role and availability gates.</footer>
-</main><script type="module" src="./assets/nfl-touchdown-ai.js?v=20261108-resilient1"></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Touchdown AI · NFL · The Slip Lab</title>
+<meta name="description" content="This week's 10 likeliest NFL touchdown scorers, with the reasons and the risks behind each one, written from the touchdown model's own inputs. Plus how last week's top 10 did.">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script src="/assets/member-data.js"></script>
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/nfl-touchdown-ai.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="nfl-touchdown-ai">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="nfl"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta"><a href="/nfl.html">NFL</a> · <span id="weekLabel">This week</span></p>
+        <h1 class="tsl-h1">Touchdown AI</h1>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <button class="tsl-btn" type="button" id="refresh">Refresh</button>
+      </div>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main tsl-stack">
+        <p class="tsl-text">The 10 players most likely to score a rushing or receiving touchdown in games that haven't kicked off, with the reasons the model likes them and what could go wrong.</p>
+        <div class="tsl-skeleton" id="skeleton" aria-hidden="true"></div>
+        <ol class="tsl-td-list" id="tdList" aria-live="polite"></ol>
+      </div>
+
+      <aside class="tsl-split__side tsl-stack">
+        <section class="tsl-card" id="lastWeekCard" hidden aria-labelledby="lastWeekTitle">
+          <p class="tsl-label" id="lastWeekTitle">Last week's top 10</p>
+          <p class="tsl-stat__value tsl-stat__value--md tsl-mt-1" id="lastWeekScore"></p>
+          <ul class="tsl-results tsl-mt-2" id="lastWeekList"></ul>
+          <p class="tsl-fine tsl-mt-1" id="lastWeekNote"></p>
+        </section>
+        <section class="tsl-card">
+          <h2 class="tsl-h3">How the reasons are written</h2>
+          <p class="tsl-text tsl-mt-1">Each player's chance comes from the touchdown model: his touchdown rate this season, his goal-line and red-zone work, his team's expected scoring and the opponent's defense, corrected against how often players with similar chances actually scored.</p>
+          <p class="tsl-text tsl-mt-1">The reasons and risks are written automatically from those same inputs, strongest first. Nothing is added that isn't in the numbers.</p>
+          <p class="tsl-fine tsl-mt-1">Research, not betting advice. Even a 50% chance means he's held out of the end zone half the time.</p>
+        </section>
+      </aside>
+    </div>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>

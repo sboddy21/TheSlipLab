@@ -8,7 +8,8 @@ const DELAY_TOLERANT_NFL = new Set([
   "nfl_schedule.json", "nfl_player_pool.json", "nfl_depth_charts.json", "nfl_injuries.json",
   "nfl_current_usage.json", "nfl_role_engine.json", "nfl_matchup_context.json",
   "nfl_practice_reports.json", "nfl_weather.json", "nfl_td_decision_center.json",
-  "nfl_receiving_yards_board.json", "nfl_launch_audit.json", "nfl_results_tracking.json", "nfl_page.json"
+  "nfl_receiving_yards_board.json", "nfl_launch_audit.json", "nfl_results_tracking.json", "nfl_page.json",
+  "nfl_touchdown_ai.json"
 ]);
 const DELAY_TOLERANT_NBA = new Set([
   "nba_games_today.json", "nba_player_pool.json", "nba_history.json", "nba_availability.json",
@@ -79,6 +80,7 @@ function hasUsableNflShape(file, payload) {
   if (["nfl_td_decision_center.json", "nfl_receiving_yards_board.json"].includes(file)) return Array.isArray(payload.rows) && payload.rows.length > 0;
   if (file === "nfl_results_tracking.json") return Array.isArray(payload.touchdownEvents);
   if (file === "nfl_page.json") return Array.isArray(payload.touchdowns) && Array.isArray(payload.games);
+  if (file === "nfl_touchdown_ai.json") return Array.isArray(payload.players);
   return Boolean(payload.generatedAt);
 }
 

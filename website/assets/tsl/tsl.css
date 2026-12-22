@@ -278,6 +278,26 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
   .tsl-gw-image { max-width: 240px; order: -1; }
 }
 
+/* Touchdown AI: ranked player cards with reasons and risks. */
+.tsl-promo { display: block; text-decoration: none; }
+.tsl-promo .tsl-h3 { color: var(--tsl-on-dark); margin-top: 4px; }
+.tsl-promo:hover, .tsl-promo:focus-visible { outline: 2px solid var(--tsl-accent); outline-offset: 2px; }
+.tsl-td-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.tsl-td { display: flex; flex-direction: column; gap: 12px; }
+.tsl-td__head { display: flex; align-items: center; gap: 14px; }
+.tsl-td__rank { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--tsl-dark); color: var(--tsl-on-dark); font: 700 16px/1 var(--tsl-font-display); }
+.tsl-td__who { flex: 1; min-width: 0; }
+.tsl-td__chance { text-align: right; }
+.tsl-td__headline { margin: 0; font-weight: 600; color: var(--tsl-ink); line-height: 1.5; }
+.tsl-td__risks { padding: 12px 14px; border-radius: var(--tsl-radius-sm); background: var(--tsl-warn-soft); }
+.tsl-risks { margin: 6px 0 0; padding-left: 18px; color: var(--tsl-ink-2); line-height: 1.5; }
+.tsl-results { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.tsl-results li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: var(--tsl-radius-sm); }
+.tsl-results__hit { background: var(--tsl-good-soft); }
+.tsl-results__miss { background: var(--tsl-surface-muted); }
+.tsl-results__none { background: transparent; border: 1px dashed var(--tsl-line); }
+@media (max-width: 640px) { .tsl-td__head { flex-wrap: wrap; } .tsl-td__chance { text-align: left; width: 100%; padding-left: 52px; } }
+
 @media (max-width: 640px) {
   .tsl-dialog { width: 100%; max-width: 100%; max-height: 100%; height: 100%; border-radius: 0; }
   .tsl-dialog__head { padding: 16px; }

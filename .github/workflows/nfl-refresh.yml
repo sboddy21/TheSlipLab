@@ -39,6 +39,8 @@ jobs:
         run: node scripts/run_nfl_refresh.js
       - name: Build the NFL page file
         run: node scripts/nfl/build_nfl_page.mjs
+      - name: Build the Touchdown AI file
+        run: node scripts/nfl/build_nfl_touchdown_ai.mjs
       - name: Validate NFL publication contract
         run: node scripts/validate-sport-pipeline.mjs nfl
       - name: Commit refreshed NFL data
