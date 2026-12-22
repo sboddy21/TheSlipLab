@@ -1,0 +1,188 @@
+// Builds The Slip Lab's X posts from the site's own published data. Every
+// number in a post is a number on the site; nothing is added. Pure functions:
+// scripts/x/run.mjs decides when each post is due and sends it.
+//
+// Posts: NBA top scoring projections, NHL most likely goal scorers and NFL
+// Touchdown AI top 3 (before games), each graded the next morning, and a
+// Monday scoreboard from the track record.
+
+import { topScorers } from '../nfl/build_nfl_touchdown_ai.mjs';
+
+export const SITE = 'thesliplab.com';
+const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+const f1 = v => Number(v).toFixed(1);
+const pct = v => `${Math.round(v)}%`;
+const MIN = 60_000, HOUR = 60 * MIN;
+
+// Calendar date in New York for a time.
+export function easternDate(time) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(time));
+}
+export function easternParts(time) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(time)).map(p => [p.type, p.value]));
+  return { weekday: parts.weekday, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+export const previousDate = date => new Date(Date.parse(`${date}T12:00:00Z`) - 24 * HOUR).toISOString().slice(0, 10);
+const shortDate = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+// Window for a pregame post: from 100 to 20 minutes before the first start.
+export const PREGAME_OPEN = 100 * MIN, PREGAME_CLOSE = 20 * MIN;
+const inPregameWindow = (firstStart, now) => firstStart - now <= PREGAME_OPEN && firstStart - now >= PREGAME_CLOSE;
+
+// Length as X counts it: a link is 23 characters, an emoji 2.
+export function xLength(text) {
+  const links = text.match(/\b(?:https?:\/\/)?[a-z0-9-]+\.(?:com|net|org|io|co|ai|ly)(?:\/[^\s]*)?/gi) || [];
+  let rest = text; for (const l of links) rest = rest.replace(l, '');
+  return links.length * 23 + [...rest].reduce((n, ch) => n + (ch.codePointAt(0) > 0x2000 ? 2 : 1), 0);
+}
+
+// ------------------------------------------------------------------ NBA
+
+export function nbaTonight(page, now) {
+  if (page?.sport !== 'NBA' || page.date !== easternDate(now)) return null;
+  if (!(now - Date.parse(page.projectionsAt || page.generatedAt) <= 3 * HOUR)) return null;
+  const upcoming = (page.games || []).filter(g => Date.parse(g.start) > now && Number(g.status) !== 2 && Number(g.status) !== 3);
+  if (!upcoming.length) return null;
+  const first = Math.min(...upcoming.map(g => Date.parse(g.start)));
+  if (!inPregameWindow(first, now)) return null;
+  const ids = new Set(upcoming.map(g => String(g.id)));
+  const picks = (page.players || [])
+    .filter(p => ids.has(String(p.gameId)) && !p.injury && num(p.stats?.points?.projection) !== null)
+    .sort((a, b) => b.stats.points.projection - a.stats.points.projection).slice(0, 5)
+    .map(p => ({ playerId: String(p.id), gameId: String(p.gameId), name: p.name, team: p.team, opponent: p.opponent, projection: p.stats.points.projection, line: num(p.stats.points.line), season: num(p.stats.points.season) }));
+  if (picks.length < 3) return null;
+  const anyLine = picks.some(p => p.line !== null);
+  const lines = picks.slice(0, 3).map(p => `${p.name} (${p.team}) ${f1(p.projection)}${p.line !== null ? ` · line ${p.line}` : ''}`);
+  return {
+    id: `nba-tonight:${page.date}`, sport: 'NBA', kind: 'tonight', date: page.date, picks,
+    text: `🏀 Tonight's top NBA scoring projections\n\n${lines.join('\n')}\n\nTop 5 in the image. Every projection is saved before tip-off and graded tomorrow morning.\n\n#NBA`,
+    image: { title: "Tonight's top scoring projections", subtitle: `NBA · ${shortDate(page.date)}`, columns: anyLine ? ['Projection', 'Line', 'Season avg'] : ['Projection', 'Season avg'],
+      rows: picks.map(p => ({ name: p.name, meta: `${p.team} vs ${p.opponent}`, values: [f1(p.projection), ...(anyLine ? [p.line ?? '—'] : []), p.season !== null ? f1(p.season) : '—'] })),
+      footer: 'Projections saved before tip-off, graded against the box score.' }
+  };
+}
+
+// history = nba_projection_history.json. Its game ids are ESPN's and the board's
+// NBA.com's, so rows match on slate date + player. A player can have two
+// snapshots (one per id source): a settled one wins.
+export function nbaRecap(posted, history) {
+  if (!posted) return null;
+  const rank = { graded: 3, dnp: 2, pending: 1 };
+  const best = new Map();
+  for (const r of history?.snapshots || []) {
+    if (r.date !== posted.date) continue;
+    const key = String(r.playerId), had = best.get(key);
+    if (!had || (rank[r.status] || 0) > (rank[had.status] || 0)) best.set(key, r);
+  }
+  const rows = posted.picks.map(p => { const r = best.get(p.playerId); return { ...p, status: r?.status || 'missing', actual: r?.status === 'graded' ? num(r.actual?.points) : null }; });
+  if (rows.some(r => r.status === 'pending' || r.status === 'missing')) return null;
+  const done = rows.filter(r => r.actual !== null);
+  if (done.length < 3) return null;
+  const miss = done.reduce((sum, r) => sum + Math.abs(r.projection - r.actual), 0) / done.length;
+  const line = r => (r.actual === null ? `${r.name}: did not play` : `${r.name}: ${f1(r.projection)} → ${r.actual}`);
+  return {
+    id: `nba-recap:${posted.date}`, sport: 'NBA', kind: 'recap', date: posted.date,
+    text: `🏀 Last night's top projections, graded\n\n${rows.map(line).join('\n')}\n\nAverage miss: ${f1(miss)} points. Every projection, every night: ${SITE}/nba-results\n\n#NBA`,
+    image: { title: 'Last night, graded', subtitle: `NBA scoring projections · ${shortDate(posted.date)}`, columns: ['Projection', 'Actual', 'Miss'],
+      rows: rows.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: r.actual === null ? [f1(r.projection), 'DNP', '—'] : [f1(r.projection), String(r.actual), f1(Math.abs(r.projection - r.actual))] })),
+      footer: `Average miss ${f1(miss)} points. Misses are posted too.` }
+  };
+}
+
+// ------------------------------------------------------------------ NHL
+
+export function nhlTonight(board, now) {
+  if (board?.sport !== 'NHL' || board.date !== easternDate(now) || !(now - Date.parse(board.generatedAt) <= 3 * HOUR)) return null;
+  const upcoming = (board.games || []).filter(g => g.state === 'FUT' && Date.parse(g.startTimeUTC) > now);
+  if (!upcoming.length) return null;
+  const first = Math.min(...upcoming.map(g => Date.parse(g.startTimeUTC)));
+  if (!inPregameWindow(first, now)) return null;
+  const ids = new Set(upcoming.map(g => String(g.gameId)));
+  const picks = (board.players || []).filter(p => ids.has(String(p.gameId)) && num(p.goalProbability) !== null)
+    .sort((a, b) => b.goalProbability - a.goalProbability).slice(0, 5)
+    .map(p => ({ playerId: String(p.playerId), gameId: String(p.gameId), name: p.playerName, team: p.team, opponent: p.opponent, chance: num(p.goalProbability), goals: num(p.season?.goals), games: num(p.season?.games) }));
+  if (picks.length < 5) return null;
+  return {
+    id: `nhl-tonight:${board.date}`, sport: 'NHL', kind: 'tonight', date: board.date, picks,
+    text: `🏒 Most likely goal scorers tonight\n\n${picks.map(p => `${p.name} (${p.team}) ${pct(p.chance)}`).join('\n')}\n\nGraded tomorrow morning, hits and misses.\n\n#NHL`,
+    image: { title: 'Most likely goal scorers tonight', subtitle: `NHL · ${shortDate(board.date)}`, columns: ['Goal chance', 'Season goals'],
+      rows: picks.map(p => ({ name: p.name, meta: `${p.team} vs ${p.opponent}`, values: [pct(p.chance), p.goals !== null ? `${p.goals} in ${p.games} GP` : '—'] })),
+      footer: 'Chances saved before puck drop, graded against the box score.' }
+  };
+}
+
+export function nhlRecap(posted, results) {
+  if (!posted) return null;
+  const rows = new Map((results?.snapshots || []).map(r => [`${r.gameId}:${r.playerId}`, r]));
+  const out = posted.picks.map(p => { const r = rows.get(`${p.gameId}:${p.playerId}`); return { ...p, status: r?.status, scored: r?.status === 'graded' ? r.actual.scored === 1 : null }; });
+  if (out.some(r => r.status !== 'graded' && r.status !== 'void')) return null;
+  const graded = out.filter(r => r.scored !== null);
+  if (!graded.length) return null;
+  const hits = graded.filter(r => r.scored).length;
+  return {
+    id: `nhl-recap:${posted.date}`, sport: 'NHL', kind: 'recap', date: posted.date,
+    text: `🏒 Last night's top 5 goal picks: ${hits} of ${graded.length} scored\n\n${out.map(r => `${r.scored === null ? '➖' : r.scored ? '✅' : '❌'} ${r.name} (${pct(r.chance)})`).join('\n')}\n\nFull record: ${SITE}/results\n\n#NHL`,
+    image: { title: `${hits} of ${graded.length} scored`, subtitle: `NHL top 5 goal picks · ${shortDate(posted.date)}`, columns: ['Chance', 'Result'],
+      rows: out.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: [pct(r.chance), r.scored === null ? 'Did not play' : r.scored ? 'Scored' : 'No goal'], mark: r.scored === null ? null : r.scored })),
+      footer: 'Every pick is graded, including the misses.' }
+  };
+}
+
+// ------------------------------------------------------------------ NFL
+
+export function nflTouchdowns(td, now) {
+  // Only calibrated chances are posted (raw scores run about 20 points high).
+  if (!Array.isArray(td?.rows) || !td.probabilityModel || td.probabilityModel === 'raw' || !(now - Date.parse(td.generatedAt) <= 12 * HOUR)) return null;
+  const today = easternDate(now);
+  const board = topScorers(td, now, 200).filter(p => easternDate(Date.parse(p.kickoff)) === today);
+  if (!board.length) return null;
+  const first = Math.min(...board.map(p => Date.parse(p.kickoff)));
+  if (!inPregameWindow(first, now)) return null;
+  const gameOf = new Map(td.rows.map(r => [String(r.playerId), String(r.gameId)]));
+  const picks = board.slice(0, 3).map(p => ({ playerId: p.id, gameId: gameOf.get(p.id), name: p.name, team: p.team, opponent: p.opponent, chance: p.chance, kickoff: p.kickoff, reason: p.headline }));
+  if (picks.length < 3) return null;
+  return {
+    id: `nfl-td:${today}`, sport: 'NFL', kind: 'tonight', date: today, picks,
+    text: `🏈 Touchdown AI: today's 3 likeliest scorers\n\n${picks.map(p => `${p.name} (${p.team}) ${pct(p.chance)}`).join('\n')}\n\nWhy each one is in the image. Graded after the games.\n\n#NFL`,
+    image: { title: "Touchdown AI: today's top 3", subtitle: `NFL · ${shortDate(today)}`, columns: ['TD chance'],
+      rows: picks.map(p => ({ name: p.name, meta: `${p.team} vs ${p.opponent}`, note: p.reason, values: [pct(p.chance)] })),
+      footer: 'A touchdown is never a sure thing. Full reasoning on the site.' }
+  };
+}
+
+export function nflRecap(posted, history) {
+  if (!posted) return null;
+  const games = new Map((history?.games || []).map(g => [String(g.gameId), g]));
+  const out = posted.picks.map(p => {
+    const game = games.get(String(p.gameId));
+    if (!game) return { ...p, scored: null };
+    const row = (game.players || []).find(x => String(x.playerId) === String(p.playerId));
+    return { ...p, scored: row ? (num(row.rushingTds) || 0) + (num(row.receivingTds) || 0) > 0 : false };
+  });
+  if (out.some(r => r.scored === null)) return null;
+  const hits = out.filter(r => r.scored).length;
+  return {
+    id: `nfl-recap:${posted.date}`, sport: 'NFL', kind: 'recap', date: posted.date,
+    text: `🏈 Touchdown AI top 3, graded: ${hits} of ${out.length} scored\n\n${out.map(r => `${r.scored ? '✅' : '❌'} ${r.name} (${pct(r.chance)})`).join('\n')}\n\nFull record: ${SITE}/results\n\n#NFL`,
+    image: { title: `${hits} of ${out.length} scored`, subtitle: `NFL Touchdown AI top 3 · ${shortDate(posted.date)}`, columns: ['Chance', 'Result'],
+      rows: out.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: [pct(r.chance), r.scored ? 'Scored' : 'No TD'], mark: r.scored })),
+      footer: 'Every pick is graded, including the misses.' }
+  };
+}
+
+// ------------------------------------------------------------------ weekly
+
+export function weeklyScoreboard(track, now) {
+  const { weekday, minutes } = easternParts(now);
+  if (weekday !== 'Mon' || minutes < 12 * 60 || minutes > 15 * 60) return null;
+  const sports = (track?.sports || []).filter(s => s.headline?.value);
+  if (sports.length < 2) return null;
+  const date = easternDate(now);
+  return {
+    id: `weekly:${date}`, sport: 'ALL', kind: 'weekly', date,
+    text: `📊 The Slip Lab scoreboard\n\n${sports.map(s => `${s.sport}: ${s.headline.value} ${s.headline.label.replace(/\s*\(.*\)$/, '').replace(/^(\w+):/, '$1')}`).join('\n')}\n\nSaved before every game, graded after, misses included: ${SITE}/results`,
+    image: { title: 'How our picks are doing', subtitle: `Season to date · ${shortDate(date)}`, columns: ['Result'],
+      rows: sports.map(s => ({ name: s.sport, meta: s.headline.label.replace(/^(\w+):/, '$1'), values: [s.headline.value] })),
+      footer: 'Saved before the game, graded after. Nothing deleted.' }
+  };
+}

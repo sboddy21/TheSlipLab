@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as P from '../scripts/x/posts.mjs';
+import { choosePost, DAILY_LIMIT } from '../scripts/x/run.mjs';
+import { cardSvg } from '../scripts/x/render.mjs';
+
+const fx = name => JSON.parse(fs.readFileSync(new URL(`./fixtures/x/${name}`, import.meta.url), 'utf8'));
+const nba = fx('nba_page.json'), nhl = fx('nhl_board.json'), td = fx('nfl_td_decision_center.json');
+const BANNED = /\b(lock|locks|guaranteed|edge|\+ev|value play|hammer|smash|free money|can't miss)\b/i;
+const at = iso => Date.parse(iso);
+
+function checkPost(post) {
+  assert.ok(P.xLength(post.text) <= 280, `${post.id} is ${P.xLength(post.text)} chars`);
+  assert.doesNotMatch(post.text, BANNED);
+  assert.doesNotMatch(JSON.stringify(post.image), BANNED);
+  assert.ok(post.image.rows.length >= 3 && post.image.rows.length <= 5);
+  assert.match(cardSvg(post.image), /^<svg[\s\S]*thesliplab\.com[\s\S]*<\/svg>$/);
+}
+
+test('NBA pregame post: top 5 by projection, only inside the 100–20 minute window', () => {
+  // First tip 20:00Z; projections fetched 19:28Z.
+  assert.equal(P.nbaTonight(nba, at('2026-12-20T18:10:00Z')), null, 'too early');
+  assert.equal(P.nbaTonight(nba, at('2026-12-20T19:45:00Z')), null, 'too close to tip');
+  const post = P.nbaTonight(nba, at('2026-12-20T19:30:00Z'));
+  checkPost(post);
+  assert.equal(post.id, 'nba-tonight:2026-12-20');
+  const sorted = post.picks.map(p => p.projection);
+  assert.deepEqual(sorted, [...sorted].sort((a, b) => b - a));
+  assert.equal(post.picks[0].projection, Math.max(...nba.players.filter(p => !p.injury).map(p => p.stats.points.projection)));
+  assert.equal(P.nbaTonight({ ...nba, date: '2026-12-19' }, at('2026-12-20T19:30:00Z')), null, 'old board');
+  assert.equal(P.nbaTonight({ ...nba, projectionsAt: '2026-12-20T14:00:00Z' }, at('2026-12-20T19:30:00Z')), null, 'stale projections');
+});
+
+test('NBA recap waits for every pick, reports DNPs, and quotes real box-score points', () => {
+  const posted = P.nbaTonight(nba, at('2026-12-20T19:30:00Z'));
+  const snap = (p, extra) => ({ date: '2026-12-20', playerId: p.playerId, ...extra });
+  const pending = { snapshots: posted.picks.map(p => snap(p, { status: 'pending' })) };
+  assert.equal(P.nbaRecap(posted, pending), null);
+  const settled = { snapshots: [
+    ...posted.picks.map((p, i) => snap(p, i === 4 ? { status: 'dnp' } : { status: 'graded', actual: { points: 20 + i } })),
+    snap(posted.picks[0], { status: 'pending' }) // a second id-source snapshot
+  ] };
+  const recap = P.nbaRecap(posted, settled);
+  checkPost(recap);
+  assert.match(recap.text, new RegExp(`${posted.picks[4].name}: did not play`));
+  assert.match(recap.text, new RegExp(`${posted.picks[0].name}: ${posted.picks[0].projection.toFixed(1)} → 20`));
+  const miss = posted.picks.slice(0, 4).reduce((s, p, i) => s + Math.abs(p.projection - (20 + i)), 0) / 4;
+  assert.match(recap.text, new RegExp(`Average miss: ${miss.toFixed(1)} points`));
+});
+
+test('NHL pregame post and a recap that counts misses', () => {
+  const now = at('2026-12-17T22:40:00Z'); // first puck drop 00:00Z
+  const post = P.nhlTonight(nhl, now);
+  checkPost(post);
+  assert.equal(post.picks.length, 5);
+  assert.equal(post.picks[0].chance, Math.max(...nhl.players.map(p => p.goalProbability)));
+  const results = { snapshots: post.picks.map((p, i) => ({ gameId: p.gameId, playerId: p.playerId, status: i === 2 ? 'void' : 'graded', actual: { scored: i === 0 ? 1 : 0 } })) };
+  const recap = P.nhlRecap(post, results);
+  checkPost(recap);
+  assert.match(recap.text, /1 of 4 scored/);
+  assert.match(recap.text, /❌/);
+  results.snapshots[1].status = 'pending';
+  assert.equal(P.nhlRecap(post, results), null);
+});
+
+test("NFL Touchdown AI post uses today's games only and grades from box scores", () => {
+  const now = at('2026-12-20T16:40:00Z'); // 1:00 pm ET kickoffs at 18:00Z
+  const post = P.nflTouchdowns(td, now);
+  checkPost(post);
+  assert.ok(post.picks.every(p => P.easternDate(at(p.kickoff)) === '2026-12-20'));
+  assert.ok(post.picks.every(p => p.gameId && p.reason));
+  const history = { games: post.picks.map((p, i) => ({ gameId: p.gameId, players: i === 0 ? [{ playerId: p.playerId, rushingTds: 1 }] : [{ playerId: p.playerId, rushingTds: 0, receivingTds: 0 }] })) };
+  const recap = P.nflRecap(post, history);
+  checkPost(recap);
+  assert.match(recap.text, /1 of 3 scored/);
+  assert.equal(P.nflRecap(post, { games: [] }), null, 'waits for the box scores');
+  assert.equal(P.nflTouchdowns({ ...td, probabilityModel: 'raw' }, now), null, 'never posts uncalibrated chances');
+  assert.ok(post.picks[0].chance < 60);
+});
+
+test('weekly scoreboard only on Monday afternoon, from the track record', () => {
+  const track = JSON.parse(fs.readFileSync(new URL('../website/data/track_record.json', import.meta.url), 'utf8'));
+  assert.equal(P.weeklyScoreboard(track, at('2026-12-20T18:00:00Z')), null, 'Sunday');
+  const post = P.weeklyScoreboard(track, at('2026-12-21T18:00:00Z'));
+  checkPost({ ...post, image: { ...post.image, rows: post.image.rows.slice(0, 5) } });
+  for (const s of track.sports.filter(s => s.headline?.value)) assert.ok(post.text.includes(s.headline.value));
+});
+
+test('runner: one post per id, recaps first and quoted, daily cap', () => {
+  const data = { nbaPage: nba, nhlBoard: nhl, nflTd: td };
+  const now = at('2026-12-20T19:30:00Z');
+  const first = choosePost({ ledger: { posts: [] }, data, now });
+  assert.equal(first.id, 'nba-tonight:2026-12-20');
+  const ledger = { posts: [{ ...first, tweetId: '111', postedAt: new Date(now).toISOString() }] };
+  assert.equal(choosePost({ ledger, data, now }), null, 'never twice');
+  const nbaHistory = { snapshots: first.picks.map((p, i) => ({ date: first.date, playerId: p.playerId, status: 'graded', actual: { points: 10 + i } })) };
+  const morning = choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T14:00:00Z') });
+  assert.equal(morning.id, 'nba-recap:2026-12-20');
+  assert.equal(morning.quote, '111');
+  assert.equal(choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T06:00:00Z') }), null, 'no recaps overnight');
+  const full = { posts: Array.from({ length: DAILY_LIMIT }, (_, i) => ({ id: `x${i}`, postedAt: new Date(now).toISOString() })) };
+  assert.equal(choosePost({ ledger: full, data, now }), null);
+});

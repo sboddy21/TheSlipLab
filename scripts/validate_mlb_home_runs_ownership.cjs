@@ -31,22 +31,6 @@ const ownershipRules = [
   {
     target: "statcast_zones.json",
     allowedWriters: new Set(["scripts/statcast_zone_engine.js"])
-  },
-  {
-    target: "x_posts.json",
-    allowedWriters: new Set(["scripts/build_x_content.js"])
-  },
-  {
-    target: "x_daily_queue.json",
-    allowedWriters: new Set(["scripts/content/build_x_daily_queue_v2.js"])
-  },
-  {
-    target: "x_post_history.json",
-    allowedWriters: new Set([
-      "scripts/content/post_x_queue.js",
-      "scripts/content/post_x_daily_slate_thread.js",
-      "scripts/content/post_x_daily_edge_posts.js"
-    ])
   }
 ];
 
