@@ -25,12 +25,14 @@ export const SPORTS = [
 
 const PUBLIC_LINKS = [
   { id: 'sports', label: 'Sports', href: '/#sports' },
+  { id: 'free', label: 'Free picks', href: '/free-picks.html' },
   { id: 'results', label: 'Track record', href: '/results.html' },
   { id: 'how', label: 'How it works', href: '/how-to-use.html' },
   { id: 'pricing', label: 'Pricing', href: '/#pricing' }
 ];
 
 const MEMBER_LINKS = [
+  { id: 'free', label: 'Free picks', href: '/free-picks.html' },
   { id: 'results', label: 'Track record', href: '/results.html' },
   { id: 'account', label: 'My account', href: '/account.html' }
 ];

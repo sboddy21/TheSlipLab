@@ -8,6 +8,9 @@
     },
     "website/api/member-data.mjs": {
       "maxDuration": 60
+    },
+    "website/api/send-free-picks.mjs": {
+      "maxDuration": 60
     }
   },
   "redirects": [
@@ -365,6 +368,12 @@
       "source": "/nba-threes",
       "destination": "/nba.html",
       "permanent": true
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/send-free-picks",
+      "schedule": "0 21 * * *"
     }
   ]
 }

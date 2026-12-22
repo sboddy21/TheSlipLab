@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free picks · The Slip Lab</title>
+<meta name="description" content="One free pick in each sport every day, straight from The Slip Lab's member boards, with every pick graded afterwards. Free with an account.">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/free-picks.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="free-picks">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="free"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta" id="dateLabel">Today</p>
+        <h1 class="tsl-h1">Free picks</h1>
+      </div>
+      <span class="tsl-badge" id="statusBadge">Loading…</span>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <section class="tsl-card tsl-card--lg" id="signedOut" hidden>
+      <h2 class="tsl-h2">One free pick in every sport, every day</h2>
+      <p class="tsl-text tsl-mt-1">Create a free account and you'll get the strongest pick in each sport straight from the member boards, every day. Every pick is graded the next morning, misses included.</p>
+      <div class="tsl-row tsl-mt-2">
+        <a class="tsl-btn tsl-btn--primary" href="/account.html?mode=signup&amp;redirect=/free-picks.html">Create a free account</a>
+        <a class="tsl-btn" href="/account.html?redirect=/free-picks.html">Sign in</a>
+      </div>
+    </section>
+
+    <div class="tsl-split" id="signedIn" hidden>
+      <div class="tsl-split__main tsl-stack">
+        <p class="tsl-text" id="welcome">The strongest pick in each sport for games that haven't started yet. New picks every morning.</p>
+        <div class="tsl-skeleton" id="skeleton" aria-hidden="true"></div>
+        <div class="tsl-grid tsl-grid--wide" id="picks" aria-live="polite"></div>
+      </div>
+
+      <aside class="tsl-split__side tsl-stack">
+        <section class="tsl-card" id="emailCard" aria-labelledby="emailTitle">
+          <h2 class="tsl-h3" id="emailTitle">Get them by email</h2>
+          <label class="tsl-check tsl-mt-1"><input type="checkbox" id="emailOptIn">Email me the free picks every afternoon. One email a day, and I can turn it off anytime.</label>
+          <p class="tsl-msg tsl-mt-1" id="emailMessage" role="status"></p>
+        </section>
+        <section class="tsl-card tsl-card--dark" id="upgradeCard" hidden>
+          <p class="tsl-label">Members</p>
+          <h2 class="tsl-h3 tsl-mt-1">Every pick, every player, every game</h2>
+          <p class="tsl-text tsl-mt-1">Full boards for every sport, player cards, live updates and the complete graded history.</p>
+          <a class="tsl-btn tsl-btn--lime tsl-mt-2" href="/account.html?plan=weekly">Unlock everything from $5 a week</a>
+        </section>
+        <section class="tsl-card" id="recordCard" hidden aria-labelledby="recordTitle">
+          <h2 class="tsl-h3" id="recordTitle">How the picks have done</h2>
+          <dl class="tsl-kv tsl-mt-1" id="recordList"></dl>
+          <p class="tsl-fine tsl-mt-1"><a href="/results.html">Every pick, graded</a></p>
+        </section>
+      </aside>
+    </div>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>

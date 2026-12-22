@@ -21,7 +21,7 @@ function paidAccessEnabled() {
   return String(firstAvailable(["TSL_PAID_ACCESS_ENABLED", "PAID_ACCESS_ENABLED"])).toLowerCase() === "true";
 }
 
-function supabaseConfig() {
+export function supabaseConfig() {
   return {
     url: firstAvailable(["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"]),
     serviceKey: firstAvailable(["SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SERVICE_KEY"])
@@ -58,7 +58,7 @@ function requestedFile(request) {
   return normalized;
 }
 
-async function authenticatedUser(request) {
+export async function authenticatedUser(request) {
   const token = bearerToken(request);
   if (!token) return null;
 
@@ -77,7 +77,7 @@ async function authenticatedUser(request) {
   return userResponse.json();
 }
 
-async function activeSubscription(userId) {
+export async function activeSubscription(userId) {
   const { url, serviceKey } = supabaseConfig();
   if (!url || !serviceKey) throw new Error("Member data service is not configured");
   const endpoint = `${url.replace(/\/+$/, "")}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=status&limit=1`;

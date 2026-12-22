@@ -82,13 +82,14 @@ async function signInWithPassword(email, password) {
   return data;
 }
 
-async function signUpWithPassword(email, password) {
+async function signUpWithPassword(email, password, { freePicksEmail = false } = {}) {
   const client = await getClient();
   const requestedPlan = new URLSearchParams(window.location.search).get("plan");
   const planQuery = ["weekly", "monthly", "annual"].includes(requestedPlan)
     ? `?plan=${encodeURIComponent(requestedPlan)}`
     : "";
-  const emailRedirectTo = `${window.location.origin}/account.html${planQuery}`;
+  // Without a plan to check out, the confirmation link lands on today's free picks.
+  const emailRedirectTo = planQuery ? `${window.location.origin}/account.html${planQuery}` : `${window.location.origin}/free-picks.html?welcome=1`;
   const referralCode = String(localStorage.getItem("tsl_referral_code") || "").trim().toUpperCase();
   const { data, error } = await client.auth.signUp({
     email,
@@ -97,6 +98,7 @@ async function signUpWithPassword(email, password) {
       emailRedirectTo,
       data: {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York",
+        ...(freePicksEmail ? { free_picks_email: true } : {}),
         ...(referralCode ? { referral_code: referralCode } : {})
       }
     }

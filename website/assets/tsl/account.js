@@ -119,9 +119,10 @@ function wireAuth() {
     if (problem) return say(message, problem, 'error');
     busy(event.target.querySelector('[type=submit]'), 'Creating account…', async () => {
       try {
-        const data = await window.TSLAccount.signUpWithPassword(email, $('signUpPassword').value);
+        const data = await window.TSLAccount.signUpWithPassword(email, $('signUpPassword').value, { freePicksEmail: $('signUpFreePicksEmail').checked });
         track('account_created', { confirmation_required: !data.session, plan: requestedPlan || 'none' });
         event.target.reset();
+        if (data.session && !requestedPlan && !safeRedirect(params.get('redirect'))) { window.location.replace('/free-picks.html?welcome=1'); return; }
         if (data.session) say(message, 'Account created. You’re signed in.', 'good');
         else {
           showAuth('signin');
