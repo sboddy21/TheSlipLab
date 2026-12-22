@@ -4,9 +4,11 @@ import {pathToFileURL} from 'node:url';
 import {isSportInSeason} from '../website/lib/sport-seasons.mjs';
 
 export const targets = [
- ['nba','nba-refresh.yml','nba_points.json',45],
+ // In-season ages: started every 10 minutes by the Cloudflare scheduler
+ // (workers/tsl-scheduler), because GitHub skips most scheduled runs.
+ ['nba','nba-refresh.yml','nba_points.json',30],
  ['nfl','nfl-refresh.yml','nfl_td_decision_center.json',45],
- ['nhl','nhl-refresh.yml','nhl_board.json',45],
+ ['nhl','nhl-refresh.yml','nhl_board.json',30],
  ['cfb','cfb-refresh.yml','cfb_board.json',30],
  ['mlb','mlb-refresh.yml','mlb_games_today.json',30],
  ['wnba','wnba-refresh.yml','wnba_projection_board.json',30],
@@ -44,15 +46,23 @@ export function recoveryAgeMinutes(sport, inSeasonMinutes, now = new Date()) {
 async function main() {
  const repository=process.env.GITHUB_REPOSITORY,branch=process.env.GITHUB_REF_NAME||'main';
  if(repository!=='sboddy21/TheSlipLab')throw Error('Unexpected watchdog repository');
+ const failures=[];
  for(const [sport,workflow,file,maxAgeMinutes] of targets) {
-  const payloads={};
-  for(const name of recoveryFiles[sport]) {
-   try{payloads[name]=JSON.parse(await fs.readFile(`website/data/${name}`,'utf8'));}catch{payloads[name]=null;}
+  // One sport's failure (an API hiccup, a bad file) must not stop the others.
+  try {
+   const payloads={};
+   for(const name of recoveryFiles[sport]) {
+    try{payloads[name]=JSON.parse(await fs.readFile(`website/data/${name}`,'utf8'));}catch{payloads[name]=null;}
+   }
+   const result=JSON.parse(execFileSync('gh',['api',`repos/${repository}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&per_page=1`],{encoding:'utf8'}));
+   if(!needsBoardRecovery(sport,payloads,result.workflow_runs?.[0],{maxAgeMinutes:recoveryAgeMinutes(sport,maxAgeMinutes)}))continue;
+   execFileSync('gh',['workflow','run',workflow,'--repo',repository,'--ref',branch],{stdio:'inherit'});
+   console.log(`Requested current ${sport} refresh`);
+  } catch(error) {
+   console.error(`${sport}: ${error.message}`);
+   failures.push(sport);
   }
-  const result=JSON.parse(execFileSync('gh',['api',`repos/${repository}/actions/workflows/${workflow}/runs?branch=${encodeURIComponent(branch)}&per_page=1`],{encoding:'utf8'}));
-  if(!needsBoardRecovery(sport,payloads,result.workflow_runs?.[0],{maxAgeMinutes:recoveryAgeMinutes(sport,maxAgeMinutes)}))continue;
-  execFileSync('gh',['workflow','run',workflow,'--repo',repository,'--ref',branch],{stdio:'inherit'});
-  console.log(`Requested current ${sport} refresh`);
  }
+ if(failures.length)throw Error(`Recovery check failed for ${failures.join(', ')}`);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(error=>{console.error(error.message);process.exitCode=1;});

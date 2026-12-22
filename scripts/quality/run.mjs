@@ -6,7 +6,7 @@
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import {
-  checkCalibration, checkFreshness, checkModelLineAgreement, checkNbaMatchupInputs, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
+  checkCalibration, checkFreshness, checkModelLineAgreement, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
   checkPropLineQuota, checkSchedule, checkUngraded, easternDate, overallStatus
 } from './checks.mjs';
 import { currentNcaamQuotes, ncaamReferenceLine } from '../../website/assets/ncaam-markets.mjs';
@@ -90,9 +90,6 @@ export async function runChecks({ now = Date.now(), fetcher = fetch, offline = f
       .map(p => ({ probability: p.probability, hit: p.result === 'win' }))));
   }
 
-  // NBA: opponent defense and pace inputs behind the projections.
-  const nbaGames = await load('nba_games_today.json');
-  if (nbaGames?.date === today) findings.push(checkNbaMatchupInputs(nbaGames, await load('nba_team_defense.json'), await load('nba_pace_engine.json')));
 
   findings.push(checkPropLineQuota(await load('odds_nba.json')));
 

@@ -8,7 +8,9 @@ const skipped = new Set([
   "Build daily edge X post outputs",
   "Build daily slate X thread preview",
   // The accuracy report is read from GitHub directly; it needs no rebuild.
-  "Update accuracy report"
+  "Update accuracy report",
+  // The X post ledger is bookkeeping, not site data.
+  "Record X post"
 ]);
 let subject = process.env.VERCEL_GIT_COMMIT_MESSAGE?.split("\n", 1)[0]?.trim();
 if (!subject) {

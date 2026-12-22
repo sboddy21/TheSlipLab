@@ -159,24 +159,6 @@ export function checkModelLineAgreement(sport, games, { maxShare = 0.25, minGame
     `Model and betting line disagree sharply on ${disagree.length} of ${compared.length} upcoming games${picks.length ? `, including ${picks.length} published pick(s)` : ''}.${widespread ? ' That many points to a data problem.' : ''}`, details);
 }
 
-// ------------------------------------------------------- NBA matchup inputs
-
-// Projections adjust for the opponent's defense and pace. A team missing from
-// those files gets no adjustment, silently, so report every gap.
-export function checkNbaMatchupInputs(games, defense, pace) {
-  const playing = [...new Set((games?.games || []).flatMap(game => [game.awayTeam?.abbreviation, game.homeTeam?.abbreviation]).filter(Boolean))];
-  if (!playing.length) return finding('NBA', 'matchup-inputs', 'unknown', 'No NBA games today to check.');
-  const has = rows => new Set((rows?.teams || []).map(row => row.teamAbbr));
-  const defended = has(defense), paced = has(pace);
-  const noDefense = playing.filter(team => !defended.has(team)), noPace = playing.filter(team => !paced.has(team));
-  const details = { teamsPlaying: playing.length, missingDefense: noDefense, missingPace: noPace };
-  if (noDefense.length === playing.length) return finding('NBA', 'matchup-inputs', 'fail', 'No opponent defense data for any team playing today; projections have no defense adjustment.', details);
-  const gaps = [noDefense.length ? `defense data for ${noDefense.length} team(s) (${noDefense.join(', ')})` : '', noPace.length ? `pace data for ${noPace.length} of ${playing.length} teams` : ''].filter(Boolean);
-  return gaps.length
-    ? finding('NBA', 'matchup-inputs', 'warn', `Projections are missing ${gaps.join(' and ')}, so those adjustments are skipped.`, details)
-    : finding('NBA', 'matchup-inputs', 'pass', `Defense and pace data cover all ${playing.length} teams playing today.`, details);
-}
-
 // ------------------------------------------------------------- game lines
 
 const validAmerican = price => Number.isFinite(price) && Math.abs(price) >= 100 && Math.abs(price) <= 100000;

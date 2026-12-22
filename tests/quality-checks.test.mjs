@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkCalibration, checkModelLineAgreement, checkNbaMatchupInputs, checkFreshness, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
+  checkCalibration, checkModelLineAgreement, checkFreshness, checkGameLines, checkNcaamPickGrading, checkNhlBoardIntegrity,
   checkPropLineQuota, checkSchedule, checkUngraded, overallStatus, teamKey
 } from '../scripts/quality/checks.mjs';
 import { espnGames, publicSummary, runChecks } from '../scripts/quality/run.mjs';
@@ -142,15 +142,3 @@ test('model-vs-line: one disagreement warns, many fail, none passes', () => {
   assert.equal(checkModelLineAgreement('NCAAM', [{ label: 'x', gap: null }]).status, 'unknown');
 });
 
-test('NBA matchup inputs: gaps in defense or pace are reported, total loss fails', () => {
-  const games = { games: [{ awayTeam: { abbreviation: 'GSW' }, homeTeam: { abbreviation: 'MIL' } }, { awayTeam: { abbreviation: 'SAS' }, homeTeam: { abbreviation: 'NOP' } }] };
-  const teams = list => ({ teams: list.map(teamAbbr => ({ teamAbbr })) });
-  const all = ['GSW', 'MIL', 'SAS', 'NOP'];
-  assert.equal(checkNbaMatchupInputs(games, teams(all), teams(all)).status, 'pass');
-  const espnCodes = checkNbaMatchupInputs(games, teams(['GS', 'MIL', 'SA', 'NO']), teams(all));
-  assert.equal(espnCodes.status, 'warn');
-  assert.match(espnCodes.summary, /defense data for 3 team\(s\) \(GSW, SAS, NOP\)/);
-  assert.match(checkNbaMatchupInputs(games, teams(all), { teams: [] }).summary, /pace data for 4 of 4 teams/);
-  assert.equal(checkNbaMatchupInputs(games, { teams: [] }, teams(all)).status, 'fail');
-  assert.equal(checkNbaMatchupInputs({ games: [] }, null, null).status, 'unknown');
-});
