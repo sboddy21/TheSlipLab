@@ -47,7 +47,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # NCAAM owns odds_ncaam.json alongside its board and receipts.
           node scripts/data-vault.mjs lock
-          node scripts/data-vault.mjs stage website/data/odds_*.json ':!website/data/odds_ncaam.json' website/data/nba_market_lines.json website/data/nba_verified_markets.json website/data/nba_page.json website/data/wnba_market_lines.json website/data/wnba_page.json
+          node scripts/data-vault.mjs stage website/data/odds_mlb.json website/data/odds_nba.json website/data/odds_nfl.json website/data/odds_ncaaf.json website/data/odds_wnba.json website/data/nba_market_lines.json website/data/nba_verified_markets.json website/data/nba_page.json website/data/wnba_market_lines.json website/data/wnba_page.json
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Refresh sportsbook prices across sports"
           node scripts/publish-refresh.mjs
