@@ -1,11 +1,22 @@
 const canonicalTeam = value => ({ LA: "LAR", JAC: "JAX", WAS: "WSH" })[value] || value;
 
+// A game keeps its week current until it is final. If the final never comes
+// through, the week moves on 6 hours after kickoff. Rolling over at kickoff
+// dropped Monday Night Football from the site while it was being played.
+export const GAME_OPEN_HOURS = 6;
+export function gameStillOpen(game, now = Date.now()) {
+  const kickoff = Date.parse(game?.kickoffUTC);
+  if (!Number.isFinite(kickoff)) return false;
+  if (kickoff >= now) return true;
+  return !game.completed && game.state !== "post" && now - kickoff < GAME_OPEN_HOURS * 3600e3;
+}
+
 export function currentScheduleWeek(schedule, now = Date.now()) {
   const weeks = [...new Set((schedule?.games || []).filter(game => game.seasonType === 2).map(game => game.week))]
     .filter(Number.isFinite)
     .sort((a, b) => a - b);
   if (!weeks.length) throw new Error("Regular-season schedule has no weeks");
-  return weeks.find(week => schedule.games.some(game => game.seasonType === 2 && game.week === week && Date.parse(game.kickoffUTC) >= now)) || weeks[weeks.length - 1];
+  return weeks.find(week => schedule.games.some(game => game.seasonType === 2 && game.week === week && gameStillOpen(game, now))) || weeks[weeks.length - 1];
 }
 
 export function selectWeekGames(schedule, week) {

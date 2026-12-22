@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { gunzipSync } from "zlib";
 import { fileURLToPath } from "url";
-import { selectWeekGames } from "./week_schedule.js";
+import { currentScheduleWeek, selectWeekGames } from "./week_schedule.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = path.resolve(__dirname, "../../website/data");
@@ -203,11 +203,6 @@ function percentileMap(rows, metric) {
   return new Map(sorted.map((row, index) => [row.team, sorted.length > 1 ? round(index / (sorted.length - 1) * 100, 1) : 50]));
 }
 
-function mainWeek(schedule) {
-  const weeks = [...new Set(schedule.games.map(game => game.week))].sort((a, b) => a - b);
-  return weeks.find(week => schedule.games.some(game => game.week === week && Date.parse(game.kickoffUTC) >= Date.now())) || weeks[weeks.length - 1];
-}
-
 async function main() {
   const schedule = read("nfl_schedule.json");
   const pool = read("nfl_player_pool.json");
@@ -219,7 +214,7 @@ async function main() {
   const history = existing?.historicalTeamBaselines?.length === 32 && existing?.historicalSeasons?.length === 1 && existing.historicalSeasons[0] === SEASONS[0] && cacheAgeHours <= CACHE_HOURS
     ? { builtAt: existing.historicalBuiltAt, seasons: existing.historicalSeasons, weights: existing.historicalWeights, sources: existing.historicalSources, teamBaselines: existing.historicalTeamBaselines }
     : await buildHistoricalBaselines(depth);
-  const week = mainWeek(schedule);
+  const week = currentScheduleWeek(schedule);
   // Matchup ownership is a schedule fact and must survive pre -> in -> post transitions.
   const games = selectWeekGames(schedule, week);
   const gameByTeam = new Map();

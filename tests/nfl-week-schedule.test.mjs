@@ -37,3 +37,13 @@ test("current week rolls forward after the prior slate ends", () => {
   assert.equal(currentScheduleWeek(schedule, Date.parse("2026-09-20T12:00:00Z")), 2);
   assert.equal(currentScheduleWeek(schedule, Date.parse("2026-09-22T12:00:00Z")), 3);
 });
+
+test("the week stays current while its last game is being played (Monday night, Dec 21 2026)", () => {
+  const mnf = { ...game("401873139", "KC", "NE", "pre"), week: 15, kickoffUTC: "2026-12-22T01:15Z" };
+  const xmas = { ...game("401873140", "PHI", "DAL", "pre"), week: 16, kickoffUTC: "2026-12-25T01:15Z" };
+  const at = iso => Date.parse(iso);
+  assert.equal(currentScheduleWeek({ games: [mnf, xmas] }, at("2026-12-22T00:30:00Z")), 15, "before kickoff");
+  assert.equal(currentScheduleWeek({ games: [{ ...mnf, state: "in" }, xmas] }, at("2026-12-22T02:19:00Z")), 15, "during the game");
+  assert.equal(currentScheduleWeek({ games: [{ ...mnf, state: "post", completed: true }, xmas] }, at("2026-12-22T04:30:00Z")), 16, "after the final");
+  assert.equal(currentScheduleWeek({ games: [{ ...mnf, state: "in" }, xmas] }, at("2026-12-22T07:30:00Z")), 16, "final never arrived: moves on 6 hours after kickoff");
+});
