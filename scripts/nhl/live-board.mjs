@@ -1,6 +1,7 @@
 import { fetchNhlSeasonSkaters } from './stats.mjs';
 import { currentSeasonStart } from '../../website/lib/current-season.mjs';
 import { NHL_API, NHL_STATS, easternDate, normalizeGame, projectionFor, projectGameTotal, isLive, isFinal } from './core.mjs';
+import { correctGoalProbability, loadGoalCalibration } from './goal-calibration.mjs';
 
 // Scorer names come from the game's own roster list, so every scorer is named
 // (not only skaters with a projection). Unknown scorers stay unnamed.
@@ -111,13 +112,17 @@ async function liveDetails(games) {
     const matchup = { ...game, awayProjectedShots: +aggregate(game.away.abbreviation).toFixed(1), homeProjectedShots: +aggregate(game.home.abbreviation).toFixed(1) };
     return { ...matchup, ...projectGameTotal(players, matchup, totals.get(`${game.away.abbreviation}@${game.home.abbreviation}`)) };
   });
+  // Game totals keep the raw chances they were built on; members see corrected chances.
+  const calibration = loadGoalCalibration();
+  const goalModel = calibration?.accepted ? calibration.version : 'raw';
+  const shown = calibration?.accepted ? players.map(player => ({ ...player, goalProbabilityRaw: player.goalProbability, goalProbability: +(correctGoalProbability(player.goalProbability / 100, calibration) * 100).toFixed(1) })) : players;
   const names = new Map(players.map(player => [String(player.playerId), player.playerName]));
   live.goals = live.goals.map(goal => ({ ...goal, playerName: goal.playerName || names.get(String(goal.playerId)) || null }));
   return {
-    schemaVersion: 2, sport: 'NHL', date, generatedAt, source: 'NHL public schedule, roster, gamecenter and stats feeds; ESPN market totals',
+    schemaVersion: 2, sport: 'NHL', date, generatedAt, goalModel, source: 'NHL public schedule, roster, gamecenter and stats feeds; ESPN market totals',
     status: games.length ? 'available' : 'no_games', historySeason: history.seasonId, season: history.seasonId, baselineMode: 'current_season',
     freshness: { maxAgeHours: 1, refreshCadenceMinutes: 60, liveRefreshCadenceMinutes: 15, schedule: generatedAt, projections: generatedAt, live: generatedAt },
     counts: { sourceSkaters: history.rows.length, rosterSkaters: current.size, games: games.length, players: players.length, liveGames: games.filter(game => isLive(game.state)).length },
-    games: matchups, players, live, errors: []
+    games: matchups, players: shown, live, errors: []
   };
 }

@@ -9,7 +9,7 @@ export function updateNhlResults(history, board, boxes = [], now = Date.now()) {
     const game = games.get(String(player.gameId)), key = `${player.gameId}:${player.playerId}`;
     if (!game || existing.has(key) || game.state !== 'FUT' || !Number.isFinite(Date.parse(game.startTimeUTC)) || Date.parse(game.startTimeUTC) <= now) continue;
     if (![player.shotsProjection, player.pointsProjection, player.assistsProjection, player.goalProbability].every(finite)) continue;
-    out.snapshots.push({ gameId: player.gameId, playerId: player.playerId, player: player.playerName, team: player.team, date: board.date, kickoff: game.startTimeUTC, capturedAt: new Date(now).toISOString(), status: 'pending', projections: { shots: player.shotsProjection, points: player.pointsProjection, assists: player.assistsProjection, goalProbability: player.goalProbability / 100 } });
+    out.snapshots.push({ gameId: player.gameId, playerId: player.playerId, player: player.playerName, team: player.team, date: board.date, kickoff: game.startTimeUTC, capturedAt: new Date(now).toISOString(), status: 'pending', projections: { shots: player.shotsProjection, points: player.pointsProjection, assists: player.assistsProjection, goalProbability: player.goalProbability / 100, ...(Number.isFinite(player.goalProbabilityRaw) ? { goalProbabilityRaw: player.goalProbabilityRaw / 100, goalModel: board.goalModel } : {}) } });
     existing.add(key);
   }
   const finals = new Map(boxes.filter(box => ['FINAL', 'OFF'].includes(box.gameState)).map(box => [String(box.id), box]));
