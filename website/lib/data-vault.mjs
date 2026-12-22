@@ -21,8 +21,6 @@ export const PUBLIC_FILES = new Set([
   'mlb_ball_carry_index.json',
   'mlb_context_factors.json',
   'mlb_games_today.json',
-  'mlb_park_factors.json',
-  'mlb_park_shapes.json',
   'mlb_results.json',
   'mlb_results_previous.json',
   'mlb_weather.json',

@@ -56,7 +56,7 @@ test("analytical boards reject five-hour-old data even when the slate date match
 });
 
 test("archives and park geometry remain readable as historical reference", () => {
-  for (const file of ["nba_results.json", "nba_calibration.json", "nba_projection_history.json", "cfb_backtest.json", "hr_results_history.json", "mlb_park_shapes.json"]) {
+  for (const file of ["nba_results.json", "nba_calibration.json", "nba_projection_history.json", "cfb_backtest.json", "hr_results_history.json", "ncaam_model.json"]) {
     assert.equal(checkDataFreshness(file, {}, { now }).status, "reference_or_history");
   }
 });

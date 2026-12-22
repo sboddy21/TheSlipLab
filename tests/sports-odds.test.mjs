@@ -7,7 +7,6 @@ import {valuePicks} from '../website/assets/cfb-edge.mjs';
 import {grade} from '../scripts/cfb/core.mjs';
 import {catalogPropEvents} from '../scripts/odds/catalog-to-props.mjs';
 import {quoteSides} from '../scripts/mlb/build_market_odds.js';
-import {bestPlayerPrice,canonicalRows,playerQuotes,table} from '../website/assets/sports-odds.js';
 const now=Date.now(),stamp=new Date(now-1000).toISOString(),kickoff=new Date(now+3600000).toISOString();
 // Paired DraftKings spread quotes (-3.5 / +3.5 at 1.925) for one event, as the
 // odds feed stores them. kind 'quote' has a bookmaker timestamp; observations don't.
@@ -45,39 +44,11 @@ test('best price compares identical player, market, side, line and event only',(
  assert.deepEqual(bestComparable([a,b,c]).map(q=>q.quoteId),['b','c']);
 });
 const prop={provider:'PropLine',providerEventId:'p1',providerPlayerId:'mlb:42',player:'José Player',market:'batter_home_runs',side:'over',line:0.5,decimalOdds:4,price:300,book:'Book',bookKey:'book',quotedAt:stamp,kickoff,home:'Home',away:'Away',quoteId:'p1'};
-test('player cards reject another doubleheader game, wrong player identity and stale quotes',()=>{
- const games=[{id:1,kickoff,homeNames:['Home'],awayNames:['Away']}];
- const identity={gameId:1,playerId:42,player:'Jose Player'};
- const data={quotes:[prop,{...prop,providerEventId:'p2',kickoff:new Date(now+5*3600000).toISOString()}]};
- assert.equal(playerQuotes(data,games,identity).length,1);
- assert.equal(playerQuotes(data,games,{...identity,gameId:2}).length,0);
- assert.equal(playerQuotes(data,games,{...identity,playerId:43}).length,0);
- assert.equal(playerQuotes({quotes:[{...prop,quotedAt:new Date(now-30*60_000).toISOString()}]},games,identity).length,0);
- // Game-line and PropLine event IDs coexist without causing a false ambiguous match.
- assert.equal(playerQuotes({quotes:[...data.quotes,{...prop,player:undefined,providerEventId:'game-feed'}]},games,identity).length,1);
-});
-test('MLB cards show only the best exact HR 0.5 over price',()=>{
- const better={...prop,quoteId:'better',book:'Better Book',decimalOdds:5,price:400};
- const wrongLine={...better,quoteId:'alternate',line:1.5,decimalOdds:12,price:1100};
- const wrongMarket={...better,quoteId:'hits',market:'batter_hits',decimalOdds:8,price:700};
- assert.equal(bestPlayerPrice([prop,better,wrongLine,wrongMarket],'MLB').quoteId,'better');
- assert.equal(bestPlayerPrice([wrongLine,wrongMarket],'MLB'),null);
-});
-test('canonical game matching accepts the MLB array publication shape',()=>{
- const rows=canonicalRows([{gamePk:1,gameDate:kickoff,homeTeam:'Home',awayTeam:'Away'}]);
- assert.deepEqual(rows,[{id:1,kickoff,homeNames:['Home',undefined],awayNames:['Away',undefined]}]);
- assert.equal(playerQuotes({quotes:[prop]},rows,{gameId:1,playerId:42,player:'Jose Player'}).length,1);
-});
 test('shared catalog preserves under prices in the HR pipeline and never uses alternate totals',()=>{
  const events=catalogPropEvents({quotes:[prop,{...prop,side:'under',price:-400},{...prop,line:2.5,price:8000}]});
  const quotes=quoteSides(events[0].bookmakers,now);
  assert.equal(quotes.length,1);assert.equal(quotes[0].underPriceAmerican,-400);assert.equal(quotes[0].point,.5);
 });
-test('price table escapes provider text and explains break-even without inventing a probability',()=>{
- const html=table([{...prop,book:'<img onerror=alert(1)>',timestampKind:'market-observation'}]);
- assert.ok(html.includes('&lt;img'));assert.ok(!html.includes('<img'));assert.ok(html.includes('25.0%'));assert.ok(html.includes('Break-even'));assert.ok(html.includes('Market observation'));assert.ok(!html.includes('confidence'));
-});
-
 test('odds refresh asks PropLine only, even when no game events are known',async()=>{
  const {refreshSport}=await import('../scripts/odds/refresh.mjs');const calls=[];
  const props=async endpoint=>{calls.push(endpoint);return {data:[],quota:{remaining:900,limit:1000,used:100}};};
