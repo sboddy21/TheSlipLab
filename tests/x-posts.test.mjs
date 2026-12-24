@@ -77,6 +77,10 @@ test("NFL Touchdown AI post uses today's games only and grades from box scores",
   assert.match(recap.text, /1 of 3 scored/);
   assert.equal(P.nflRecap(post, { games: [] }), null, 'waits for the box scores');
   assert.equal(P.nflTouchdowns({ ...td, probabilityModel: 'raw' }, now), null, 'never posts uncalibrated chances');
+  // Window: opens 5 1/4 hours before the first kickoff (18:00Z here), closes an hour before.
+  assert.ok(P.nflTouchdowns(td, at('2026-12-20T12:45:00Z')), '7:45 AM ET for a 1:00 PM kickoff');
+  assert.equal(P.nflTouchdowns(td, at('2026-12-20T12:40:00Z')), null, 'too early');
+  assert.equal(P.nflTouchdowns(td, at('2026-12-20T17:05:00Z')), null, 'under an hour to kickoff');
   assert.ok(post.picks[0].chance < 60);
 });
 
@@ -89,7 +93,7 @@ test('weekly scoreboard only on Monday afternoon, from the track record', () => 
 });
 
 test('runner: one post per id, recaps first and quoted, daily cap', () => {
-  const data = { nbaPage: nba, nhlBoard: nhl, nflTd: td };
+  const data = { nbaPage: nba, nhlBoard: nhl }; // NFL left out: at 19:30Z its earlier window would win
   const now = at('2026-12-20T19:30:00Z');
   const first = choosePost({ ledger: { posts: [] }, data, now });
   assert.equal(first.id, 'nba-tonight:2026-12-20');
@@ -102,4 +106,12 @@ test('runner: one post per id, recaps first and quoted, daily cap', () => {
   assert.equal(choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T06:00:00Z') }), null, 'no recaps overnight');
   const full = { posts: Array.from({ length: DAILY_LIMIT }, (_, i) => ({ id: `x${i}`, postedAt: new Date(now).toISOString() })) };
   assert.equal(choosePost({ ledger: full, data, now }), null);
+});
+
+test('a Thursday night game posts from 3:00 PM ET', () => {
+  const td2 = { ...td, generatedAt: '2026-12-24T19:00:00Z', rows: td.rows.map(r => ({ ...r, kickoffUTC: '2026-12-25T01:15:00Z', kickoff: '2026-12-25T01:15:00Z' })) };
+  assert.equal(P.nflTouchdowns(td2, at('2026-12-24T19:55:00Z')), null, '2:55 PM');
+  const post = P.nflTouchdowns(td2, at('2026-12-24T20:02:00Z'));
+  assert.ok(post, '3:02 PM');
+  assert.equal(post.date, '2026-12-24');
 });

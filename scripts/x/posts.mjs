@@ -29,7 +29,11 @@ const shortDate = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-U
 
 // Window for a pregame post: from 100 to 20 minutes before the first start.
 export const PREGAME_OPEN = 100 * MIN, PREGAME_CLOSE = 20 * MIN;
-const inPregameWindow = (firstStart, now) => firstStart - now <= PREGAME_OPEN && firstStart - now >= PREGAME_CLOSE;
+// NFL goes out earlier: 5 1/4 hours before the day's first kickoff (3:00 PM for
+// an 8:15 PM game, 7:45 AM for a 1:00 PM Sunday) so people have time to use it,
+// and can still go out up to an hour before kickoff if an earlier run missed.
+export const NFL_OPEN = 315 * MIN, NFL_CLOSE = 60 * MIN;
+const inPregameWindow = (firstStart, now, open = PREGAME_OPEN, close = PREGAME_CLOSE) => firstStart - now <= open && firstStart - now >= close;
 
 // Length as X counts it: a link is 23 characters, an emoji 2.
 export function xLength(text) {
@@ -139,7 +143,7 @@ export function nflTouchdowns(td, now) {
   const board = topScorers(td, now, 200).filter(p => easternDate(Date.parse(p.kickoff)) === today);
   if (!board.length) return null;
   const first = Math.min(...board.map(p => Date.parse(p.kickoff)));
-  if (!inPregameWindow(first, now)) return null;
+  if (!inPregameWindow(first, now, NFL_OPEN, NFL_CLOSE)) return null;
   const gameOf = new Map(td.rows.map(r => [String(r.playerId), String(r.gameId)]));
   const picks = board.slice(0, 3).map(p => ({ playerId: p.id, gameId: gameOf.get(p.id), name: p.name, team: p.team, opponent: p.opponent, chance: p.chance, kickoff: p.kickoff, reason: p.headline }));
   if (picks.length < 3) return null;
