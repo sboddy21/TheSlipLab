@@ -48,6 +48,8 @@ test('rows, locking at kickoff, grading from the box score', () => {
   assert.ok(py.pickChance > 0.5);
   assert.equal(rows.find(r => r.market === 'receptions').limited, true);
   assert.equal(propRows({ roles, assignments, practice: { players: [{ playerId: '1', gameStatus: 'out' }] }, lines, games, now }).filter(r => r.playerId === '1').length, 0);
+  // Players with no games this season have no usage at all: skipped, not a crash.
+  assert.equal(propRows({ roles: { roles: [...roles.roles, { playerId: '9', playerName: 'Rookie', position: 'WR', currentSeasonUsage: null }] }, assignments: [...assignments, { playerId: '9', gameId: 'g1' }], lines, games, now }).length, rows.length);
 
   let archive = updateArchive([], rows, null, now);
   assert.equal(archive.length, 4);

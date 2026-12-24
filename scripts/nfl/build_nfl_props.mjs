@@ -24,13 +24,19 @@ export function buildProps({ roles, matchup, practice, odds, schedule, history, 
   };
 }
 
+// A problem here must never stop the rest of the NFL refresh: log it and
+// keep the last good props file.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const roles = read('nfl_role_engine.json'), matchup = read('nfl_matchup_context.json');
-  if (!roles?.roles || !matchup?.playerAssignments) { console.log('NFL props: role engine or matchup context missing, skipped'); process.exit(0); }
-  let history = null;
-  try { history = JSON.parse(fs.readFileSync(new URL('../../data/nfl/current_usage_games.json', import.meta.url), 'utf8')); } catch { /* none yet */ }
-  const out = buildProps({ roles, matchup, practice: read('nfl_practice_reports.json'), odds: read('odds_nfl.json'), schedule: read('nfl_schedule.json'), history, previous: read('nfl_props.json') });
-  fs.writeFileSync(new URL('nfl_props.json', DATA), `${JSON.stringify(out)}\n`);
-  const rec = Object.entries(out.record).map(([m, r]) => `${m} ${r.hits}/${r.graded}`).join(', ');
-  console.log(`NFL props: week ${out.week}, ${out.counts.rows} rows (${out.counts.withLines} with lines); record ${rec}`);
+  try {
+    const roles = read('nfl_role_engine.json'), matchup = read('nfl_matchup_context.json');
+    if (!roles?.roles || !matchup?.playerAssignments) { console.log('NFL props: role engine or matchup context missing, skipped'); process.exit(0); }
+    let history = null;
+    try { history = JSON.parse(fs.readFileSync(new URL('../../data/nfl/current_usage_games.json', import.meta.url), 'utf8')); } catch { /* none yet */ }
+    const out = buildProps({ roles, matchup, practice: read('nfl_practice_reports.json'), odds: read('odds_nfl.json'), schedule: read('nfl_schedule.json'), history, previous: read('nfl_props.json') });
+    fs.writeFileSync(new URL('nfl_props.json', DATA), `${JSON.stringify(out)}\n`);
+    const rec = Object.entries(out.record).map(([m, r]) => `${m} ${r.hits}/${r.graded}`).join(', ');
+    console.log(`NFL props: week ${out.week}, ${out.counts.rows} rows (${out.counts.withLines} with lines); record ${rec}`);
+  } catch (error) {
+    console.error(`NFL props skipped this run: ${error.stack || error.message}`);
+  }
 }

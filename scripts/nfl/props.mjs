@@ -111,7 +111,7 @@ export function propRows({ roles, assignments, practice, lines, games, now = Dat
   for (const role of roles?.roles || []) {
     const a = assign.get(String(role.playerId)), p = status.get(String(role.playerId));
     const game = a && gameById.get(String(a.gameId));
-    if (!a || !game || p?.activeRosterGate === false || p?.gameStatus === 'out') continue;
+    if (!role.currentSeasonUsage || !a || !game || p?.activeRosterGate === false || p?.gameStatus === 'out') continue;
     const s = role.currentSeasonUsage.seasonPerGame || {}, l3 = role.currentSeasonUsage.last3PerGame || {};
     for (const market of Object.keys(MARKETS)) {
       if (!eligible(market, role)) continue;
