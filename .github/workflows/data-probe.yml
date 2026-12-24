@@ -17,6 +17,8 @@ jobs:
           node-version: 22
       - name: Fetch samples
         run: node scripts/probe/fetch-samples.mjs
+        env:
+          PROBE_ONLY: soccer2
       - name: Save samples
         run: |
           git config user.name "github-actions[bot]"

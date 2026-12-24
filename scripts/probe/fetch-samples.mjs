@@ -49,7 +49,7 @@ async function sport(name, steps) {
   console.log(`${name}: ${results.map(r => `${r.status} ${r.label}`).join(' | ')}`);
 }
 
-await sport('golf', [
+if (!process.env.PROBE_ONLY) await sport('golf', [
   { label: 'pga scoreboard now', url: `${SITE}/golf/pga/scoreboard`, save: (c, j) => { c.now = j; c.ids = competitorIds(j, 3); } },
   { label: 'pga leaderboard', url: `${WEB}/site/v2/sports/golf/leaderboard?league=pga` },
   { label: 'pga scoreboard completed event (late Jan 2026)', url: `${SITE}/golf/pga/scoreboard?dates=20260125`, keep: 6, save: (c, j) => { c.past = j; c.pastIds = competitorIds(j, 2); } },
@@ -60,28 +60,25 @@ await sport('golf', [
   { label: 'pga rankings', url: `${SITE}/golf/pga/rankings` }
 ]);
 
-const SOCCER = ['eng.1', 'uefa.champions', 'usa.1'];
-await sport('soccer', [
-  ...SOCCER.map(league => ({ label: `${league} scoreboard now`, url: `${SITE}/soccer/${league}/scoreboard` })),
-  { label: 'eng.1 scoreboard past week', url: `${SITE}/soccer/eng.1/scoreboard?dates=${ymd(daysAgo(10))}-${ymd(daysAgo(1))}`, keep: 3, save: (c, j) => {
-    const done = (j?.events || []).find(e => e.status?.type?.completed);
-    c.eventId = done?.id; c.teamId = done?.competitions?.[0]?.competitors?.[0]?.team?.id;
+// Soccer, round 2: where injuries, suspensions and lineups live.
+const upcoming = j => (j?.events || []).find(e => e.status?.type?.state === 'pre');
+const finishedYesterday = ymd(daysAgo(2));
+await sport('soccer2', [
+  { label: 'eng.1 scoreboard now', url: `${SITE}/soccer/eng.1/scoreboard`, keep: 2, save: (c, j) => {
+    const ev = upcoming(j) || j?.events?.[0];
+    c.eventId = ev?.id; c.teamIds = (ev?.competitions?.[0]?.competitors || []).map(t => t.team?.id).filter(Boolean);
   } },
-  { label: 'eng.1 standings', url: `${CORE}/soccer/eng.1/standings` },
-  { label: 'eng.1 teams', url: `${SITE}/soccer/eng.1/teams` },
-  { label: 'completed match summary', url: c => c.eventId && `${SITE}/soccer/eng.1/summary?event=${c.eventId}`, keep: 6, save: (c, j) => {
-    const roster = j?.rosters?.[0]?.roster || [];
-    c.playerIds = roster.map(p => p.athlete?.id).filter(Boolean).slice(0, 2);
+  { label: 'upcoming match summary', url: c => c.eventId && `${SITE}/soccer/eng.1/summary?event=${c.eventId}`, keep: 30 },
+  { label: 'team roster', url: c => (c.teamIds || []).slice(0, 1).map(id => `${SITE}/soccer/eng.1/teams/${id}/roster`), keep: 40 },
+  { label: 'team injuries (core)', url: c => (c.teamIds || []).slice(0, 2).map(id => `https://sports.core.api.espn.com/v2/sports/soccer/leagues/eng.1/teams/${id}/injuries`), keep: 20 },
+  { label: 'team detail', url: c => (c.teamIds || []).slice(0, 1).map(id => `${SITE}/soccer/eng.1/teams/${id}`), keep: 10 },
+  { label: 'eng.1 single-date scoreboard (2 days ago)', url: `${SITE}/soccer/eng.1/scoreboard?dates=${finishedYesterday}`, keep: 2, save: (c, j) => {
+    c.doneId = (j?.events || []).find(e => e.status?.type?.completed)?.id;
   } },
-  { label: 'team roster', url: c => c.teamId && `${SITE}/soccer/eng.1/teams/${c.teamId}/roster` },
-  { label: 'team schedule', url: c => c.teamId && `${SITE}/soccer/eng.1/teams/${c.teamId}/schedule` },
-  { label: 'player overview', url: c => (c.playerIds || []).map(id => `${WEB}/common/v3/sports/soccer/eng.1/athletes/${id}/overview`) },
-  { label: 'player stats', url: c => (c.playerIds || []).map(id => `${WEB}/common/v3/sports/soccer/eng.1/athletes/${id}/stats`) },
-  { label: 'player game log', url: c => (c.playerIds || []).slice(0, 1).map(id => `${WEB}/common/v3/sports/soccer/eng.1/athletes/${id}/gamelog`) },
-  { label: 'scorer leaders', url: `${SITE}/soccer/eng.1/statistics` }
+  { label: 'finished match summary (lineups)', url: c => c.doneId && `${SITE}/soccer/eng.1/summary?event=${c.doneId}`, keep: 30 }
 ]);
 
-await sport('tennis', [
+if (!process.env.PROBE_ONLY) await sport('tennis', [
   ...['atp', 'wta'].map(tour => ({ label: `${tour} scoreboard now`, url: `${SITE}/tennis/${tour}/scoreboard`, save: (c, j) => { c[`${tour}Ids`] = competitorIds(j, 2); } })),
   { label: 'atp scoreboard completed (ATP Finals, Nov 2026)', url: `${SITE}/tennis/atp/scoreboard?dates=20261115`, keep: 5, save: (c, j) => { c.pastIds = competitorIds(j, 2); } },
   { label: 'atp scoreboard completed (US Open, Sep 2026)', url: `${SITE}/tennis/atp/scoreboard?dates=20260913` },
