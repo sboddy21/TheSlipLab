@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import * as P from './posts.mjs';
 import { renderCard } from './render.mjs';
 
-export const DAILY_LIMIT = 8;
+export const DAILY_LIMIT = 12;
 const RECAP_DAYS = 3;
 const root = new URL('../../', import.meta.url);
 const readJson = async (path, fallback = null) => { try { return JSON.parse(await fs.readFile(new URL(path, root), 'utf8')); } catch { return fallback; } };
@@ -29,16 +29,40 @@ export function choosePost({ ledger, data, now }) {
     for (const original of recent) {
       const recap = original.sport === 'NBA' ? P.nbaRecap(original, data.nbaHistory)
         : original.sport === 'NHL' ? P.nhlRecap(original, data.nhlResults)
-        : original.sport === 'NFL' ? P.nflRecap(original, data.nflHistory) : null;
+        : original.sport === 'NFL' ? P.nflRecap(original, data.nflHistory)
+        : original.sport === 'NCAAM' ? P.ncaamRecap(original, data.ncaamPicks)
+        : original.sport === 'CFB' ? P.cfbRecap(original, data.cfbFinals) : null;
       if (fresh(recap)) candidates.push({ ...recap, quote: original.tweetId });
     }
   }
-  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.nbaTonight(data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));
+  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));
   return candidates[0] || null;
 }
 
-export async function loadData() {
+// Final scores for college football games we posted in the last few days (ESPN).
+async function cfbFinals(ledger, now) {
+  const open = ledger.posts.filter(p => p.sport === 'CFB' && p.kind === 'tonight' && Date.parse(p.postedAt) > now - 3 * 86_400_000);
+  if (!open.length) return null;
+  const { fetchScoreboardDay } = await import('../cfb/espn-scoreboard.mjs');
+  const finals = new Map();
+  // The post's date and the next one: ESPN can file a late kickoff under the following day.
+  const nextDate = d => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  for (const date of new Set(open.flatMap(p => [p.date, nextDate(p.date)]))) {
+    try {
+      for (const event of await fetchScoreboardDay(new Date(`${date}T12:00:00Z`), { retries: 2 })) {
+        const competitors = event.competitions?.[0]?.competitors || [];
+        const side = s => Number(competitors.find(c => c.homeAway === s)?.score);
+        finals.set(String(event.id), { completed: event.status?.type?.completed === true, homeScore: side('home'), awayScore: side('away') });
+      }
+    } catch (error) { console.log(`ESPN finals for ${date}: ${error.message}`); }
+  }
+  return finals;
+}
+
+export async function loadData(ledger = { posts: [] }, now = Date.now()) {
   return {
+    ncaamBoard: await readJson('website/data/ncaam_board.json'), ncaamPicks: await readJson('website/data/ncaam_picks.json'),
+    cfbBoard: await readJson('website/data/cfb_board.json'), cfbFinals: await cfbFinals(ledger, now),
     nbaPage: await readJson('website/data/nba_page.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
     nhlBoard: await readJson('website/data/nhl_board.json'), nhlResults: await readJson('website/data/nhl_results.json'),
     nflTd: await readJson('website/data/nfl_td_decision_center.json'), nflHistory: await readJson('data/nfl/current_usage_games.json'),
@@ -67,7 +91,7 @@ async function main() {
   const dry = /^(1|true|yes)$/i.test(process.env.X_DRY_RUN || '');
   const ledgerUrl = new URL('data/x/ledger.json', root);
   const ledger = await readJson('data/x/ledger.json', { schemaVersion: 1, posts: [] });
-  const data = await loadData();
+  const data = await loadData(ledger, now);
   let post = choosePost({ ledger, data, now });
   if (!post && dry) {
     // Preview: the first post that would go out in the next 24 hours on today's data.

@@ -180,6 +180,94 @@ export function nflRecap(posted, history) {
   };
 }
 
+// ------------------------------------------------------------- college hoops
+
+// The model's validated winner picks (prediction.eligible); the probabilities are
+// the ones frozen into ncaam_picks.json, which grades them.
+export function ncaamToday(board, now) {
+  if (board?.sport !== 'NCAAM' || board.date !== easternDate(now) || !(now - Date.parse(board.generatedAt) <= 3 * HOUR)) return null;
+  const upcoming = (board.games || []).filter(g => g.state === 'pre' && Date.parse(g.kickoff) > now);
+  if (!upcoming.length) return null;
+  if (!inPregameWindow(Math.min(...upcoming.map(g => Date.parse(g.kickoff))), now)) return null;
+  const team = t => String(t?.shortName || t?.name || '');
+  const picks = upcoming.filter(g => g.prediction?.eligible && num(g.prediction.probability) > 0.5 && g[g.prediction.side])
+    .sort((a, b) => b.prediction.probability - a.prediction.probability).slice(0, 5)
+    .map(g => { const side = g.prediction.side, other = side === 'home' ? 'away' : 'home';
+      return { gameId: String(g.id), name: team(g[side]), opponent: team(g[other]), chance: g.prediction.probability * 100, kickoff: g.kickoff }; });
+  if (picks.length < 3) return null;
+  const date = board.date;
+  return {
+    id: `ncaam-today:${date}`, sport: 'NCAAM', kind: 'tonight', date, picks,
+    text: `🏀 College hoops: today's ${picks.length} most confident picks\n\n${picks.map(p => `${p.name} over ${p.opponent} (${pct(p.chance)})`).join('\n')}\n\nGraded tomorrow morning, wins and losses.\n\n#CollegeBasketball`,
+    image: { title: "Today's most confident picks", subtitle: `College basketball · ${shortDate(date)}`, columns: ['Win chance'],
+      rows: picks.map(p => ({ name: p.name, meta: `vs ${p.opponent}`, values: [pct(p.chance)] })),
+      footer: 'Winner picks saved before tip-off and graded from final scores.' }
+  };
+}
+
+export function ncaamRecap(posted, picksFile) {
+  if (!posted) return null;
+  const byGame = new Map((picksFile?.picks || []).map(p => [String(p.gameId), p]));
+  const out = posted.picks.map(p => ({ ...p, result: byGame.get(p.gameId)?.result ?? null }));
+  if (out.some(r => r.result !== 'win' && r.result !== 'loss' && r.result !== 'void')) return null;
+  const graded = out.filter(r => r.result !== 'void');
+  if (!graded.length) return null;
+  const hits = graded.filter(r => r.result === 'win').length;
+  const mark = r => (r.result === 'void' ? '➖' : r.result === 'win' ? '✅' : '❌');
+  return {
+    id: `ncaam-recap:${posted.date}`, sport: 'NCAAM', kind: 'recap', date: posted.date,
+    text: `🏀 Yesterday's college hoops picks: ${hits} of ${graded.length} right\n\n${out.map(r => `${mark(r)} ${r.name} over ${r.opponent} (${pct(r.chance)})`).join('\n')}\n\nFull record in bio.\n\n#CollegeBasketball`,
+    image: { title: `${hits} of ${graded.length} right`, subtitle: `College basketball picks · ${shortDate(posted.date)}`, columns: ['Chance', 'Result'],
+      rows: out.map(r => ({ name: r.name, meta: `vs ${r.opponent}`, values: [pct(r.chance), r.result === 'void' ? 'No result' : r.result === 'win' ? 'Won' : 'Lost'], mark: r.result === 'void' ? null : r.result === 'win' })),
+      footer: 'Every pick is graded, including the misses.' }
+  };
+}
+
+// ---------------------------------------------------------- college football
+
+// Projected scores (the model has no win percentage, and its betting signals are
+// not yet validated, so it posts scores only). Same early window as the NFL.
+export function cfbToday(board, now) {
+  if (!Array.isArray(board?.games) || !(now - Date.parse(board.generatedAt) <= 12 * HOUR)) return null;
+  const today = easternDate(now);
+  const games = board.games.filter(g => g.state === 'pre' && !g.canceled && g.timeValid !== false && g.projection && Date.parse(g.date) > now && easternDate(Date.parse(g.date)) === today)
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  if (!games.length || !inPregameWindow(Date.parse(games[0].date), now, NFL_OPEN, NFL_CLOSE)) return null;
+  const team = t => String(t?.location || t?.name || '');
+  const picks = games.slice(0, 5).map(g => {
+    const home = Math.round(g.projection.homeScore), away = Math.round(g.projection.awayScore);
+    const homeWins = g.projection.margin > 0;
+    return { gameId: String(g.id), kickoff: g.date, home: team(g.home), away: team(g.away), homeScore: home, awayScore: away, margin: g.projection.margin, winner: homeWins ? 'home' : 'away' };
+  });
+  const line = p => (p.winner === 'home' ? `${p.home} ${p.homeScore}, ${p.away} ${p.awayScore}` : `${p.away} ${p.awayScore}, ${p.home} ${p.homeScore}`);
+  return {
+    id: `cfb-today:${today}`, sport: 'CFB', kind: 'tonight', date: today, picks,
+    text: `🏈 College football: today's projected scores\n\n${picks.map(line).join('\n')}\n\nGraded tomorrow against the final scores.\n\n#CFB`,
+    image: { title: "Today's projected scores", subtitle: `College football · ${shortDate(today)}`, columns: ['Projected'],
+      rows: picks.map(p => ({ name: p.winner === 'home' ? p.home : p.away, meta: `${p.away} at ${p.home}`, values: [p.winner === 'home' ? `${p.homeScore}-${p.awayScore}` : `${p.awayScore}-${p.homeScore}`] })),
+      footer: 'Projected from opponent-adjusted team ratings. Graded from final scores.' }
+  };
+}
+
+// finals: Map gameId -> { completed, homeScore, awayScore } from ESPN's scoreboard.
+export function cfbRecap(posted, finals) {
+  if (!posted || !finals) return null;
+  const out = posted.picks.map(p => ({ ...p, final: finals.get(p.gameId) }));
+  if (out.some(r => !r.final?.completed)) return null;
+  const rows = out.map(r => ({ ...r, right: (r.final.homeScore > r.final.awayScore ? 'home' : 'away') === r.winner, miss: Math.abs(r.margin - (r.final.homeScore - r.final.awayScore)) }));
+  const hits = rows.filter(r => r.right).length;
+  const name = r => (r.winner === 'home' ? r.home : r.away);
+  const proj = r => (r.winner === 'home' ? `${r.homeScore}-${r.awayScore}` : `${r.awayScore}-${r.homeScore}`);
+  const final = r => (r.winner === 'home' ? `${r.final.homeScore}-${r.final.awayScore}` : `${r.final.awayScore}-${r.final.homeScore}`);
+  return {
+    id: `cfb-recap:${posted.date}`, sport: 'CFB', kind: 'recap', date: posted.date,
+    text: `🏈 Yesterday's college football projections: ${hits} of ${rows.length} winners right\n\n${rows.map(r => `${r.right ? '✅' : '❌'} ${name(r)}: projected ${proj(r)}, final ${final(r)}`).join('\n')}\n\n#CFB`,
+    image: { title: `${hits} of ${rows.length} winners right`, subtitle: `College football projections · ${shortDate(posted.date)}`, columns: ['Projected', 'Final'],
+      rows: rows.map(r => ({ name: name(r), meta: `${r.away} at ${r.home}`, values: [proj(r), final(r)], mark: r.right })),
+      footer: 'Scores shown for the team we projected to win. Misses are posted too.' }
+  };
+}
+
 // ------------------------------------------------------------------ weekly
 
 export function weeklyScoreboard(track, now) {

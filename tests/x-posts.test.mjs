@@ -126,3 +126,41 @@ test('posting time follows each day\'s first start, never before 7:30 AM ET', ()
   assert.equal(P.nflTouchdowns(london, at('2026-10-11T08:20:00Z')), null, '4:20 AM EDT');
   assert.ok(P.nflTouchdowns(london, at('2026-10-11T11:31:00Z')), '7:31 AM EDT');
 });
+
+test('college basketball: 5 most confident validated picks, graded from the pick record', () => {
+  const board = fx('ncaam_board.json');
+  assert.equal(P.ncaamToday(board, at('2026-12-20T14:30:00Z')), null, '9:30 AM: before the window');
+  const post = P.ncaamToday(board, at('2026-12-20T15:30:00Z')); // first tip 17:00Z
+  checkPost(post);
+  assert.equal(post.picks.length, 5);
+  const chances = post.picks.map(p => p.chance);
+  assert.deepEqual(chances, [...chances].sort((a, b) => b - a));
+  const eligibleTop = board.games.filter(g => g.prediction.eligible).map(g => g.prediction.probability * 100).sort((a, b) => b - a)[0];
+  assert.equal(chances[0], eligibleTop, 'only validated (eligible) picks');
+  const record = { picks: post.picks.map((p, i) => ({ gameId: p.gameId, result: i === 3 ? 'loss' : 'win' })) };
+  const recap = P.ncaamRecap(post, record);
+  checkPost(recap);
+  assert.match(recap.text, /4 of 5 right/);
+  assert.match(recap.text, /❌/);
+  record.picks[0].result = null;
+  assert.equal(P.ncaamRecap(post, record), null, 'waits for every result');
+});
+
+test('college football: projected scores on the early window, graded on winners from final scores', () => {
+  const board = fx('cfb_board.json');
+  assert.equal(P.cfbToday(board, at('2026-12-26T11:30:00Z')), null, '6:30 AM: too early');
+  const post = P.cfbToday(board, at('2026-12-26T12:35:00Z')); // first kickoff 17:00Z (noon ET)
+  assert.ok(post);
+  assert.ok(P.xLength(post.text) <= 280);
+  assert.doesNotMatch(post.text, /https?:|\.com\b|%/);
+  assert.equal(post.picks.length, 3);
+  assert.match(post.text, /Texas 35, Boise State 19/);
+  const finals = new Map(post.picks.map((p, i) => [p.gameId, { completed: true, homeScore: i === 1 ? 10 : 30, awayScore: 20 }]));
+  const recap = P.cfbRecap(post, finals);
+  assert.ok(P.xLength(recap.text) <= 280, recap.text);
+  assert.match(recap.text, /2 of 3 winners right/);
+  assert.match(recap.text, /✅ Texas: projected 35-19, final 30-20/);
+  assert.match(recap.text, /❌ Tennessee: projected 23-14, final 10-20/);
+  finals.set(post.picks[0].gameId, { completed: false });
+  assert.equal(P.cfbRecap(post, finals), null);
+});
