@@ -93,7 +93,7 @@ class TslSidebar extends HTMLElement {
 }
 
 // The community server: the same picks and recaps as X, plus chat.
-export const DISCORD_INVITE = 'https://discord.gg/DzVqaQfmB';
+export const DISCORD_INVITE = 'https://discord.gg/kyQcRMq9AZ';
 
 class TslFooter extends HTMLElement {
   connectedCallback() {
