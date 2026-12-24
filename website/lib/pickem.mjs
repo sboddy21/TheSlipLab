@@ -36,7 +36,7 @@ function nbaQuestions(page, now) {
         prompt: `${p.name}: over or under ${line} ${STAT_WORD[stat]}?`, matchup: `${p.team} vs ${p.opponent}`,
         options: [{ value: 'over', label: `Over ${line}` }, { value: 'under', label: `Under ${line}` }],
         model: { pick: side, chance: pct(chance) },
-        grade: { date: page.date, playerId: String(p.id), stat, line }, rank: chance
+        grade: { date: page.date, gameId: String(p.gameId), playerId: String(p.id), stat, line }, rank: chance
       });
     }
   }
@@ -76,7 +76,7 @@ function nflQuestions(tdai, now) {
         prompt: `Will ${p.name} score a touchdown?`, matchup: `${p.team} vs ${p.opponent}`,
         options: [{ value: 'yes', label: 'Yes, he scores' }, { value: 'no', label: 'No touchdown' }],
         model: { pick: chance >= 0.5 ? 'yes' : 'no', chance: pct(chance >= 0.5 ? chance : 1 - chance), goalChance: pct(chance) },
-        grade: { playerId: String(p.id) }, rank: chance
+        grade: { playerId: String(p.id), team: p.team }, rank: chance
       };
     });
 }

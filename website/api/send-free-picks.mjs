@@ -78,7 +78,10 @@ export default async function handler(request, response) {
   // Beat the Model: grade anything left and pay out last week's prize, even on
   // a day with no free picks.
   const pickem = await pickemMaintain({ config, force: true }).catch(error => ({ error: error.message }));
-  const free = await currentFreePicks();
+  // Only picks whose games haven't started go out (the day's pick is fixed
+  // once shown, so an early game's pick may already be under way).
+  const all = await currentFreePicks();
+  const free = { ...all, picks: all.picks.filter(p => Date.parse(p.start) > Date.now()) };
   if (!free.picks.length) return response.status(200).json({ sent: 0, reason: 'No free picks today', pickem });
   const users = await allUsers(config);
 

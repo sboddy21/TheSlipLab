@@ -23,6 +23,7 @@ export function nbaPick(page, now) {
   const line = num(best.stats.points.line), season = num(best.stats.points.season);
   return {
     sport: 'NBA', page: '/nba.html', start: open.get(String(best.gameId)).start,
+    track: { kind: 'nba_stat', gameId: String(best.gameId), playerId: String(best.id), stat: 'points', line, side: line !== null ? 'over' : null },
     headline: best.name, matchup: `${best.team} vs ${best.opponent}`,
     stat: `${best.stats.points.projection.toFixed(1)} points`, statLabel: 'Projected',
     detail: [line !== null ? `Sportsbook line ${line}` : null, season !== null ? `Season average ${season.toFixed(1)}` : null].filter(Boolean).join(' · ')
@@ -36,6 +37,7 @@ export function nhlPick(board, now) {
   if (!best) return null;
   return {
     sport: 'NHL', page: '/nhl.html', start: open.get(String(best.gameId)).startTimeUTC,
+    track: { kind: 'nhl_goal', gameId: String(best.gameId), playerId: String(best.playerId), side: 'yes' },
     headline: best.playerName, matchup: `${best.team} vs ${best.opponent}`,
     stat: `${Math.round(best.goalProbability)}%`, statLabel: 'Chance to score',
     detail: best.season ? `${best.season.goals} goals in ${best.season.games} games` : ''
@@ -49,6 +51,7 @@ export function nflPick(tdai, now) {
   if (!best) return null;
   return {
     sport: 'NFL', page: '/nfl-touchdown-ai.html', start: best.kickoff,
+    track: { kind: 'nfl_td', playerId: String(best.id), team: best.team, side: 'yes' },
     headline: best.name, matchup: `${best.team} vs ${best.opponent}`,
     stat: `${Math.round(best.chance)}%`, statLabel: 'Touchdown chance',
     detail: best.headline || ''
@@ -63,6 +66,7 @@ export function ncaamPick(board, now) {
   if (!best) return null;
   return {
     sport: 'College basketball', page: '/ncaam.html', start: best.kickoff,
+    track: { kind: 'ncaam_winner', gameId: String(best.id), side: best.prediction.side },
     headline: `${name(best[best.prediction.side])} to win`, matchup: `${name(best.away)} at ${name(best.home)}`,
     stat: `${Math.round(best.prediction.probability * 100)}%`, statLabel: 'Win chance', detail: ''
   };
@@ -79,6 +83,6 @@ export async function buildFreePicks({ read, readNhl, readNcaam, now = Date.now(
     safe(read('nba_page.json')), safe(readNhl()), safe(read('nfl_touchdown_ai.json')), safe(readNcaam()), safe(read('track_record.json'))
   ]);
   const picks = [nflPick(tdai, now), nbaPick(nbaPage, now), nhlPick(nhlBoard, now), ncaamPick(ncaamBoard, now)].filter(Boolean)
-    .map(p => ({ ...p, startLabel: easternTime(p.start) }));
+    .map(p => ({ ...p, id: `free:${p.track.kind}:${p.track.gameId || p.track.playerId}:${p.track.playerId || p.track.side}`, startLabel: easternTime(p.start) }));
   return { date: easternDate(now), generatedAt: new Date(now).toISOString(), picks, record: recordLines(track) };
 }

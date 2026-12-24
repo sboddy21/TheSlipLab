@@ -4,17 +4,19 @@
 import { $, el, setNotice } from './board.js';
 import { shareButton } from './share.js';
 import { initAppCard } from './app.js';
+import { startLive } from './live.js';
 
 const account = () => window.TSLAccount;
 
 function card(p, subscribed) {
   return el('article', { class: 'tsl-card' }, [
-    el('p', { class: 'tsl-label', text: `${p.sport} · ${p.startLabel}` }),
+    el('p', { class: 'tsl-label', text: `${p.sport} · ${p.startLabel}${p.started ? ' · under way' : ''}` }),
     el('h2', { class: 'tsl-h3 tsl-mt-1', text: p.headline }),
     el('p', { class: 'tsl-meta', text: p.matchup }),
     el('p', { class: 'tsl-stat__value tsl-stat__value--md tsl-mt-2', text: p.stat }),
     el('p', { class: 'tsl-fine', text: p.statLabel }),
     p.detail ? el('p', { class: 'tsl-text tsl-mt-1', text: p.detail }) : null,
+    p.id ? el('div', { class: 'tsl-mt-1', 'data-live-id': p.id, 'data-live-side': p.track?.side || null, hidden: true }) : null,
     el('div', { class: 'tsl-row tsl-row--between tsl-mt-1' }, [
       el('a', { class: 'tsl-fine', href: subscribed ? p.page : '/account.html?plan=weekly', text: subscribed ? `Open the ${p.sport} board` : `See the full ${p.sport} board` }),
       shareButton({ kind: 'pick', sport: p.sport, kicker: `${p.sport} · ${p.startLabel}`, title: p.headline, subtitle: p.matchup, stat: p.stat, statLabel: p.statLabel.toLowerCase(), note: p.detail })
@@ -50,6 +52,7 @@ function render(data) {
   $('picks').replaceChildren(...(data.picks.length
     ? data.picks.map(p => card(p, data.subscribed))
     : [el('section', { class: 'tsl-card' }, [el('h2', { class: 'tsl-h3', text: "Today's games have started" }), el('p', { class: 'tsl-text tsl-mt-1', text: 'New free picks go up every morning. Turn on the email and they come to you.' })])]));
+  startLive();
   $('upgradeCard').hidden = data.subscribed;
   initAppCard(data.vapidPublicKey || null).catch(() => {});
   $('recordCard').hidden = !data.record.length;

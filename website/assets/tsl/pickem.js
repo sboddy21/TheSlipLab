@@ -2,6 +2,7 @@
 // the model's call once you've answered, yesterday's results and the week's
 // leaderboard. Data and saving: /api/pickem (website/api/pickem.mjs).
 import { $, el, setNotice } from './board.js';
+import { startLive } from './live.js';
 
 const account = () => window.TSLAccount;
 let state = null;
@@ -65,6 +66,7 @@ function questionCard(q, { live }) {
     el('h2', { class: 'tsl-h3 tsl-mt-1', text: q.prompt }),
     el('p', { class: 'tsl-meta', text: q.matchup }),
     el('div', { class: 'tsl-row tsl-mt-2' }, buttons),
+    live && !q.result ? el('div', { class: 'tsl-mt-1', 'data-live-id': q.id, 'data-live-side': q.answer || null, hidden: true }) : null,
     model ? el('p', { class: 'tsl-text tsl-mt-1', text: model }) : (live && !q.locked ? el('p', { class: 'tsl-fine tsl-mt-1', text: "Answer to see the model's call." }) : null),
     (badge => (badge ? el('div', { class: 'tsl-row tsl-mt-1' }, [badge]) : null))(resultBadge(q)),
     message
@@ -94,6 +96,7 @@ function render() {
     $('yesterday').replaceChildren(...yesterday.questions.map(q => questionCard(q, { live: false })));
   }
 
+  startLive();
   $('weekLabel').textContent = `Week of ${new Date(`${week.start}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} · ${week.players} player${week.players === 1 ? '' : 's'} · prize ${state.prize} credit`;
   $('board').replaceChildren(...(week.top.length
     ? week.top.map(r => el('tr', {}, [el('td', { text: String(r.rank) }), el('td', { text: r.you ? `${r.name} (you)` : r.name }), el('td', { text: String(r.score) })]))

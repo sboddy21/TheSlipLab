@@ -51,6 +51,11 @@ jobs:
           DISCORD_WEBHOOK_LINES: ${{ secrets.DISCORD_WEBHOOK_LINES }}
           DISCORD_WEBHOOK_PICKS: ${{ secrets.DISCORD_WEBHOOK_PICKS }}
         run: node scripts/x/markets-run.mjs
+      - name: Check live picks and send any "it hit" alerts
+        # The site does the work (and only ever alerts once per pick); this
+        # just makes sure it checks even when nobody has the site open.
+        if: ${{ !cancelled() && env.X_DRY_RUN != '1' }}
+        run: curl -fsS --max-time 40 "https://www.thesliplab.com/api/live?check=1" -o /dev/null || echo "Live check unavailable"
       - name: Save the post ledgers
         # Runs even when one channel failed, so the other channel's post is recorded.
         if: ${{ !cancelled() }}

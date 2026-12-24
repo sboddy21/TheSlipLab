@@ -103,7 +103,7 @@ function pickCard(pick, page) {
       </section>`;
   }
   return `<article class="tsl-card tsl-card--lg">
-        <p class="tsl-label">${esc(pick.sport)} · ${esc(pick.startLabel)}</p>
+        <p class="tsl-label">${esc(pick.sport)} · ${esc(pick.startLabel)}${pick.started ? ' · game under way' : ''}</p>
         <h2 class="tsl-h2 tsl-mt-1">${esc(pick.headline)}</h2>
         <p class="tsl-meta">${esc(pick.matchup)}</p>
         <p class="tsl-stat__value tsl-stat__value--md tsl-mt-2">${esc(pick.stat)}</p>
