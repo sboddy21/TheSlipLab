@@ -11,6 +11,9 @@
     },
     "website/api/send-free-picks.mjs": {
       "maxDuration": 60
+    },
+    "website/api/public-page.mjs": {
+      "maxDuration": 30
     }
   },
   "redirects": [
@@ -389,6 +392,24 @@
           "value": "/"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/free-nba-picks",
+      "destination": "/api/public-page?page=free-nba-picks"
+    },
+    {
+      "source": "/nhl-anytime-goal-scorer-picks",
+      "destination": "/api/public-page?page=nhl-anytime-goal-scorer-picks"
+    },
+    {
+      "source": "/nfl-anytime-touchdown-picks",
+      "destination": "/api/public-page?page=nfl-anytime-touchdown-picks"
+    },
+    {
+      "source": "/free-college-basketball-picks",
+      "destination": "/api/public-page?page=free-college-basketball-picks"
     }
   ]
 }
