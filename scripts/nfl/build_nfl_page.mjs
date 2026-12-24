@@ -66,7 +66,7 @@ export function gradeReceiving(snapshots = [], games = []) {
   return { graded: misses.length, typicalMiss: misses.length ? round1(misses.reduce((a, b) => a + b, 0) / misses.length) : null };
 }
 
-export function buildNflPage({ td, receiving, schedule, weather, results, history, now = Date.now() }) {
+export function buildNflPage({ td, receiving, schedule, weather, results, history, props, now = Date.now() }) {
   const week = Number(td?.week);
   const weatherById = new Map((weather?.games || []).map(row => [String(row.gameId), row.forecast || null]));
   const games = (schedule?.games || []).filter(game => Number(game.week) === week && Number(game.seasonType) === 2).map(game => {
@@ -96,7 +96,13 @@ export function buildNflPage({ td, receiving, schedule, weather, results, histor
       projection: round1(num(row.receivingYardsProjection)), low: num(row.projectionRange?.floor20), high: num(row.projectionRange?.ceiling80),
       seasonAvg: round1(num(row.currentSeason?.receivingYardsPerGame)), last3Avg: round1(num(row.currentSeason?.last3ReceivingYardsPerGame)), targets: round1(num(row.currentSeason?.targetsPerGame))
     })).sort((a, b) => b.projection - a.projection),
-    record: { touchdowns: touchdownRecord(results?.snapshots, history?.games, td?.probabilityModel), receiving: gradeReceiving(results?.snapshots, history?.games) }
+    // Player props (scripts/nfl/build_nfl_props.mjs), one list per market.
+    props: Object.fromEntries(['passingYards', 'rushingYards', 'receptions', 'passingTds', 'receivingYards'].map(market => [market,
+      (props?.rows || []).filter(r => r.market === market).map(r => ({
+        id: r.playerId, name: r.name, team: r.team, opponent: r.opponent, home: r.home, position: r.position, gameId: r.gameId, kickoff: r.kickoff,
+        projection: r.projection, last3Avg: r.last3Avg, games: r.games, limited: r.limited, line: r.line, overChance: r.overChance, pick: r.pick, pickChance: r.pickChance, overPrice: r.overPrice, underPrice: r.underPrice
+      })).sort((a, b) => (b.projection ?? 0) - (a.projection ?? 0))])),
+    record: { touchdowns: touchdownRecord(results?.snapshots, history?.games, td?.probabilityModel), receiving: gradeReceiving(results?.snapshots, history?.games), props: props?.record || null }
   };
 }
 
@@ -108,7 +114,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const page = buildNflPage({
     td, receiving: await read(new URL('nfl_receiving_yards_board.json', data), {}), schedule: await read(new URL('nfl_schedule.json', data), {}),
     weather: await read(new URL('nfl_weather.json', data), {}), results: await read(new URL('nfl_results_tracking.json', data), {}),
-    history: await read(new URL('../../data/nfl/current_usage_games.json', import.meta.url), {})
+    history: await read(new URL('../../data/nfl/current_usage_games.json', import.meta.url), {}),
+    props: await read(new URL('nfl_props.json', data), null)
   });
   const target = new URL('nfl_page.json', data);
   await fs.writeFile(new URL(`${target.href}.tmp`), `${JSON.stringify(page)}\n`);

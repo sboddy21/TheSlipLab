@@ -54,6 +54,10 @@
         <div class="tsl-row" role="group" aria-label="Choose a view">
           <button class="tsl-pill" type="button" data-view="touchdowns" aria-pressed="true">Anytime TD</button>
           <button class="tsl-pill" type="button" data-view="receiving" aria-pressed="false">Receiving yards</button>
+          <button class="tsl-pill" type="button" data-view="passingYards" aria-pressed="false">Passing yards</button>
+          <button class="tsl-pill" type="button" data-view="rushingYards" aria-pressed="false">Rushing yards</button>
+          <button class="tsl-pill" type="button" data-view="receptions" aria-pressed="false">Receptions</button>
+          <button class="tsl-pill" type="button" data-view="passingTds" aria-pressed="false">Passing TDs</button>
           <button class="tsl-pill" type="button" data-view="games" aria-pressed="false">Games</button>
         </div>
         <div class="tsl-row" id="playerControls" hidden>
@@ -66,7 +70,7 @@
         </div>
         <div class="tsl-skeleton" id="boardSkeleton" aria-hidden="true"></div>
         <div class="tsl-stack" id="boardList" aria-live="polite"></div>
-        <p class="tsl-fine">TD chance is the model's estimate that the player scores a rushing or receiving touchdown. Proj yds is a receiving-yards projection with a typical range (20th to 80th percentile); Avg is his season average. Only players whose role, roster status and opponent are confirmed are listed.</p>
+        <p class="tsl-fine">TD chance is the model's estimate that the player scores a rushing or receiving touchdown. Proj is the player's projection (his season average per game; recent-form and matchup tweaks tested worse this season); Line is the sportsbook line from PropLine; Chance is the model's side and how likely it is, from how far the line sits from the projection and how much that stat swings week to week. Range is the typical receiving-yards spread (20th to 80th percentile). Only players whose roster status and opponent are confirmed are listed.</p>
       </div>
 
       <aside class="tsl-split__side">
@@ -82,13 +86,18 @@
           <p class="tsl-fine tsl-mt-2">Chance shown before kickoff, and how often those players actually scored.</p>
           <p class="tsl-text tsl-mt-2" id="calibrationNote" hidden></p>
         </div>
+        <div class="tsl-card" id="propsCard" hidden>
+          <h2 class="tsl-h3">Player props, graded</h2>
+          <dl class="tsl-kv tsl-mt-1" id="propsList"></dl>
+          <p class="tsl-fine tsl-mt-1">Locked at kickoff, graded from the box score. A push or a player who sits out doesn't count.</p>
+        </div>
         <div class="tsl-card" id="receivingCard" hidden>
           <h2 class="tsl-h3">Receiving yards</h2>
           <p class="tsl-text tsl-mt-1" id="receivingMeta"></p>
         </div>
         <div class="tsl-card">
           <h2 class="tsl-h3">How these numbers work</h2>
-          <p class="tsl-text tsl-mt-1">TD chances come from each player's touchdown rate this season, adjusted for his team's scoring environment and the opponent's defense. Receiving projections use his season average; matchup adjustments stay off until they prove more accurate. Picks are saved before kickoff and graded from the box score.</p>
+          <p class="tsl-text tsl-mt-1">TD chances come from each player's touchdown rate this season, adjusted for his team's scoring environment and the opponent's defense. Yardage, reception and passing-TD projections use his season average; matchup adjustments stay off until they prove more accurate. Picks are saved before kickoff and graded from the box score.</p>
           <p class="tsl-fine tsl-mt-1">Research, not betting advice.</p>
         </div>
       </aside>

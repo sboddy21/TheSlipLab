@@ -87,7 +87,7 @@ export function parseMatches(payload, league) {
       id: String(ev.id), league, start: ev.date, state: status.state || 'pre', completed: status.completed === true, detail: status.shortDetail || '',
       home: { id: String(h.team.id), name: h.team.shortDisplayName || h.team.displayName, abbr: h.team.abbreviation, score: num(h.score) },
       away: { id: String(a.team.id), name: a.team.shortDisplayName || a.team.displayName, abbr: a.team.abbreviation, score: num(a.score) },
-      line: odds ? { provider: odds.provider?.displayName || 'Sportsbook', home: num(odds.homeTeamOdds?.moneyLine), away: num(odds.awayTeamOdds?.moneyLine), draw: num(odds.drawOdds?.moneyLine), total: num(odds.overUnder) } : null,
+      line: odds ? { provider: odds.provider?.displayName || 'Sportsbook', home: num(odds.moneyline?.home?.close?.odds) ?? num(odds.homeTeamOdds?.moneyLine), away: num(odds.moneyline?.away?.close?.odds) ?? num(odds.awayTeamOdds?.moneyLine), draw: num(odds.drawOdds?.moneyLine), total: num(odds.overUnder) } : null,
       scorers: goals
     };
   }).filter(Boolean);

@@ -59,10 +59,29 @@ export function rankRows(rows, games, { gameId = 'all', query = '', now }) {
 // --------------------------------------------------------------- rendering
 
 const fixed = (value, digits = 1) => (value == null ? '—' : Number(value).toFixed(digits));
+// "62% over" or "58% under": the model's side and how sure it is.
+export const chanceText = r => (r.overChance == null ? '—' : r.overChance >= 0.5 ? `${Math.round(r.overChance * 100)}% over` : `${Math.round((1 - r.overChance) * 100)}% under`);
+function propColumns(digits) {
+  return [['Proj', r => fixed(r.projection, digits)], ['Line', r => fixed(r.line)], ['Chance', r => chanceText(r)], ['Last 3', r => fixed(r.last3Avg, digits)]];
+}
 const COLUMNS = {
   touchdowns: [['TD chance', r => `${Math.round(r.chance)}%`], ['TDs/game', r => fixed(r.tdPerGame)], ['Games', r => r.games ?? '—']],
-  receiving: [['Proj yds', r => fixed(r.projection)], ['Range', r => (r.low != null && r.high != null ? `${r.low}–${r.high}` : '—')], ['Avg', r => fixed(r.seasonAvg)]]
+  receiving: [['Proj yds', r => fixed(r.projection)], ['Line', r => fixed(r.line)], ['Over', r => chanceText(r)], ['Range', r => (r.low != null && r.high != null ? `${r.low}–${r.high}` : '—')]],
+  passingYards: propColumns(1), rushingYards: propColumns(1), receptions: propColumns(1), passingTds: propColumns(2)
 };
+export const PROP_VIEWS = ['passingYards', 'rushingYards', 'receptions', 'passingTds'];
+const PROP_NAMES = { passingYards: 'Passing yards', rushingYards: 'Rushing yards', receptions: 'Receptions', passingTds: 'Passing TDs', receivingYards: 'Receiving yards' };
+
+// The rows for a view: props come from page.props; receiving yards also get
+// the line and over chance from the props file when there is one.
+export function viewRows(page, view) {
+  if (PROP_VIEWS.includes(view)) return page.props?.[view] || [];
+  if (view === 'receiving') {
+    const lines = new Map((page.props?.receivingYards || []).map(r => [`${r.gameId}:${r.id}`, r]));
+    return (page.receiving || []).map(r => { const l = lines.get(`${r.gameId}:${r.id}`); return l ? { ...r, line: l.line, overChance: l.overChance } : r; });
+  }
+  return page[view] || [];
+}
 const state = { page: null, live: null, report: null, view: 'touchdowns', gameId: 'all', query: '', showAll: false, loading: false };
 
 function table(rows) {
@@ -118,9 +137,9 @@ function render() {
     const sorted = [...games].sort((a, b) => order[gameState(a, now)] - order[gameState(b, now)] || Date.parse(a.kickoff) - Date.parse(b.kickoff));
     list.replaceChildren(...(sorted.length ? sorted.map(game => gameCard(game, now)) : [empty('No games this week', 'Check back when the schedule is posted.')]));
   } else {
-    const rows = rankRows(page[state.view], games, { gameId: state.gameId, query: state.query, now });
+    const rows = rankRows(viewRows(page, state.view), games, { gameId: state.gameId, query: state.query, now });
     const more = !state.showAll && rows.length > PAGE_SIZE ? el('button', { class: 'tsl-btn', type: 'button', id: 'showAll', text: `Show all ${rows.length} players` }) : null;
-    list.replaceChildren(...(rows.length ? [table(rows), more] : [upcoming.length
+    list.replaceChildren(...(rows.length ? [table(rows), more].filter(Boolean) : [upcoming.length
       ? empty('No players match', 'Try another game or clear the search.')
       : empty('This week’s games have all kicked off', 'See Games for scores. Next week’s board appears after the schedule updates.')]));
   }
@@ -133,6 +152,11 @@ function render() {
     $('calibrationNote').hidden = !td.note;
     $('calibrationList').replaceChildren(...td.calibration.map(row => el('div', {}, [el('dt', { text: row.range }), el('dd', { text: `${Math.round(row.scored)}% scored (${row.count})` })])));
   }
+  const props = page.record?.props;
+  const graded = props ? Object.entries(props).filter(([, r]) => r.graded || r.projections) : [];
+  $('propsCard').hidden = !graded.length;
+  if (graded.length) $('propsList').replaceChildren(...graded.map(([m, r]) => el('div', {}, [el('dt', { text: PROP_NAMES[m] }),
+    el('dd', { text: [r.graded ? `${r.hits} of ${r.graded} over/under calls hit (expected ${r.expected})` : null, r.typicalMiss != null ? `misses by ${r.typicalMiss} on average` : null].filter(Boolean).join(' · ') })])));
   const rec = page.record?.receiving;
   $('receivingCard').hidden = !rec?.graded;
   if (rec?.graded) $('receivingMeta').textContent = `Projections missed by ${rec.typicalMiss} yards on average across ${rec.graded.toLocaleString()} graded receivers.`;

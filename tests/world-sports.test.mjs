@@ -113,6 +113,8 @@ test('soccer: reads ESPN matches, lines and scorers', () => {
   assert.ok(matches.length >= 2);
   assert.ok(matches[0].home.name && matches[0].away.name);
   assert.ok(matches[0].line?.total === 2.5);
+  assert.equal(matches[0].line.home, 120, 'moneyline from the feed');
+  assert.ok(matches[0].line.away !== null);
   const sc = S.scorers(fx('soccer-epl-statistics'));
   assert.ok(sc.length >= 2);
   assert.equal(sc[0].name, 'Erling Haaland');

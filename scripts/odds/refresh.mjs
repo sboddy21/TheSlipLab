@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {proplineRequest,proplineSettings,normalizePropLineBooks} from '../providers/propline.mjs';
 import {decimal,fresh} from './core.mjs';
 const SPORTS={MLB:'baseball_mlb',WNBA:'basketball_wnba',NBA:'basketball_nba',NFL:'americanfootball_nfl',NCAAF:'americanfootball_ncaaf',NCAAM:'basketball_ncaab'};
-const MARKETS={MLB:'batter_home_runs,batter_hits,batter_total_bases,batter_rbis,pitcher_strikeouts',WNBA:'player_points,player_rebounds,player_assists,player_threes',NBA:'player_points,player_rebounds,player_assists,player_threes',NFL:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td',NCAAF:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td'};
+const MARKETS={MLB:'batter_home_runs,batter_hits,batter_total_bases,batter_rbis,pitcher_strikeouts',WNBA:'player_points,player_rebounds,player_assists,player_threes',NBA:'player_points,player_rebounds,player_assists,player_threes',NFL:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td,player_receptions,player_pass_tds',NCAAF:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td'};
 // Player-prop reference prices from PropLine (free plan). Game lines come from
 // each sport's own scoreboard feed; the paid RapidAPI sportsbook feed was retired.
 export async function refreshSport(sport,{props=proplineRequest,now=Date.now(),includeProps=true}={}){

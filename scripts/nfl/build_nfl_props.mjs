@@ -1,0 +1,36 @@
+// Builds website/data/nfl_props.json (scripts/nfl/props.mjs): this week's
+// passing yards, rushing yards, receptions, passing TDs and receiving yards
+// for every eligible player, with the sportsbook line (PropLine, via
+// odds_nfl.json) and the chance of going over, plus the archive of numbers
+// locked at kickoff and graded from the box scores. Runs in the NFL refresh
+// and again after each odds refresh.
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { PROPS_MODEL, consensusLines, propRows, propsRecord, updateArchive } from './props.mjs';
+
+const DATA = new URL('../../website/data/', import.meta.url);
+const read = (name, fallback = null) => { try { return JSON.parse(fs.readFileSync(new URL(name, DATA), 'utf8')); } catch { return fallback; } };
+
+export function buildProps({ roles, matchup, practice, odds, schedule, history, previous, now = Date.now() }) {
+  const lines = consensusLines(odds, now);
+  const games = (matchup?.games || []).map(g => ({ ...g, ...((schedule?.games || []).find(s => String(s.gameId) === String(g.gameId)) || {}) }));
+  const rows = propRows({ roles, assignments: matchup?.playerAssignments, practice, lines, games, now });
+  const archive = updateArchive(previous?.archive || [], rows, history, now);
+  return {
+    schemaVersion: 1, sport: 'NFL', week: matchup?.week ?? null, generatedAt: new Date(now).toISOString(),
+    model: PROPS_MODEL, linesFrom: odds?.generatedAt || odds?.fetchedAt || null,
+    counts: { rows: rows.length, withLines: rows.filter(r => r.line !== null).length },
+    rows: rows.filter(r => Date.parse(r.kickoff) > now), record: propsRecord(archive), archive
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const roles = read('nfl_role_engine.json'), matchup = read('nfl_matchup_context.json');
+  if (!roles?.roles || !matchup?.playerAssignments) { console.log('NFL props: role engine or matchup context missing, skipped'); process.exit(0); }
+  let history = null;
+  try { history = JSON.parse(fs.readFileSync(new URL('../../data/nfl/current_usage_games.json', import.meta.url), 'utf8')); } catch { /* none yet */ }
+  const out = buildProps({ roles, matchup, practice: read('nfl_practice_reports.json'), odds: read('odds_nfl.json'), schedule: read('nfl_schedule.json'), history, previous: read('nfl_props.json') });
+  fs.writeFileSync(new URL('nfl_props.json', DATA), `${JSON.stringify(out)}\n`);
+  const rec = Object.entries(out.record).map(([m, r]) => `${m} ${r.hits}/${r.graded}`).join(', ');
+  console.log(`NFL props: week ${out.week}, ${out.counts.rows} rows (${out.counts.withLines} with lines); record ${rec}`);
+}
