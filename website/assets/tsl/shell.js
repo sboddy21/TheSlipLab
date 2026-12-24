@@ -59,6 +59,15 @@ export function sportsForNav(now = new Date()) {
   return SPORTS.map(sport => ({ ...sport, inSeason: isSportInSeason(sport.id, now) }));
 }
 
+// The community server: the same picks and recaps as X, plus chat. Its button
+// sits in the top bar and the sidebar, so it's on screen on every page.
+export const DISCORD_INVITE = 'https://discord.gg/kyQcRMq9AZ';
+export const X_PROFILE = 'https://x.com/TheSlip_Lab';
+// Phones show the short label ("Discord") so it fits beside the other buttons.
+const discordButton = (extra = '') => el('a', {
+  class: `tsl-btn tsl-btn--discord${extra ? ` ${extra}` : ''}`, href: DISCORD_INVITE, rel: 'noopener', target: '_blank', 'aria-label': 'Join the Discord'
+}, [el('span', { class: 'tsl-wide-only', text: 'Join the Discord' }), el('span', { class: 'tsl-narrow-only', text: 'Discord' })]);
+
 class TslTopbar extends HTMLElement {
   connectedCallback() {
     if (this.dataset.ready) return;
@@ -68,6 +77,7 @@ class TslTopbar extends HTMLElement {
       brand(),
       el('nav', { class: 'tsl-topbar__nav', 'aria-label': 'Main' }, PUBLIC_LINKS.map(link => navLink(link, active))),
       el('div', { class: 'tsl-topbar__actions' }, [
+        discordButton(),
         el('a', { class: 'tsl-btn', href: '/account.html', text: 'Sign in', 'data-tsl-account-link': '' }),
         el('a', { class: 'tsl-btn tsl-btn--primary', href: '/account.html?mode=signup', text: 'Start free', 'data-tsl-signed-out-only': '' })
       ])
@@ -87,14 +97,14 @@ class TslSidebar extends HTMLElement {
       el('div', { class: 'tsl-sidebar__group tsl-label', text: 'Sports' }),
       ...sports.map(sport => navLink(sport, active)),
       el('div', { class: 'tsl-sidebar__group tsl-label', text: 'You' }),
-      ...MEMBER_LINKS.map(link => navLink(link, active))
+      ...MEMBER_LINKS.map(link => navLink(link, active)),
+      el('div', { class: 'tsl-sidebar__group tsl-label', text: 'Community' }),
+      el('p', { class: 'tsl-sidebar__note', text: 'Picks, lines and graded recaps all day, plus chat.' }),
+      discordButton('tsl-sidebar__cta')
     ]));
   }
 }
 
-// The community server: the same picks and recaps as X, plus chat.
-export const DISCORD_INVITE = 'https://discord.gg/kyQcRMq9AZ';
-export const X_PROFILE = 'https://x.com/TheSlip_Lab';
 
 class TslFooter extends HTMLElement {
   connectedCallback() {
