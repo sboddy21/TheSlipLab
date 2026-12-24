@@ -1,5 +1,5 @@
 name: The Slip Lab X Posts
-# Posts to @TheSlip_Lab automatically (scripts/x/run.mjs): pregame NBA, NHL
+# Posts to @TheSlip_Lab and the Discord channel (DISCORD_WEBHOOK_URL) automatically (scripts/x/run.mjs): pregame NBA, NHL
 # and NFL Touchdown AI picks, next-morning graded recaps that quote the
 # original post, and a Monday scoreboard. At most one post per run.
 # To pause: Settings > Secrets and variables > Actions > Variables >
@@ -29,6 +29,7 @@ jobs:
       X_API_SECRET: ${{ secrets.X_API_SECRET }}
       X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
       X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       X_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
@@ -44,11 +45,13 @@ jobs:
         run: node scripts/data-vault.mjs unlock
       - name: Post if something is due
         run: node scripts/x/run.mjs
-      - name: Save the post ledger
+      - name: Save the post ledgers
+        # Runs even when one channel failed, so the other channel's post is recorded.
+        if: ${{ !cancelled() }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/x/ledger.json 2>/dev/null || exit 0
+          git add data/x/ledger.json data/x/discord-ledger.json 2>/dev/null || git add data/x/ledger.json 2>/dev/null || git add data/x/discord-ledger.json 2>/dev/null || exit 0
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Record X post"
           node scripts/publish-refresh.mjs

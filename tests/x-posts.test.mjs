@@ -164,3 +164,42 @@ test('college football: projected scores on the early window, graded on winners 
   finals.set(post.picks[0].gameId, { completed: false });
   assert.equal(P.cfbRecap(post, finals), null);
 });
+
+test('X and Discord post independently: one failing never blocks the other', async () => {
+  const { runChannels } = await import('../scripts/x/run.mjs');
+  const data = { nbaPage: nba };
+  const now = at('2026-12-20T19:30:00Z');
+  const ledgers = { X: { posts: [] }, Discord: { posts: [] } };
+  const channels = [
+    { name: 'X', key: 'tweetId', send: async () => { throw new Error('Request failed with code 402'); } },
+    { name: 'Discord', key: 'discordId', send: async (post, png) => { assert.equal(post.quote, undefined); assert.ok(png.length); return 'd1'; } }
+  ];
+  const out = await runChannels({ channels, ledgers, data, now, render: async () => Buffer.from('png'), log: () => {} });
+  assert.deepEqual(out.changed, ['Discord']);
+  assert.match(out.failures[0], /X: Request failed with code 402/);
+  assert.equal(ledgers.X.posts.length, 0, 'X will retry on the next run');
+  assert.equal(ledgers.Discord.posts[0].discordId, 'd1');
+  assert.equal(ledgers.Discord.posts[0].id, 'nba-tonight:2026-12-20');
+  // Next run: Discord is done, X tries again.
+  let xTried = false;
+  channels[0].send = async () => { xTried = true; return 't1'; };
+  const again = await runChannels({ channels, ledgers, data, now: now + 5 * 60e3, render: async () => Buffer.from('png'), log: () => {} });
+  assert.ok(xTried);
+  assert.deepEqual(again.changed, ['X']);
+  assert.equal(ledgers.Discord.posts.length, 1, 'Discord not posted twice');
+});
+
+test('Discord webhook request carries the text, the image and no pings', async () => {
+  const { sendDiscord, discordText } = await import('../scripts/x/run.mjs');
+  const post = P.nbaTonight(nba, at('2026-12-20T19:30:00Z'));
+  assert.doesNotMatch(discordText(post), /#NBA/);
+  assert.match(discordText(post), /<https:\/\/www\.thesliplab\.com\/results\.html>$/);
+  let url, form;
+  const id = await sendDiscord(post, Buffer.from('png'), { DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/abc' }, async (u, init) => { url = u; form = init.body; return { ok: true, json: async () => ({ id: 'm9' }) }; });
+  assert.equal(id, 'm9');
+  assert.equal(url, 'https://discord.com/api/webhooks/1/abc?wait=true');
+  const payload = JSON.parse(form.get('payload_json'));
+  assert.deepEqual(payload.allowed_mentions, { parse: [] });
+  assert.equal(form.get('files[0]').type, 'image/png');
+  await assert.rejects(sendDiscord(post, Buffer.from('png'), { DISCORD_WEBHOOK_URL: 'https://evil.example/hook' }), /not a Discord webhook/);
+});

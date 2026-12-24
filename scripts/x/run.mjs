@@ -86,43 +86,89 @@ async function send(post, png) {
   return data.id;
 }
 
-async function main() {
-  const now = Date.now();
-  const dry = /^(1|true|yes)$/i.test(process.env.X_DRY_RUN || '');
-  const ledgerUrl = new URL('data/x/ledger.json', root);
-  const ledger = await readJson('data/x/ledger.json', { schemaVersion: 1, posts: [] });
-  const data = await loadData(ledger, now);
-  let post = choosePost({ ledger, data, now });
-  if (!post && dry) {
-    // Preview: the first post that would go out in the next 24 hours on today's data.
-    for (let t = now + 15 * 60_000; !post && t < now + 86_400_000; t += 15 * 60_000) post = choosePost({ ledger, data, now: t });
-    if (post) console.log('X_DRY_RUN: nothing due now; previewing the next post due today');
-  }
-  if (!post) { console.log('X: nothing due'); return; }
+// Discord: the same post and image, sent to a channel through a webhook
+// (DISCORD_WEBHOOK_URL). Discord allows links, so it adds the track record link.
+export function discordText(post) {
+  return `${post.text.replace(/\n\n#\w+$/, '')}\n\nEvery pick, graded: <https://www.thesliplab.com/results.html>`;
+}
+
+export async function sendDiscord(post, png, env = process.env, fetcher = fetch) {
+  const url = String(env.DISCORD_WEBHOOK_URL || '');
+  if (!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(url)) throw new Error('DISCORD_WEBHOOK_URL is not a Discord webhook URL');
+  const form = new FormData();
+  form.append('payload_json', JSON.stringify({ content: discordText(post), allowed_mentions: { parse: [] }, attachments: [{ id: 0, filename: 'the-slip-lab.png', description: post.image.title }] }));
+  form.append('files[0]', new Blob([png], { type: 'image/png' }), 'the-slip-lab.png');
+  const response = await fetcher(`${url}${url.includes('?') ? '&' : '?'}wait=true`, { method: 'POST', body: form });
+  if (!response.ok) throw new Error(`Discord answered ${response.status}`);
+  return (await response.json()).id;
+}
+
+async function sendX(post, png) {
   // Long player names can push a post over the limit: drop the hashtag first.
-  if (P.xLength(post.text) > 280) post.text = post.text.replace(/\n\n#\w+$/, '');
+  if (P.xLength(post.text) > 280) post = { ...post, text: post.text.replace(/\n\n#\w+$/, '') };
   if (P.xLength(post.text) > 280) throw new Error(`${post.id} is too long for X (${P.xLength(post.text)})`);
-  const png = await renderCard(post.image);
-  console.log(`X: ${post.id} (${post.text.length} chars)\n${post.text}`);
-  if (dry) {
-    await fs.mkdir(new URL('tmp/x/', root), { recursive: true });
-    await fs.writeFile(new URL(`tmp/x/${post.id.replace(/:/g, '_')}.png`, root), png);
-    console.log('X_DRY_RUN: not posted');
-    return;
-  }
-  let tweetId;
-  try { tweetId = await send(post, png); }
+  try { return await send(post, png); }
   catch (error) {
     // Posted on an earlier run whose ledger commit failed: record it, don't retry forever.
     if (!/duplicate/i.test(JSON.stringify(error.data || error.message))) throw error;
     console.log('X: already posted (duplicate), recording it');
-    tweetId = null;
+    return null;
   }
-  const { image, ...rest } = post;
-  ledger.posts.push({ ...rest, tweetId, postedAt: new Date(now).toISOString() });
+}
+
+// Each channel keeps its own ledger and posts on its own: if X is down or out
+// of credits, Discord still gets the post, and the other way round.
+export const CHANNELS = [
+  { name: 'X', key: 'tweetId', ledger: 'data/x/ledger.json', enabled: env => ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET'].every(k => env[k]), send: (post, png) => sendX(post, png) },
+  { name: 'Discord', key: 'discordId', ledger: 'data/x/discord-ledger.json', enabled: env => Boolean(env.DISCORD_WEBHOOK_URL), send: (post, png) => sendDiscord(post, png) }
+];
+
+export async function runChannels({ channels, ledgers, data, now, render, log = console.log }) {
+  const failures = [], changed = [];
+  for (const channel of channels) {
+    const ledger = ledgers[channel.name];
+    const post = choosePost({ ledger, data, now });
+    if (!post) { log(`${channel.name}: nothing due`); continue; }
+    try {
+      const png = await render(post.image);
+      const id = await channel.send(channel.name === 'X' ? post : { ...post, quote: undefined }, png);
+      const { image, quote, ...rest } = post;
+      ledger.posts.push({ ...rest, ...(channel.name === 'X' && quote ? { quote } : {}), [channel.key]: id, postedAt: new Date(now).toISOString() });
+      changed.push(channel.name);
+      log(`${channel.name}: posted ${post.id}`);
+    } catch (error) {
+      failures.push(`${channel.name}: ${error.message}`);
+      log(`${channel.name}: failed ${post.id}: ${error.message}`);
+    }
+  }
+  return { changed, failures };
+}
+
+async function main() {
+  const now = Date.now();
+  const env = process.env;
+  const dry = /^(1|true|yes)$/i.test(env.X_DRY_RUN || '');
+  const empty = () => ({ schemaVersion: 1, posts: [] });
+  const ledgers = Object.fromEntries(await Promise.all(CHANNELS.map(async c => [c.name, await readJson(c.ledger, empty())])));
+  const data = await loadData({ posts: Object.values(ledgers).flatMap(l => l.posts) }, now);
+  if (dry) {
+    const ledger = ledgers.X;
+    let post = choosePost({ ledger, data, now });
+    // Preview: the first post that would go out in the next 24 hours on today's data.
+    for (let t = now + 15 * 60_000; !post && t < now + 86_400_000; t += 15 * 60_000) post = choosePost({ ledger, data, now: t });
+    if (!post) { console.log('X_DRY_RUN: nothing due today'); return; }
+    const png = await renderCard(post.image);
+    await fs.mkdir(new URL('tmp/x/', root), { recursive: true });
+    await fs.writeFile(new URL(`tmp/x/${post.id.replace(/:/g, '_')}.png`, root), png);
+    console.log(`X_DRY_RUN preview: ${post.id}\n${post.text}\n\nDiscord version:\n${discordText(post)}\n\nNot posted.`);
+    return;
+  }
+  const channels = CHANNELS.filter(c => c.enabled(env));
+  if (!channels.length) throw new Error('No channel is set up (X keys or DISCORD_WEBHOOK_URL)');
+  const { changed, failures } = await runChannels({ channels, ledgers, data, now, render: renderCard });
   await fs.mkdir(new URL('data/x/', root), { recursive: true });
-  await fs.writeFile(ledgerUrl, `${JSON.stringify(ledger, null, 1)}\n`);
-  console.log(`X: posted https://x.com/TheSlip_Lab/status/${tweetId}`);
+  for (const c of channels.filter(c => changed.includes(c.name))) await fs.writeFile(new URL(c.ledger, root), `${JSON.stringify(ledgers[c.name], null, 1)}\n`);
+  if (failures.length) { console.error(failures.join('\n')); process.exitCode = 1; }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
