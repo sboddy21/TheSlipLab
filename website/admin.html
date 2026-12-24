@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signup funnel · The Slip Lab</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/admin.js"></script>
+</head>
+<body data-page="admin">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-page">
+  <tsl-topbar active=""></tsl-topbar>
+
+  <main id="main" class="tsl-stack">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta">Private: site owner only</p>
+        <h1 class="tsl-h1">Signup funnel</h1>
+      </div>
+      <span class="tsl-badge" id="updatedBadge">Loading…</span>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <section class="tsl-card tsl-stack" id="report" hidden>
+      <p class="tsl-text" id="dropLine"></p>
+      <div class="tsl-table-wrap">
+        <table class="tsl-table">
+          <caption class="tsl-sr-only">Every account, step by step</caption>
+          <thead><tr><th scope="col">Step</th><th scope="col" class="tsl-cell-num">People</th><th scope="col" class="tsl-cell-num">Of signups</th><th scope="col" class="tsl-cell-num">From step before</th></tr></thead>
+          <tbody id="steps"></tbody>
+        </table>
+      </div>
+      <p class="tsl-fine" id="extras"></p>
+    </section>
+
+    <section class="tsl-card tsl-stack" id="weeksCard" hidden>
+      <h2 class="tsl-h3">By the week people signed up</h2>
+      <div class="tsl-table-wrap">
+        <table class="tsl-table">
+          <caption class="tsl-sr-only">Funnel by signup week</caption>
+          <thead id="weeksHead"></thead>
+          <tbody id="weeks"></tbody>
+        </table>
+      </div>
+      <p class="tsl-fine">"Came back" means they signed in again more than a day after signing up. Checkouts cover the last 120 days. Counts only, no names or emails.</p>
+    </section>
+  </main>
+
+  <tsl-footer></tsl-footer>
+</div>
+</body>
+</html>
