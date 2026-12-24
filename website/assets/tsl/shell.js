@@ -107,6 +107,8 @@ class TslFooter extends HTMLElement {
         el('a', { href: DISCORD_INVITE, rel: 'noopener', target: '_blank', text: 'Discord' }),
         el('a', { href: '/how-to-use.html', text: 'How to use' }),
         el('a', { href: '/disclaimer.html', text: 'Disclaimer' }),
+        el('a', { href: '/terms.html', text: 'Terms' }),
+        el('a', { href: '/privacy.html', text: 'Privacy' }),
         el('a', { href: '/account.html', text: 'My account' })
       ])
     ]));
