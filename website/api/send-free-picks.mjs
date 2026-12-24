@@ -1,5 +1,5 @@
 // Sends the daily free picks: the push alert to every device that turned it on,
-// then the opt-in email. Called by Vercel Cron once a day (vercel.json) with
+// then the opt-in email (and any welcome emails still owed). Called by Vercel Cron once a day (vercel.json) with
 // "Authorization: Bearer <CRON_SECRET>"; refuses anything else.
 // Vercel env: CRON_SECRET and the existing Supabase/data-key settings; for the
 // email RESEND_API_KEY and EMAIL_POSTAL_ADDRESS (your mailing address, required
@@ -11,6 +11,7 @@ import { currentFreePicks } from './free-picks.mjs';
 import { supabaseConfig } from './member-data.mjs';
 import { recipients, renderEmail, subject, unsubscribeUrl } from '../lib/free-picks-email.mjs';
 import { sendPush } from '../lib/web-push.mjs';
+import { sendWelcomes } from './welcome-email.mjs';
 
 const FROM = 'The Slip Lab <picks@thesliplab.com>';
 const BATCH = 100;
@@ -85,6 +86,9 @@ export default async function handler(request, response) {
     supabase('/rest/v1/member_preferences?select=user_id,email_frequency,communication_consent', config),
     supabase('/rest/v1/user_subscriptions?status=in.(active,trialing)&select=user_id', config)
   ]);
+  // Catch-up for anyone who confirmed in the last few days without the
+  // welcome landing sending theirs (it never sends twice).
+  const welcome = await sendWelcomes(users, { config, preferences, subscribers }).catch(error => ({ error: error.message }));
   const list = recipients({ users, preferences, subscribers });
   let sent = 0;
   for (let i = 0; i < list.length; i += BATCH) {
@@ -103,5 +107,5 @@ export default async function handler(request, response) {
     if (!result.ok) return response.status(502).json({ error: `Resend answered ${result.status}`, alerts, sent, details: (await result.text()).slice(0, 300) });
     sent += emails.length;
   }
-  return response.status(200).json({ date: free.date, picks: free.picks.length, alerts, email: { sent } });
+  return response.status(200).json({ date: free.date, picks: free.picks.length, alerts, welcome, email: { sent } });
 }

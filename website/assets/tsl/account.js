@@ -263,7 +263,7 @@ async function loadSettings() {
   window.TSLAccount.referralSummary().then(summary => {
     $('referralLink').value = summary.code ? `${window.location.origin}/account.html?ref=${encodeURIComponent(summary.code)}` : 'Not available yet';
     const subscribed = summary.referrals.filter(item => item.status === 'subscribed').length;
-    $('referralStats').textContent = `${summary.referrals.length} joined · ${subscribed} subscribed${summary.code ? ` · code ${summary.code}` : ''}`;
+    $('referralStats').textContent = `${summary.referrals.length} joined · ${subscribed} subscribed · $${subscribed * 5} in credit earned${summary.code ? ` · code ${summary.code}` : ''}`;
   }).catch(error => say($('referralMessage'), error.message, 'error'));
 }
 

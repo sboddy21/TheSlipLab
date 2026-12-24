@@ -1,3 +1,5 @@
+import { customerForCheckout } from "../lib/referrals.mjs";
+
 function firstAvailable(names) {
   return names.map(name => process.env[name]).find(Boolean) || "";
 }
@@ -91,7 +93,6 @@ async function createStripeCheckoutSession({ user, request, returnTo, plan }) {
   const body = new URLSearchParams({
     mode: "subscription",
     client_reference_id: user.id,
-    customer_email: user.email || "",
     success_url: `${origin}/account.html?checkout=success&redirect=${successReturn}`,
     cancel_url: `${origin}/account.html?checkout=cancelled&plan=${encodeURIComponent(plan)}&redirect=${successReturn}`,
     "line_items[0][price]": priceId,
@@ -106,6 +107,12 @@ async function createStripeCheckoutSession({ user, request, returnTo, plan }) {
     expires_at: String(Math.floor(Date.now() / 1000) + 60 * 60),
     "after_expiration[recovery][enabled]": "true"
   });
+  // Check out as their existing Stripe customer when they have one (or one
+  // made now with referral credit), so credit comes off the bill; otherwise
+  // by email as before. A lookup failure never blocks checkout.
+  const customer = await customerForCheckout(user, { config: supabaseConfig(), stripeKey: secretKey }).catch(() => null);
+  if (customer) body.set("customer", customer);
+  else body.set("customer_email", user.email || "");
 
   const stripeResponse = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST",

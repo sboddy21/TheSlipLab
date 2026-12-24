@@ -27,6 +27,15 @@ export function optedIn(preferences, user) {
   return user?.user_metadata?.free_picks_email === true;
 }
 
+// Asks the server for the one-time welcome email. It checks everything itself
+// (confirmed, opted in, not sent before), so calling it twice is harmless.
+async function requestWelcome() {
+  try {
+    const token = await account().accessToken();
+    if (token) await fetch('/api/welcome-email', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  } catch { /* the daily job catches anyone missed */ }
+}
+
 async function loadPicks() {
   const token = await account().accessToken();
   const response = await fetch('/api/free-picks', { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } });
@@ -60,6 +69,7 @@ async function wireEmail(session) {
         notifyModelMoves: prefs.notify_model_moves ?? true, notifyResults: prefs.notify_results ?? true,
         emailFrequency: box.checked ? 'daily' : 'off', communicationConsent: box.checked
       });
+      if (box.checked) requestWelcome();
       message.textContent = box.checked ? "You're in. The free picks arrive every afternoon." : 'Done. No more free-picks emails.';
       message.className = 'tsl-msg tsl-msg--good tsl-mt-1';
     } catch {
@@ -79,6 +89,7 @@ async function show(session) {
   $('signedIn').hidden = !session?.user;
   if (!session?.user) { $('statusBadge').textContent = 'Free with an account'; return; }
   if (new URLSearchParams(location.search).has('welcome')) $('welcome').textContent = "Welcome to The Slip Lab. Here are today's free picks: the strongest pick in each sport, straight from the member boards.";
+  if (new URLSearchParams(location.search).has('welcome')) requestWelcome();
   wireEmail(session);
   try { render(await loadPicks()); }
   catch (error) { $('skeleton').hidden = true; setNotice({ kind: 'warn', title: 'Free picks unavailable. ', text: error.message }); }

@@ -1,3 +1,4 @@
+import { rewardReferral } from "../lib/referrals.mjs";
 import crypto from "node:crypto";
 
 export const config = {
@@ -120,15 +121,10 @@ async function upsertSubscription(row) {
   if (!response.ok) throw new Error("Subscription database update failed");
 }
 
+// The referrer's reward (lib/referrals.mjs) is only for a paying subscription.
 async function markReferralConversion(userId, status) {
-  if (!userId || !["active", "trialing"].includes(status)) return;
-  const { url, serviceKey } = supabaseConfig();
-  const response = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/referrals?referred_user_id=eq.${encodeURIComponent(userId)}&status=eq.joined`, {
-    method: "PATCH",
-    headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json", Prefer: "return=minimal" },
-    body: JSON.stringify({ status: "subscribed", converted_at: new Date().toISOString() })
-  });
-  if (!response.ok) throw new Error("Referral conversion update failed");
+  if (!userId || status !== "active") return;
+  await rewardReferral(userId, { config: supabaseConfig(), stripeKey: firstAvailable(["STRIPE_SECRET_KEY"]) });
 }
 
 async function rowFromSubscription(subscription) {
