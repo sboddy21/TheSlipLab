@@ -68,6 +68,15 @@ const discordButton = (extra = '') => el('a', {
   class: `tsl-btn tsl-btn--discord${extra ? ` ${extra}` : ''}`, href: DISCORD_INVITE, rel: 'noopener', target: '_blank', 'aria-label': 'Join the Discord'
 }, [el('span', { class: 'tsl-wide-only', text: 'Join the Discord' }), el('span', { class: 'tsl-narrow-only', text: 'Discord' })]);
 
+// "Get the app" in every menu. Opens the install sheet (below); hidden when
+// the site is already running as the installed app.
+const appLink = () => {
+  if (isInstalledApp()) return null;
+  const link = el('button', { class: 'tsl-navlink tsl-navlink--button', type: 'button', text: 'Get the app' });
+  link.addEventListener('click', () => openAppSheet({ manual: true }));
+  return link;
+};
+
 class TslTopbar extends HTMLElement {
   connectedCallback() {
     if (this.dataset.ready) return;
@@ -75,7 +84,7 @@ class TslTopbar extends HTMLElement {
     const active = this.getAttribute('active');
     this.replaceChildren(el('header', { class: 'tsl-topbar' }, [
       brand(),
-      el('nav', { class: 'tsl-topbar__nav', 'aria-label': 'Main' }, PUBLIC_LINKS.map(link => navLink(link, active))),
+      el('nav', { class: 'tsl-topbar__nav', 'aria-label': 'Main' }, [...PUBLIC_LINKS.map(link => navLink(link, active)), appLink()]),
       el('div', { class: 'tsl-topbar__actions' }, [
         discordButton(),
         el('a', { class: 'tsl-btn', href: '/account.html', text: 'Sign in', 'data-tsl-account-link': '' }),
@@ -98,6 +107,7 @@ class TslSidebar extends HTMLElement {
       ...sports.map(sport => navLink(sport, active)),
       el('div', { class: 'tsl-sidebar__group tsl-label', text: 'You' }),
       ...MEMBER_LINKS.map(link => navLink(link, active)),
+      appLink(),
       el('div', { class: 'tsl-sidebar__group tsl-label', text: 'Community' }),
       el('p', { class: 'tsl-sidebar__note', text: 'Picks, lines and graded recaps all day, plus chat.' }),
       discordButton('tsl-sidebar__cta')
@@ -196,4 +206,68 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && window.isSe
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); window.__tslInstallPrompt = event; window.dispatchEvent(new Event('tsl-install-ready')); });
+}
+
+// ── Install sheet ────────────────────────────────────────────────────────────
+// A small panel at the bottom of the screen offering the app. It opens by
+// itself once on phones and tablets (a few seconds after the page loads, never
+// on the account or admin pages), and any time from "Get the app" in the menu.
+// "Not now" hides the automatic one for two weeks. Never shown inside the app.
+const SHEET_SNOOZE_KEY = 'tsl_app_sheet_snoozed_until';
+const SHEET_SNOOZE_MS = 14 * 86400e3;
+export function isInstalledApp(win = (typeof window !== 'undefined' ? window : null)) {
+  return Boolean(win && (win.matchMedia?.('(display-mode: standalone)').matches || win.navigator?.standalone));
+}
+const onIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const onPhone = () => Boolean(window.matchMedia?.('(pointer: coarse)').matches) && Math.min(screen.width, screen.height) < 900;
+const snoozed = () => { try { return Number(localStorage.getItem(SHEET_SNOOZE_KEY) || 0) > Date.now(); } catch { return false; } };
+const snooze = () => { try { localStorage.setItem(SHEET_SNOOZE_KEY, String(Date.now() + SHEET_SNOOZE_MS)); } catch { /* private mode */ } };
+
+// What the sheet says on this device.
+export function sheetContent({ ios, canPrompt, phone }) {
+  if (canPrompt) return { mode: 'install', text: 'Put The Slip Lab on your home screen. It opens like an app, and can alert you when the free picks are up.' };
+  if (ios) return { mode: 'ios', text: 'Put The Slip Lab on your home screen. It opens like an app, and can alert you when the free picks are up.', steps: ['Tap the Share button in Safari (the square with an arrow). On newer iPhones it\'s inside the ••• menu.', 'Scroll down and tap "Add to Home Screen", then "Add".', 'Open it from your home screen, then turn on alerts on the Free picks page.'] };
+  if (phone) return { mode: 'other', text: 'Open your browser menu and choose "Add to Home screen" or "Install app". It opens like an app, and can alert you when the free picks are up.' };
+  return { mode: 'desktop', text: 'The app is made for your phone. Open thesliplab.com on your phone and tap "Get the app" in the menu. On a computer, Chrome and Edge show an install icon in the address bar.' };
+}
+
+let sheet = null;
+export function openAppSheet({ manual = false } = {}) {
+  if (isInstalledApp() || (sheet && !sheet.hidden)) return;
+  const content = sheetContent({ ios: onIOS(), canPrompt: Boolean(window.__tslInstallPrompt), phone: onPhone() });
+  sheet?.remove();
+  const close = el('button', { class: 'tsl-btn', type: 'button', text: content.mode === 'install' ? 'Not now' : 'Got it' });
+  const actions = [];
+  if (content.mode === 'install') {
+    const install = el('button', { class: 'tsl-btn tsl-btn--primary', type: 'button', text: 'Install the app' });
+    install.addEventListener('click', async () => {
+      const prompt = window.__tslInstallPrompt;
+      window.__tslInstallPrompt = null;
+      sheet.hidden = true;
+      if (prompt) { await prompt.prompt(); snooze(); }
+    });
+    actions.push(install);
+  }
+  actions.push(close);
+  sheet = el('aside', { class: 'tsl-sheet', role: 'dialog', 'aria-labelledby': 'tslSheetTitle' }, [
+    el('div', { class: 'tsl-sheet__head' }, [
+      el('span', { class: 'tsl-brand__mark', 'aria-hidden': 'true', text: 'SL' }),
+      el('h2', { class: 'tsl-h3', id: 'tslSheetTitle', text: 'Get The Slip Lab app' })
+    ]),
+    el('p', { class: 'tsl-text', text: content.text }),
+    content.steps ? el('ol', { class: 'tsl-sheet__steps' }, content.steps.map(step => el('li', { text: step }))) : null,
+    el('div', { class: 'tsl-row' }, actions)
+  ]);
+  close.addEventListener('click', () => { sheet.hidden = true; if (!manual) snooze(); });
+  document.body.append(sheet);
+  if (manual) close.focus({ preventScroll: true });
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const page = document.body?.dataset?.page || '';
+  const autoOpen = () => {
+    if (isInstalledApp() || snoozed() || !onPhone() || ['account', 'admin'].includes(page)) return;
+    openAppSheet();
+  };
+  window.addEventListener('load', () => setTimeout(autoOpen, 4000));
 }

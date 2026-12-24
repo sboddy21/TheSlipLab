@@ -166,6 +166,14 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-sidebar .tsl-navlink { font-size: 15px; color: var(--tsl-ink); justify-content: space-between; }
 .tsl-sidebar .tsl-navlink[aria-current="page"] { color: var(--tsl-accent); }
 .tsl-narrow-only { display: none; }
+.tsl-navlink--button { border: 0; background: none; font-family: inherit; cursor: pointer; text-align: left; }
+.tsl-sheet { position: fixed; z-index: 50; left: 12px; right: 12px; bottom: 12px; margin: 0 auto; max-width: 460px; background: var(--tsl-surface); border-radius: var(--tsl-radius-lg); padding: 20px; box-shadow: 0 12px 40px rgba(21, 26, 38, .22); display: flex; flex-direction: column; gap: 12px; animation: tsl-sheet-in .25s ease-out; }
+.tsl-sheet[hidden] { display: none; }
+.tsl-sheet__head { display: flex; align-items: center; gap: 10px; }
+.tsl-sheet__head .tsl-brand__mark { font-weight: 700; flex: none; }
+.tsl-sheet__steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; color: var(--tsl-ink-2); }
+@keyframes tsl-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tsl-sheet { animation: none; } }
 .tsl-btn--discord, a.tsl-btn--discord { background: #4752C4; color: #FFFFFF; }
 .tsl-btn--discord:hover, a.tsl-btn--discord:hover { background: #3C45A5; color: #FFFFFF; filter: none; }
 .tsl-wide-only { white-space: pre; }
