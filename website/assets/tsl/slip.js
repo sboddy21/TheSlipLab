@@ -6,7 +6,7 @@ import { share } from './share.js';
 import { combine, MAX_LEGS, pctText } from '../../lib/slip.mjs';
 
 const account = () => window.TSLAccount;
-let legs = [], slip = [], sport = 'All', query = '';
+let legs = [], slip = [], sport = 'All', query = '', signedIn = false;
 
 async function load() {
   let token = null;
@@ -92,9 +92,23 @@ function renderSlip() {
     catch { shareBtn.textContent = 'Couldn’t make the image'; }
     setTimeout(() => { shareBtn.textContent = 'Share this slip'; shareBtn.disabled = false; }, 4000);
   });
+  const save = signedIn
+    ? el('button', { class: 'tsl-btn', type: 'button', text: 'Save to my record' })
+    : el('a', { class: 'tsl-btn', href: '/account.html?redirect=/slip.html', text: 'Sign in to save' });
+  if (signedIn) save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      const token = await account()?.accessToken?.();
+      const response = await fetch('/api/my-slips', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ legs: slip.map(p => ({ id: p.id, side: p.side })) }) });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "That didn't save. Please try again.");
+      setNotice({ kind: 'good', title: 'Saved. ', text: "It's graded after the games.", link: { href: '/my-record.html', label: 'See my record' } });
+      save.textContent = 'Saved ✓';
+    } catch (error) { setNotice({ kind: 'warn', title: 'Not saved. ', text: error.message }); save.disabled = false; }
+  });
   const clear = el('button', { class: 'tsl-btn', type: 'button', text: 'Clear' });
   clear.addEventListener('click', () => { slip = []; renderLegs(); renderSlip(); });
-  $('slipActions').replaceChildren(shareBtn, clear);
+  $('slipActions').replaceChildren(shareBtn, save, clear);
 }
 
 let loading = null;
@@ -102,6 +116,7 @@ let loading = null;
 function start() {
   loading ??= load().then(data => {
     legs = data.legs;
+    signedIn = data.signedIn;
     $('skeleton').hidden = true;
     $('memberNote').hidden = data.member;
     const ids = new Set(legs.map(l => l.id));

@@ -61,7 +61,7 @@ export function parseFinals(payload) {
   return out;
 }
 
-async function gradingSources(dates, readerFactory, fetcher) {
+export async function gradingSources(dates, readerFactory, fetcher) {
   const read = readerFactory();
   const safe = p => Promise.resolve().then(p).catch(() => null);
   const finals = new Map();

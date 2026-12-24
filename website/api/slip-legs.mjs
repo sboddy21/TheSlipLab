@@ -4,13 +4,13 @@
 import { createReleaseBackedPublishedDataReader } from '../lib/published-data-core.mjs';
 import { loadNhlLiveBoard } from '../lib/nhl-live.mjs';
 import { loadNcaamLiveBoard } from '../lib/ncaam-live.mjs';
-import { buildLegs, FREE_PER_SPORT, MAX_LEGS } from '../lib/slip.mjs';
+import { buildLegs, FREE_PER_SPORT, MAX_LEGS, publicLeg } from '../lib/slip.mjs';
 import { activeSubscription, authenticatedUser } from './member-data.mjs';
 
 const CACHE_MS = 2 * 60e3;
 let cached = null;
 
-async function sources(now, readerFactory) {
+export async function sources(now, readerFactory = createReleaseBackedPublishedDataReader) {
   if (cached && now - cached.at < CACHE_MS && now >= cached.at) return cached.data;
   const read = readerFactory();
   const safe = p => Promise.resolve().then(p).catch(() => null);
@@ -31,7 +31,7 @@ export function createSlipLegsHandler({ readerFactory = createReleaseBackedPubli
       const user = await userFn(request).catch(() => null);
       const member = user?.id ? await memberFn(user.id).catch(() => false) : false;
       const legs = buildLegs({ ...(await sources(now, readerFactory)), now, full: Boolean(member) });
-      return response.status(200).json({ legs, member: Boolean(member), signedIn: Boolean(user?.id), freePerSport: FREE_PER_SPORT, maxLegs: MAX_LEGS });
+      return response.status(200).json({ legs: legs.map(publicLeg), member: Boolean(member), signedIn: Boolean(user?.id), freePerSport: FREE_PER_SPORT, maxLegs: MAX_LEGS });
     } catch {
       return response.status(503).json({ error: 'The slip builder is unavailable right now' });
     }

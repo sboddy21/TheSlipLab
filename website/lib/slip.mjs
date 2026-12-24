@@ -23,6 +23,7 @@ function nbaLegs(page, now) {
       if (line === null || proj === null) continue;
       const over = chanceOver(line, proj, d);
       out.push({ id: `nba:${p.id}:${stat}`, sport: 'NBA', title: `${p.name} ${stat}`, matchup: `${p.team} vs ${p.opponent}`, game: `nba:${p.gameId}`, start: open.get(String(p.gameId)).start,
+        grade: { kind: 'nba_prop', date: page.date, gameId: String(p.gameId), playerId: String(p.id), stat, line },
         sides: [{ value: 'over', label: `Over ${line}`, chance: r3(over) }, { value: 'under', label: `Under ${line}`, chance: r3(1 - over) }] });
     }
   }
@@ -34,6 +35,7 @@ function nhlLegs(board, now) {
   const open = new Map((board.games || []).filter(g => g.state === 'FUT' && Date.parse(g.startTimeUTC) > now).map(g => [String(g.gameId), g]));
   return (board.players || []).filter(p => open.has(String(p.gameId)) && num(p.goalProbability) !== null).map(p => ({
     id: `nhl:${p.playerId}:goal`, sport: 'NHL', title: `${p.playerName} to score`, matchup: `${p.team} vs ${p.opponent}`, game: `nhl:${p.gameId}`, start: open.get(String(p.gameId)).startTimeUTC,
+    grade: { kind: 'nhl_goal', gameId: String(p.gameId), playerId: String(p.playerId) },
     sides: [{ value: 'yes', label: 'Scores a goal', chance: r3(p.goalProbability / 100) }]
   }));
 }
@@ -43,6 +45,7 @@ function nflLegs(tdai, now) {
   const today = easternDate(now);
   return (tdai.players || []).filter(p => Date.parse(p.kickoff) > now && easternDate(Date.parse(p.kickoff)) === today && num(p.chance) !== null).map(p => ({
     id: `nfl:${p.id}:td`, sport: 'NFL', title: `${p.name} touchdown`, matchup: `${p.team} vs ${p.opponent}`, game: `nfl:${[p.team, p.opponent].sort().join('-')}`, start: p.kickoff,
+    grade: { kind: 'nfl_td', playerId: String(p.id), team: p.team },
     sides: [{ value: 'yes', label: 'Scores a TD', chance: r3(p.chance / 100) }]
   }));
 }
@@ -53,11 +56,15 @@ function ncaamLegs(board, now) {
   return (board.games || []).filter(g => g.state === 'pre' && Date.parse(g.kickoff) > now && g.prediction?.eligible && num(g.prediction.probability) !== null && g.home && g.away).map(g => {
     const p = g.prediction.probability, home = g.prediction.side === 'home' ? p : 1 - p;
     return { id: `ncaam:${g.id}:win`, sport: 'College basketball', title: `${name(g.away)} at ${name(g.home)}`, matchup: 'Winner', game: `ncaam:${g.id}`, start: g.kickoff,
+      grade: { kind: 'ncaam_winner', date: board.date, gameId: String(g.id) },
       sides: [{ value: 'away', label: `${name(g.away)} win`, chance: r3(1 - home) }, { value: 'home', label: `${name(g.home)} win`, chance: r3(home) }] };
   });
 }
 
 const best = leg => Math.max(...leg.sides.map(s => s.chance));
+
+// What the browser gets: everything but the grading keys.
+export const publicLeg = ({ grade, ...leg }) => leg;
 
 // Today's legs, most likely first in each sport. Non-members get the top few
 // per sport; members get everything.
@@ -82,3 +89,44 @@ export function combine(selections = []) {
 }
 
 export const pctText = p => (p === null || p === undefined ? '—' : p >= 0.995 ? '99%+' : p < 0.001 ? 'under 0.1%' : p < 0.1 ? `${(p * 100).toFixed(1)}%` : `${Math.round(p * 100)}%`);
+
+// ------------------------------------------------------------ saved slips
+
+export const SLIP_RESULTS = ['hit', 'miss', 'void'];
+
+// Turns what the browser sent ([{id, side}]) into a slip, using only legs on
+// offer right now (so chances and lines can't be made up). Null if invalid.
+export function slipFromSelection(selection, legs) {
+  if (!Array.isArray(selection) || !selection.length || selection.length > MAX_LEGS) return null;
+  const byId = new Map(legs.map(l => [l.id, l]));
+  const seen = new Set(), out = [];
+  for (const pick of selection) {
+    const leg = byId.get(pick?.id), side = leg?.sides.find(s => s.value === pick?.side);
+    if (!leg || !side || seen.has(leg.id)) return null;
+    seen.add(leg.id);
+    out.push({ id: leg.id, sport: leg.sport, label: `${leg.title}: ${side.label}`, side: side.value, chance: side.chance, game: leg.game, start: leg.start, grade: leg.grade });
+  }
+  return { legs: out, chance: combine(out).chance };
+}
+
+// A slip's result from its legs' results: any miss loses it; legs that
+// couldn't be settled drop out; all left hit = hit; all void = void.
+export function slipResult(legs) {
+  if (legs.some(l => l.result === 'miss')) return 'miss';
+  if (legs.some(l => !l.result)) return null;
+  return legs.every(l => l.result === 'void') ? 'void' : 'hit';
+}
+
+// Record over graded slips: how many hit, against how many the model's
+// chances said should have.
+export function recordSummary(slips) {
+  const done = slips.filter(s => s.result === 'hit' || s.result === 'miss');
+  const legs = slips.flatMap(s => s.legs).filter(l => l.result === 'hit' || l.result === 'miss');
+  return {
+    slips: slips.length, graded: done.length, hits: done.filter(s => s.result === 'hit').length,
+    expected: Math.round(done.reduce((sum, s) => sum + (s.chance || 0), 0) * 10) / 10,
+    legs: legs.length, legHits: legs.filter(l => l.result === 'hit').length,
+    legExpected: Math.round(legs.reduce((sum, l) => sum + l.chance, 0) * 10) / 10,
+    pending: slips.filter(s => !s.result).length
+  };
+}
