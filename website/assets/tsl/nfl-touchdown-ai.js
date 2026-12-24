@@ -1,6 +1,7 @@
 // Touchdown AI. Data: /data/nfl_touchdown_ai.json, built by
 // scripts/nfl/build_nfl_touchdown_ai.mjs from the NFL touchdown board.
 import { $, el, getJson, setNotice, loadProblem, timeET } from './board.js';
+import { shareButton } from './share.js';
 
 export const MAX_AGE_MS = 26 * 3600_000;   // the NFL refresh runs a few times a day
 export const isCurrent = (page, now) => page?.sport === 'NFL' && now - Date.parse(page.generatedAt) <= MAX_AGE_MS;
@@ -31,7 +32,10 @@ function card(p) {
     el('div', { class: 'tsl-td__risks' }, [
       el('p', { class: 'tsl-label', text: 'What could go wrong' }),
       el('ul', { class: 'tsl-risks' }, p.risks.map(r => el('li', { text: r })))
-    ])
+    ]),
+    el('div', { class: 'tsl-share-row' }, shareButton({ kind: 'pick', sport: 'NFL', kicker: `NFL · Touchdown AI · ${timeET(p.kickoff)}`, title: p.name,
+      subtitle: `${p.team} ${p.home ? 'vs' : 'at'} ${p.opponent}`, stat: `${Math.round(p.chance)}%`, statLabel: 'touchdown chance', note: p.headline,
+      footer: 'Saved before kickoff and graded after, misses included.' }))
   ]);
 }
 

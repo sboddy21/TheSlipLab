@@ -2,6 +2,7 @@
 // written by the accuracy check from the same graded numbers each sport page shows.
 import { $, el, getJson } from './board.js';
 import { calibrationChart, isProbabilityTable } from './calibration.js';
+import { shareButton } from './share.js';
 
 export const RECORD_MAX_AGE_MS = 6 * 3600_000; // the accuracy check runs every 2 hours
 
@@ -25,7 +26,10 @@ export function sportCard(sport) {
     ])) : null,
     sport.table?.rows?.length && sport.table.caption ? el('p', { class: 'tsl-fine', text: sport.table.caption }) : null,
     sport.note ? el('p', { class: 'tsl-notice tsl-notice--warn', text: sport.note }) : null,
-    sport.more ? el('p', {}, el('a', { href: sport.more.href, text: `${sport.more.label} →` })) : null
+    sport.more ? el('p', {}, el('a', { href: sport.more.href, text: `${sport.more.label} →` })) : null,
+    el('div', { class: 'tsl-share-row' }, shareButton({ kind: 'record', sport: sport.name, kicker: `${sport.name} · track record`, title: `${sport.name}, graded in public`,
+      stat: sport.headline.value, statLabel: sport.headline.label, note: sport.detail, table: isProbabilityTable(sport.table) ? sport.table : null,
+      footer: 'Every pick saved before the game and graded after.' }, 'Share this record'))
   ]);
 }
 

@@ -2,6 +2,7 @@
 // built by website/lib/free-picks.mjs) and the daily-email opt-in, saved in
 // member_preferences like the account page's email settings.
 import { $, el, setNotice } from './board.js';
+import { shareButton } from './share.js';
 
 const account = () => window.TSLAccount;
 
@@ -13,7 +14,10 @@ function card(p, subscribed) {
     el('p', { class: 'tsl-stat__value tsl-stat__value--md tsl-mt-2', text: p.stat }),
     el('p', { class: 'tsl-fine', text: p.statLabel }),
     p.detail ? el('p', { class: 'tsl-text tsl-mt-1', text: p.detail }) : null,
-    el('p', { class: 'tsl-fine tsl-mt-1' }, [el('a', { href: subscribed ? p.page : '/account.html?plan=weekly', text: subscribed ? `Open the ${p.sport} board` : `See the full ${p.sport} board` })])
+    el('div', { class: 'tsl-row tsl-row--between tsl-mt-1' }, [
+      el('a', { class: 'tsl-fine', href: subscribed ? p.page : '/account.html?plan=weekly', text: subscribed ? `Open the ${p.sport} board` : `See the full ${p.sport} board` }),
+      shareButton({ kind: 'pick', sport: p.sport, kicker: `${p.sport} · ${p.startLabel}`, title: p.headline, subtitle: p.matchup, stat: p.stat, statLabel: p.statLabel.toLowerCase(), note: p.detail })
+    ])
   ]);
 }
 
