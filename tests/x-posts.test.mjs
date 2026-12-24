@@ -13,6 +13,7 @@ const at = iso => Date.parse(iso);
 function checkPost(post) {
   assert.ok(P.xLength(post.text) <= 280, `${post.id} is ${P.xLength(post.text)} chars`);
   assert.doesNotMatch(post.text, BANNED);
+  assert.doesNotMatch(post.text, /https?:|\.com\b|thesliplab/i, 'no links in post text (X charges $0.20 instead of $0.015)');
   assert.doesNotMatch(JSON.stringify(post.image), BANNED);
   assert.ok(post.image.rows.length >= 3 && post.image.rows.length <= 5);
   assert.match(cardSvg(post.image), /^<svg[\s\S]*thesliplab\.com[\s\S]*<\/svg>$/);

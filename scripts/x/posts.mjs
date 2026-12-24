@@ -8,6 +8,8 @@
 
 import { topScorers } from '../nfl/build_nfl_touchdown_ai.mjs';
 
+// Post text never contains a link: X charges about 13x more for a post with a
+// URL and shows it to fewer people. The site link lives in the bio and in the image.
 export const SITE = 'thesliplab.com';
 const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const f1 = v => Number(v).toFixed(1);
@@ -82,7 +84,7 @@ export function nbaRecap(posted, history) {
   const line = r => (r.actual === null ? `${r.name}: did not play` : `${r.name}: ${f1(r.projection)} → ${r.actual}`);
   return {
     id: `nba-recap:${posted.date}`, sport: 'NBA', kind: 'recap', date: posted.date,
-    text: `🏀 Last night's top projections, graded\n\n${rows.map(line).join('\n')}\n\nAverage miss: ${f1(miss)} points. Every projection, every night: ${SITE}/nba-results\n\n#NBA`,
+    text: `🏀 Last night's top projections, graded\n\n${rows.map(line).join('\n')}\n\nAverage miss: ${f1(miss)} points. Every projection is graded, misses included.\n\n#NBA`,
     image: { title: 'Last night, graded', subtitle: `NBA scoring projections · ${shortDate(posted.date)}`, columns: ['Projection', 'Actual', 'Miss'],
       rows: rows.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: r.actual === null ? [f1(r.projection), 'DNP', '—'] : [f1(r.projection), String(r.actual), f1(Math.abs(r.projection - r.actual))] })),
       footer: `Average miss ${f1(miss)} points. Misses are posted too.` }
@@ -121,7 +123,7 @@ export function nhlRecap(posted, results) {
   const hits = graded.filter(r => r.scored).length;
   return {
     id: `nhl-recap:${posted.date}`, sport: 'NHL', kind: 'recap', date: posted.date,
-    text: `🏒 Last night's top 5 goal picks: ${hits} of ${graded.length} scored\n\n${out.map(r => `${r.scored === null ? '➖' : r.scored ? '✅' : '❌'} ${r.name} (${pct(r.chance)})`).join('\n')}\n\nFull record: ${SITE}/results\n\n#NHL`,
+    text: `🏒 Last night's top 5 goal picks: ${hits} of ${graded.length} scored\n\n${out.map(r => `${r.scored === null ? '➖' : r.scored ? '✅' : '❌'} ${r.name} (${pct(r.chance)})`).join('\n')}\n\nFull record in bio.\n\n#NHL`,
     image: { title: `${hits} of ${graded.length} scored`, subtitle: `NHL top 5 goal picks · ${shortDate(posted.date)}`, columns: ['Chance', 'Result'],
       rows: out.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: [pct(r.chance), r.scored === null ? 'Did not play' : r.scored ? 'Scored' : 'No goal'], mark: r.scored === null ? null : r.scored })),
       footer: 'Every pick is graded, including the misses.' }
@@ -163,7 +165,7 @@ export function nflRecap(posted, history) {
   const hits = out.filter(r => r.scored).length;
   return {
     id: `nfl-recap:${posted.date}`, sport: 'NFL', kind: 'recap', date: posted.date,
-    text: `🏈 Touchdown AI top 3, graded: ${hits} of ${out.length} scored\n\n${out.map(r => `${r.scored ? '✅' : '❌'} ${r.name} (${pct(r.chance)})`).join('\n')}\n\nFull record: ${SITE}/results\n\n#NFL`,
+    text: `🏈 Touchdown AI top 3, graded: ${hits} of ${out.length} scored\n\n${out.map(r => `${r.scored ? '✅' : '❌'} ${r.name} (${pct(r.chance)})`).join('\n')}\n\nFull record in bio.\n\n#NFL`,
     image: { title: `${hits} of ${out.length} scored`, subtitle: `NFL Touchdown AI top 3 · ${shortDate(posted.date)}`, columns: ['Chance', 'Result'],
       rows: out.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: [pct(r.chance), r.scored ? 'Scored' : 'No TD'], mark: r.scored })),
       footer: 'Every pick is graded, including the misses.' }
@@ -180,7 +182,7 @@ export function weeklyScoreboard(track, now) {
   const date = easternDate(now);
   return {
     id: `weekly:${date}`, sport: 'ALL', kind: 'weekly', date,
-    text: `📊 The Slip Lab scoreboard\n\n${sports.map(s => `${s.sport}: ${s.headline.value} ${s.headline.label.replace(/\s*\(.*\)$/, '').replace(/^(\w+):/, '$1')}`).join('\n')}\n\nSaved before every game, graded after, misses included: ${SITE}/results`,
+    text: `📊 The Slip Lab scoreboard\n\n${sports.map(s => `${s.sport}: ${s.headline.value} ${s.headline.label.replace(/\s*\(.*\)$/, '').replace(/^(\w+):/, '$1')}`).join('\n')}\n\nSaved before every game, graded after, misses included. Full record in bio.`,
     image: { title: 'How our picks are doing', subtitle: `Season to date · ${shortDate(date)}`, columns: ['Result'],
       rows: sports.map(s => ({ name: s.sport, meta: s.headline.label.replace(/^(\w+):/, '$1'), values: [s.headline.value] })),
       footer: 'Saved before the game, graded after. Nothing deleted.' }
