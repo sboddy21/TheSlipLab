@@ -20,7 +20,10 @@ export const SPORTS = [
   { id: 'ncaam', label: 'College basketball', href: '/ncaam.html' },
   { id: 'mlb', label: 'MLB', href: '/mlb.html' },
   { id: 'wnba', label: 'WNBA', href: '/wnba.html' },
-  { id: 'cfb', label: 'College football', href: '/cfb.html' }
+  { id: 'cfb', label: 'College football', href: '/cfb.html' },
+  { id: 'golf', label: 'Golf', href: '/golf.html', note: 'New' },
+  { id: 'soccer', label: 'Soccer', href: '/soccer.html', note: 'New' },
+  { id: 'tennis', label: 'Tennis', href: '/tennis.html', note: 'New' }
 ];
 
 const PUBLIC_LINKS = [
@@ -104,7 +107,7 @@ class TslSidebar extends HTMLElement {
     this.dataset.ready = '1';
     const active = this.getAttribute('active');
     const sports = sportsForNav().filter(sport => sport.inSeason || sport.id === active)
-      .map(sport => ({ ...sport, note: sport.inSeason ? null : 'Offseason' }));
+      .map(sport => ({ ...sport, note: sport.inSeason ? sport.note || null : 'Offseason' }));
     this.replaceChildren(el('nav', { class: 'tsl-sidebar', 'aria-label': 'Main' }, [
       brand(),
       el('div', { class: 'tsl-sidebar__group tsl-label', text: 'Sports' }),

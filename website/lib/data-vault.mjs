@@ -27,7 +27,11 @@ export const PUBLIC_FILES = new Set([
   'nfl_foundation.json',
   'nfl_markets.json',
   'nfl_public_status.json',
-  'track_record.json'
+  'track_record.json',
+  // New sports: free to everyone while they build a public track record.
+  'golf_board.json',
+  'soccer_board.json',
+  'tennis_board.json'
 ]);
 
 export const ENCRYPTED_SUFFIX = '.enc';
