@@ -97,19 +97,45 @@ export const PROVEN = new Set(['NCAAM:moneyline']);
 export const marketKey = p => `${p.sport}:${p.market.startsWith('player_') ? 'props' : p.market}`;
 const provenLabel = keys => (keys.every(k => PROVEN.has(k)) ? 'Proven market: graded all season.' : 'Not yet proven: every pick is graded here tomorrow, wins and misses.');
 
-// NBA player props: projection vs the sportsbook line (the same line shown on the NBA page).
-const PROP_GAP = { points: 2, rebounds: 1.2, assists: 1.2, threes: 0.6 };
+// NBA player props (nba-props-prob1). Comparing the average projection to the
+// line loses: on held-out games that rule hit 49.6%, because these stats are
+// lopsided (a 2.7-three average still misses 2.5 most nights) and books shade
+// lines toward the over. Instead, each pick uses the chance the player finishes
+// over or under the line, from a negative binomial fitted on graded games
+// (variance = dispersion x mean), and posts only above a tuned threshold.
+// Tuned Nov 25 - Dec 8, checked on Dec 9-20 (never seen while tuning):
+//   assists  106-70 (60.2%)   threes 154-127 (54.8%)   rebounds 106-91 (53.8%)
+//   points: 45% on the same check, so points props are not picked; the line wins.
+export const NBA_PROP_MODEL = {
+  version: 'nba-props-prob1',
+  dispersion: { rebounds: 1.71, assists: 1.58, threes: 1.63 },
+  threshold: { rebounds: 0.62, assists: 0.62, threes: 0.58 }
+};
+
+// P(X > line) for a count with this mean and variance = d x mean.
+export function chanceOver(line, mean, d) {
+  const k = Math.floor(line);
+  if (k < 0) return 1;
+  mean = Math.max(mean, 0.05);
+  let cdf = 0;
+  if (d <= 1.02) { let t = Math.exp(-mean); for (let i = 0; i <= k; i++) { if (i) t *= mean / i; cdf += t; } }
+  else { const r = mean / (d - 1), p = r / (r + mean); let t = Math.pow(p, r); for (let i = 0; i <= k; i++) { if (i) t *= ((r + i - 1) / i) * (1 - p); cdf += t; } }
+  return Math.min(1, Math.max(0, 1 - cdf));
+}
+
 export function nbaProps(page, now, limit = 10) {
   if (page?.sport !== 'NBA' || page.date !== easternDate(now) || !(now - Date.parse(page.projectionsAt || page.generatedAt) <= 3 * HOUR)) return [];
   const open = new Map((page.games || []).filter(g => Date.parse(g.start) > now).map(g => [String(g.id), g]));
   const picks = [];
   for (const p of page.players || []) {
     if (!open.has(String(p.gameId)) || p.injury) continue;
-    for (const [stat, gap] of Object.entries(PROP_GAP)) {
+    for (const [stat, d] of Object.entries(NBA_PROP_MODEL.dispersion)) {
       const s = p.stats?.[stat], proj = num(s?.projection), line = num(s?.line);
-      if (proj === null || line === null || Math.abs(proj - line) < gap) continue;
-      picks.push({ sport: 'NBA', market: `player_${stat}`, stat, player: p.name, playerId: String(p.id), team: p.team, opponent: p.opponent,
-        gameId: String(p.gameId), kickoff: open.get(String(p.gameId)).start, date: page.date, side: proj > line ? 'over' : 'under', line, projection: proj, strength: Math.abs(proj - line) / gap });
+      if (proj === null || line === null) continue;
+      const over = chanceOver(line, proj, d), side = over >= 0.5 ? 'over' : 'under', chance = side === 'over' ? over : 1 - over;
+      if (chance < NBA_PROP_MODEL.threshold[stat]) continue;
+      picks.push({ sport: 'NBA', market: `player_${stat}`, stat, player: p.name, playerId: String(p.id), team: p.team, opponent: p.opponent, model: NBA_PROP_MODEL.version,
+        gameId: String(p.gameId), kickoff: open.get(String(p.gameId)).start, date: page.date, side, line, projection: proj, chance: Math.round(chance * 100), strength: chance });
     }
   }
   return picks.sort((a, b) => b.strength - a.strength).slice(0, limit);
@@ -176,7 +202,7 @@ export function cfbPicks(board, games, now, limit = 6) {
 
 const fmt1 = n => (Math.round(n * 10) / 10).toFixed(1);
 export function describePick(p) {
-  if (p.market.startsWith('player_')) return `${p.side === 'over' ? 'Over' : 'Under'} ${p.line} ${p.stat}: ${p.player} (${p.team} vs ${p.opponent}). Projects ${fmt1(p.projection)}`;
+  if (p.market.startsWith('player_')) return `${p.side === 'over' ? 'Over' : 'Under'} ${p.line} ${p.stat}: ${p.player} (${p.team} vs ${p.opponent}). Projects ${fmt1(p.projection)}${p.chance ? `, ${p.chance}% chance` : ''}`;
   const team = p.side === 'home' ? p.home : p.away;
   if (p.market === 'moneyline') return `${team} to win (${p.matchup})${p.price !== null && p.price !== undefined ? ` at ${price(p.price)}` : ''}. ${p.sport === 'NCAAM' ? `Model ${p.projection}%` : `Projected by ${fmt1(p.projection)}`}`;
   if (p.market === 'spread') return `${team} ${spreadText(p.line)} (${p.matchup}). Projected margin ${p.projection > 0 ? `${p.home} by ${fmt1(p.projection)}` : `${p.away} by ${fmt1(-p.projection)}`}`;

@@ -42,19 +42,36 @@ test('long slates split into several messages', () => {
   assert.equal(post.messages.join('').match(/@/g).length, 70);
 });
 
-test('NBA props: projection vs line, biggest gaps first, labeled not yet proven', () => {
-  // The saved board predates lines being attached: give each stat a line 3 below or above the projection.
+test('NBA props: chance-based picks, no points props, labeled not yet proven', () => {
+  // The saved board predates lines being attached: set each line from the projection.
   const page = fx('nba_page.json');
-  page.players.forEach((p, i) => { for (const s of Object.values(p.stats || {})) if (Number.isFinite(s?.projection)) s.line = Math.round((s.projection + (i % 2 ? 3 : -3)) * 2) / 2; });
+  // It also only has points: add rebounds/assists/threes for each player, some far from their line.
+  page.players.forEach((p, i) => {
+    p.stats.points.line = Math.round(p.stats.points.projection) - 6.5; // points far below the line: still never picked
+    p.stats.rebounds = { projection: 6 + (i % 3), line: i % 2 ? 9.5 : 6.5 };
+    p.stats.assists = { projection: 4.2 + (i % 4), line: i % 2 ? 7.5 : 4.5 };
+    p.stats.threes = { projection: 2.1 + (i % 2), line: 2.5 };
+  });
   const picks = M.nbaProps(page, at('2026-12-20T19:30:00Z'));
   assert.ok(picks.length > 0);
+  assert.ok(picks.every(p => p.stat !== 'points'), 'points lines are sharper than the model: never picked');
   for (const p of picks) {
-    assert.equal(p.side, p.projection > p.line ? 'over' : 'under');
-    assert.ok(Math.abs(p.projection - p.line) >= { points: 2, rebounds: 1.2, assists: 1.2, threes: 0.6 }[p.stat]);
+    const over = M.chanceOver(p.line, p.projection, M.NBA_PROP_MODEL.dispersion[p.stat]);
+    assert.equal(p.side, over >= 0.5 ? 'over' : 'under');
+    assert.ok(p.chance / 100 >= M.NBA_PROP_MODEL.threshold[p.stat] - 0.005);
   }
   const post = M.picksPost('NBA', picks, at('2026-12-20T19:30:00Z'));
   assert.match(post.messages[0], /Not yet proven/);
+  assert.match(post.messages[0], /% chance/);
   assert.doesNotMatch(post.messages.join(''), /\b(lock|guaranteed|edge|value)\b/i);
+});
+
+test('chance of going over matches the Poisson and negative binomial math', () => {
+  // Poisson(2.7): P(X > 2.5) = 1 - P(0..2) = 1 - e^-2.7 (1 + 2.7 + 3.645)
+  assert.ok(Math.abs(M.chanceOver(2.5, 2.7, 1) - (1 - Math.exp(-2.7) * (1 + 2.7 + 3.645))) < 1e-9);
+  // A 2.7 average misses 2.5 more often than you'd think once spread is realistic.
+  assert.ok(M.chanceOver(2.5, 2.7, 1.63) < 0.5);
+  assert.ok(M.chanceOver(4.5, 8, 1.58) > 0.8 && M.chanceOver(14.5, 8, 1.58) < 0.05);
 });
 
 test('college basketball winners are the only market labeled proven', () => {
