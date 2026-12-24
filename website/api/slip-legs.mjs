@@ -14,11 +14,11 @@ export async function sources(now, readerFactory = createReleaseBackedPublishedD
   if (cached && now - cached.at < CACHE_MS && now >= cached.at) return cached.data;
   const read = readerFactory();
   const safe = p => Promise.resolve().then(p).catch(() => null);
-  const [nbaPage, nhlBoard, tdai, ncaamBoard] = await Promise.all([
+  const [nbaPage, nhlBoard, tdai, ncaamBoard, nflProps] = await Promise.all([
     safe(() => read('nba_page.json')), safe(() => loadNhlLiveBoard({ now })), safe(() => read('nfl_touchdown_ai.json')),
-    safe(() => loadNcaamLiveBoard(() => read('ncaam_board.json'), { now }))
+    safe(() => loadNcaamLiveBoard(() => read('ncaam_board.json'), { now })), safe(() => read('nfl_props.json'))
   ]);
-  cached = { at: now, data: { nbaPage, nhlBoard, tdai, ncaamBoard } };
+  cached = { at: now, data: { nbaPage, nhlBoard, tdai, ncaamBoard, nflProps } };
   return cached.data;
 }
 

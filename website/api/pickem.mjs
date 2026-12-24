@@ -39,11 +39,11 @@ async function candidates(now, readerFactory) {
   if (candidateCache && now - candidateCache.at < 2 * 60e3) return candidateCache.list;
   const read = readerFactory();
   const safe = p => Promise.resolve().then(p).catch(() => null);
-  const [nbaPage, nhlBoard, tdai, ncaamBoard] = await Promise.all([
+  const [nbaPage, nhlBoard, tdai, ncaamBoard, nflProps] = await Promise.all([
     safe(() => read('nba_page.json')), safe(() => loadNhlLiveBoard({ now })), safe(() => read('nfl_touchdown_ai.json')),
-    safe(() => loadNcaamLiveBoard(() => read('ncaam_board.json'), { now }))
+    safe(() => loadNcaamLiveBoard(() => read('ncaam_board.json'), { now })), safe(() => read('nfl_props.json'))
   ]);
-  const list = P.buildCandidates({ nbaPage, nhlBoard, tdai, ncaamBoard, now });
+  const list = P.buildCandidates({ nbaPage, nhlBoard, tdai, ncaamBoard, nflProps, now });
   candidateCache = { at: now, list };
   return list;
 }
@@ -71,10 +71,10 @@ export async function gradingSources(dates, readerFactory, fetcher) {
     const payload = await safe(async () => { const r = await fetcher(url); if (!r.ok) throw new Error(String(r.status)); return r.json(); });
     for (const [id, f] of parseFinals(payload)) finals.set(id, f);
   }));
-  const [nbaHistory, nhlResults, nflResults] = await Promise.all([
-    safe(() => read('nba_projection_history.json')), safe(() => read('nhl_results.json')), safe(() => read('nfl_results_tracking.json'))
+  const [nbaHistory, nhlResults, nflResults, nflProps] = await Promise.all([
+    safe(() => read('nba_projection_history.json')), safe(() => read('nhl_results.json')), safe(() => read('nfl_results_tracking.json')), safe(() => read('nfl_props.json'))
   ]);
-  return { nbaHistory, nhlResults, nflResults, ncaamFinals: finals };
+  return { nbaHistory, nhlResults, nflResults, nflProps, ncaamFinals: finals };
 }
 
 // ------------------------------------------------------------- maintenance

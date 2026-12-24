@@ -58,7 +58,8 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
   };
   let graded = 0;
   for (const p of ledger.picks.filter(p => !p.result && Date.parse(p.kickoff) < now - 3 * HOUR)) {
-    let result = p.market.startsWith('player_') ? M.gradeProp(p, nbaSnapshot(data.nbaHistory, p.date, p.playerId)) : M.gradeGame(p, (await finals(p.sport, p.date)).get(p.gameId));
+    let result = p.sport === 'NFL' && p.market.startsWith('player_') ? M.gradeNflProp(p, data.nflProps)
+      : p.market.startsWith('player_') ? M.gradeProp(p, nbaSnapshot(data.nbaHistory, p.date, p.playerId)) : M.gradeGame(p, (await finals(p.sport, p.date)).get(p.gameId));
     if (!result && now - Date.parse(p.kickoff) > 48 * HOUR) result = 'void'; // never settled: doesn't count either way
     if (result) { p.result = result; p.gradedAt = new Date(now).toISOString(); graded++; }
   }
@@ -86,7 +87,8 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
       const picks = sport === 'NBA' ? M.nbaProps(data.nbaPage, now)
         : sport === 'NHL' ? M.nhlTotals(data.nhlBoard, now)
         : sport === 'NCAAM' ? M.ncaamPicks(data.ncaamBoard, games, now)
-        : sport === 'CFB' ? M.cfbPicks(data.cfbBoard, games, now) : [];
+        : sport === 'CFB' ? M.cfbPicks(data.cfbBoard, games, now)
+        : sport === 'NFL' ? M.nflProps(data.nflProps, now) : [];
       const post = M.picksPost(sport, picks, now);
       if (post) out.push(post);
     }
@@ -125,7 +127,8 @@ async function main() {
   const ledger = await readJson(LEDGER, { schemaVersion: 1, posts: [], picks: [] });
   const data = {
     nbaPage: await readJson('website/data/nba_page.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
-    nhlBoard: await readJson('website/data/nhl_board.json'), ncaamBoard: await readJson('website/data/ncaam_board.json'), cfbBoard: await readJson('website/data/cfb_board.json')
+    nhlBoard: await readJson('website/data/nhl_board.json'), ncaamBoard: await readJson('website/data/ncaam_board.json'), cfbBoard: await readJson('website/data/cfb_board.json'),
+    nflProps: await readJson('website/data/nfl_props.json')
   };
   const before = JSON.stringify(ledger);
   const result = await runMarkets({ now, ledger, data, events: espnEvents(), finalsNhl: nhlFinals(), send: discordSender(env) });

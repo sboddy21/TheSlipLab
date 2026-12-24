@@ -68,6 +68,31 @@ export function nflStatus(t, game, summary) {
   return { state, detail, progress: `${plural(tds, 'touchdown')}`, settled: tds > 0 ? 'yes' : state === 'final' && found ? 'no' : state === 'final' ? null : null, leading: null };
 }
 
+// One player's stat from an ESPN NFL game summary, for the prop markets.
+const NFL_STAT_PATH = { passingYards: ['passing', 'YDS'], passingTds: ['passing', 'TD'], rushingYards: ['rushing', 'YDS'], receptions: ['receiving', 'REC'], receivingYards: ['receiving', 'YDS'] };
+const NFL_STAT_WORDS = { passingYards: 'passing yards', passingTds: 'passing TDs', rushingYards: 'rushing yards', receptions: 'receptions', receivingYards: 'receiving yards' };
+export function nflStatValue(summary, playerId, market) {
+  const [category, label] = NFL_STAT_PATH[market] || [];
+  let value = 0, found = false;
+  for (const teamBox of summary?.boxscore?.players || []) for (const c of teamBox.statistics || []) {
+    if (c.name !== category) continue;
+    const i = (c.labels || []).indexOf(label);
+    for (const item of c.athletes || []) if (String(item.athlete?.id || '') === String(playerId)) { found = true; value += num(item.stats?.[i]) || 0; }
+  }
+  return { value, found };
+}
+
+export function nflPropStatus(t, game, summary) {
+  if (!game) return null;
+  const state = game.state === 'in' ? 'live' : game.state === 'post' || game.completed ? 'final' : 'pre';
+  if (state === 'pre') return { state, detail: null, progress: null, settled: null, leading: null };
+  const { value, found } = nflStatValue(summary, t.playerId, t.market);
+  let settled = null;
+  if (value > t.line) settled = 'over';
+  else if (state === 'final' && found && value < t.line) settled = 'under';
+  return { state, detail: state === 'final' ? 'Final' : (game.statusDetail || game.status || 'Live'), progress: `${value} ${NFL_STAT_WORDS[t.market]} so far`, settled, leading: null };
+}
+
 export function ncaamStatus(t, board) {
   const game = (board?.games || []).find(g => String(g.id) === String(t.gameId));
   if (!game || game.state === 'pre') return game ? { state: 'pre', detail: null, progress: null, settled: null, leading: null } : null;
@@ -85,6 +110,7 @@ export function questionTrack(q) {
   if (q.kind === 'nhl_goal') return { kind: 'nhl_goal', gameId: g.gameId, playerId: g.playerId };
   if (q.kind === 'nfl_td') return g.team ? { kind: 'nfl_td', playerId: g.playerId, team: g.team } : null;
   if (q.kind === 'ncaam_winner') return { kind: 'ncaam_winner', gameId: g.gameId };
+  if (q.kind === 'nfl_prop') return g.team ? { kind: 'nfl_prop', playerId: g.playerId, team: g.team, market: g.market, line: g.line } : null;
   return null;
 }
 
@@ -99,6 +125,7 @@ export function trackStatus(t, feeds) {
   if (t.kind === 'nba_stat') return nbaStatus(t, feeds.nbaBoxes?.get(String(t.gameId)));
   if (t.kind === 'nfl_td') { const game = nflGameFor(t, feeds.nflGames); return nflStatus(t, game, game ? feeds.nflSummaries?.get(game.gameId) : null); }
   if (t.kind === 'ncaam_winner') return ncaamStatus(t, feeds.ncaamBoard);
+  if (t.kind === 'nfl_prop') { const game = nflGameFor(t, feeds.nflGames); return nflPropStatus(t, game, game ? feeds.nflSummaries?.get(game.gameId) : null); }
   return null;
 }
 

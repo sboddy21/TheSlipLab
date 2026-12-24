@@ -81,6 +81,23 @@ function nflQuestions(tdai, now) {
     });
 }
 
+// NFL player props with a sportsbook line (website/data/nfl_props.json).
+const NFL_PROP_WORDS = { passingYards: 'passing yards', rushingYards: 'rushing yards', receptions: 'receptions', passingTds: 'passing TDs', receivingYards: 'receiving yards' };
+function nflPropQuestions(props, now) {
+  if (props?.sport !== 'NFL' || !fresh(props.generatedAt, now, 12)) return [];
+  const today = easternDate(now), seen = new Set();
+  return (props.rows || []).filter(r => r.line !== null && r.pick && Date.parse(r.kickoff) > now && easternDate(Date.parse(r.kickoff)) === today)
+    .sort((a, b) => b.pickChance - a.pickChance)
+    .filter(r => !seen.has(r.playerId) && seen.add(r.playerId))
+    .map(r => ({
+      id: `nflprop:${today}:${r.gameId}:${r.playerId}:${r.market}`, sport: 'NFL', kind: 'nfl_prop', start: r.kickoff,
+      prompt: `${r.name}: over or under ${r.line} ${NFL_PROP_WORDS[r.market]}?`, matchup: `${r.team} ${r.home ? 'vs' : 'at'} ${r.opponent}`,
+      options: [{ value: 'over', label: `Over ${r.line}` }, { value: 'under', label: `Under ${r.line}` }],
+      model: { pick: r.pick, chance: pct(r.pickChance) },
+      grade: { gameId: String(r.gameId), playerId: String(r.playerId), team: r.team, market: r.market, line: r.line }, rank: r.pickChance
+    }));
+}
+
 function ncaamQuestions(board, now) {
   if (board?.sport !== 'NCAAM' || board.date !== easternDate(now) || !fresh(board.generatedAt, now, 3)) return [];
   const name = t => String(t?.shortName || t?.name || '');
@@ -100,8 +117,8 @@ function ncaamQuestions(board, now) {
 }
 
 // Today's candidates, mixed across sports: one from each in turn, up to MAX.
-export function buildCandidates({ nbaPage, nhlBoard, tdai, ncaamBoard, now = Date.now() }) {
-  const lists = [nflQuestions(tdai, now), nbaQuestions(nbaPage, now), nhlQuestions(nhlBoard, now), ncaamQuestions(ncaamBoard, now)];
+export function buildCandidates({ nbaPage, nhlBoard, tdai, ncaamBoard, nflProps, now = Date.now() }) {
+  const lists = [nflQuestions(tdai, now), nbaQuestions(nbaPage, now), nhlQuestions(nhlBoard, now), ncaamQuestions(ncaamBoard, now), nflPropQuestions(nflProps, now)];
   const out = [];
   for (let round = 0; out.length < MAX_QUESTIONS * 2 && lists.some(l => l[round]); round++) {
     for (const list of lists) if (list[round]) out.push(list[round]);
@@ -173,6 +190,11 @@ export function gradeQuestion(q, sources, now = Date.now()) {
     const done = new Set((sources.nflResults?.games || []).filter(x => x.completed).map(x => String(x.gameId)));
     const rows = (sources.nflResults?.playerResults || []).filter(r => String(r.playerId) === g.playerId && done.has(String(r.gameId)));
     if (rows.length) result = rows.some(r => r.anytimeTouchdown === true) ? 'yes' : 'no';
+  } else if (q.kind === 'nfl_prop') {
+    // The props archive keeps each player's box-score stat once the game is in.
+    const row = (sources.nflProps?.archive || []).find(r => r.id === `${g.gameId}:${g.playerId}:${g.market}`);
+    if (row?.result === 'void') result = 'void';
+    else if (row && row.actual !== undefined && row.actual !== null) result = row.actual === g.line ? 'void' : row.actual > g.line ? 'over' : 'under';
   } else if (q.kind === 'ncaam_winner') {
     const f = sources.ncaamFinals?.get(g.gameId);
     if (f?.canceled) result = 'void';

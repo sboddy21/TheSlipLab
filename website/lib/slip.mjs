@@ -50,6 +50,17 @@ function nflLegs(tdai, now) {
   }));
 }
 
+const NFL_PROP_WORDS = { passingYards: 'passing yards', rushingYards: 'rushing yards', receptions: 'receptions', passingTds: 'passing TDs', receivingYards: 'receiving yards' };
+function nflPropLegs(props, now) {
+  if (props?.sport !== 'NFL' || !fresh(props.generatedAt, now, 12)) return [];
+  return (props.rows || []).filter(r => r.line !== null && r.overChance !== null && Date.parse(r.kickoff) > now).map(r => ({
+    id: `nflprop:${r.gameId}:${r.playerId}:${r.market}`, sport: 'NFL', title: `${r.name} ${NFL_PROP_WORDS[r.market]}`, matchup: `${r.team} ${r.home ? 'vs' : 'at'} ${r.opponent}`,
+    game: `nfl:${[r.team, r.opponent].sort().join('-')}`, start: r.kickoff,
+    grade: { kind: 'nfl_prop', gameId: String(r.gameId), playerId: String(r.playerId), team: r.team, market: r.market, line: r.line },
+    sides: [{ value: 'over', label: `Over ${r.line}`, chance: r3(r.overChance) }, { value: 'under', label: `Under ${r.line}`, chance: r3(1 - r.overChance) }]
+  }));
+}
+
 function ncaamLegs(board, now) {
   if (board?.sport !== 'NCAAM' || board.date !== easternDate(now) || !fresh(board.generatedAt, now, 3)) return [];
   const name = t => String(t?.shortName || t?.name || '');
@@ -68,8 +79,8 @@ export const publicLeg = ({ grade, ...leg }) => leg;
 
 // Today's legs, most likely first in each sport. Non-members get the top few
 // per sport; members get everything.
-export function buildLegs({ nbaPage, nhlBoard, tdai, ncaamBoard, now = Date.now(), full = false }) {
-  const groups = [nflLegs(tdai, now), nbaLegs(nbaPage, now), nhlLegs(nhlBoard, now), ncaamLegs(ncaamBoard, now)];
+export function buildLegs({ nbaPage, nhlBoard, tdai, ncaamBoard, nflProps, now = Date.now(), full = false }) {
+  const groups = [nflLegs(tdai, now), nflPropLegs(nflProps, now), nbaLegs(nbaPage, now), nhlLegs(nhlBoard, now), ncaamLegs(ncaamBoard, now)];
   return groups.flatMap(list => list.sort((a, b) => best(b) - best(a)).slice(0, full ? 400 : FREE_PER_SPORT))
     .map(leg => ({ ...leg, startLabel: easternTime(leg.start) }));
 }

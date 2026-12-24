@@ -31,11 +31,11 @@ export async function gatherFeeds(tracks, { now, readerFactory, fetcher, loaders
   const [nhlBoard, ncaamBoard, nflWorkspace, nbaBoxes] = await Promise.all([
     kinds.has('nhl_goal') ? safe(() => loaders.nhl({ now })) : null,
     kinds.has('ncaam_winner') ? safe(() => loaders.ncaam(() => read('ncaam_board.json'), { now })) : null,
-    kinds.has('nfl_td') ? safe(() => loaders.nfl({ now })) : null,
+    kinds.has('nfl_td') || kinds.has('nfl_prop') ? safe(() => loaders.nfl({ now })) : null,
     Promise.all(nbaIds.map(async id => [id, await safe(() => getJson(`https://cdn.nba.com/static/json/liveData/boxscore/boxscore_${id}.json`, fetcher))]))
   ]);
   const nflGames = nflWorkspace?.games || [];
-  const nflNeeded = [...new Set(started.filter(t => t.track.kind === 'nfl_td').map(t => nflGameFor(t.track, nflGames)).filter(g => g && g.state !== 'pre').map(g => g.gameId))];
+  const nflNeeded = [...new Set(started.filter(t => t.track.kind === 'nfl_td' || t.track.kind === 'nfl_prop').map(t => nflGameFor(t.track, nflGames)).filter(g => g && g.state !== 'pre').map(g => g.gameId))];
   const nflSummaries = new Map(await Promise.all(nflNeeded.map(async id => [id, await safe(() => getJson(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=${id}`, fetcher))])));
   return { nhlBoard, ncaamBoard, nflGames, nflSummaries, nbaBoxes: new Map(nbaBoxes.filter(([, box]) => box)) };
 }

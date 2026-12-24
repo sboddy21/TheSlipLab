@@ -91,7 +91,7 @@ export function linesPost(sport, games, now) {
 
 // --------------------------------------------------------------------- picks
 
-const MARKET_NAMES = { spread: 'Spread', total: 'Total', moneyline: 'Winner', player_points: 'Points', player_rebounds: 'Rebounds', player_assists: 'Assists', player_threes: 'Threes' };
+const MARKET_NAMES = { spread: 'Spread', total: 'Total', moneyline: 'Winner', player_points: 'Points', player_rebounds: 'Rebounds', player_assists: 'Assists', player_threes: 'Threes', player_pass_yds: 'Passing yards', player_rush_yds: 'Rushing yards', player_receptions: 'Receptions', player_pass_tds: 'Passing TDs', player_reception_yds: 'Receiving yards' };
 // Only markets with a strong graded record are "proven"; the rest say so.
 export const PROVEN = new Set(['NCAAM:moneyline']);
 export const marketKey = p => `${p.sport}:${p.market.startsWith('player_') ? 'props' : p.market}`;
@@ -139,6 +139,32 @@ export function nbaProps(page, now, limit = 10) {
     }
   }
   return picks.sort((a, b) => b.strength - a.strength).slice(0, limit);
+}
+
+// NFL player props (scripts/nfl/props.mjs, nfl-props-1): the model's side when
+// it's at least NFL_PROP_THRESHOLD sure, for today's games that haven't
+// started. New in Week 16, so posted as "not yet proven" until graded.
+export const NFL_PROP_THRESHOLD = 0.6;
+const NFL_PROVIDER = { passingYards: 'player_pass_yds', rushingYards: 'player_rush_yds', receptions: 'player_receptions', passingTds: 'player_pass_tds', receivingYards: 'player_reception_yds' };
+const NFL_STAT = { passingYards: 'passing yards', rushingYards: 'rushing yards', receptions: 'receptions', passingTds: 'passing TDs', receivingYards: 'receiving yards' };
+export function nflProps(props, now, limit = 10) {
+  const today = easternDate(now), seen = new Set();
+  return (props?.rows || []).filter(r => r.line !== null && r.pick && r.pickChance >= NFL_PROP_THRESHOLD && Date.parse(r.kickoff) > now && easternDate(Date.parse(r.kickoff)) === today)
+    .sort((a, b) => b.pickChance - a.pickChance)
+    .filter(r => !seen.has(r.playerId) && seen.add(r.playerId))
+    .slice(0, limit)
+    .map(r => ({ sport: 'NFL', market: NFL_PROVIDER[r.market], field: r.market, stat: NFL_STAT[r.market], player: r.name, playerId: r.playerId, team: r.team, opponent: r.opponent, model: props.model?.version || 'nfl-props-1',
+      gameId: r.gameId, kickoff: r.kickoff, date: today, side: r.pick, line: r.line, projection: r.projection, chance: Math.round(r.pickChance * 100), strength: r.pickChance }));
+}
+
+// Grades an NFL prop pick from the props archive (the box score stat it saved).
+export function gradeNflProp(pick, props) {
+  const row = (props?.archive || []).find(r => r.id === `${pick.gameId}:${pick.playerId}:${pick.field}`);
+  if (!row) return null;
+  if (row.result === 'void') return 'void';
+  if (row.actual === undefined || row.actual === null) return null;
+  const value = (row.actual - pick.line) * (pick.side === 'over' ? 1 : -1);
+  return value === 0 ? 'push' : value > 0 ? 'win' : 'loss';
 }
 
 // NHL game totals: projected goals vs the sportsbook total (from the NHL board).
