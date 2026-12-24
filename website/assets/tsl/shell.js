@@ -94,6 +94,7 @@ class TslSidebar extends HTMLElement {
 
 // The community server: the same picks and recaps as X, plus chat.
 export const DISCORD_INVITE = 'https://discord.gg/kyQcRMq9AZ';
+export const X_PROFILE = 'https://x.com/TheSlip_Lab';
 
 class TslFooter extends HTMLElement {
   connectedCallback() {
@@ -102,6 +103,7 @@ class TslFooter extends HTMLElement {
     this.replaceChildren(el('footer', { class: 'tsl-footer' }, [
       el('span', { text: `© ${new Date().getFullYear()} The Slip Lab. Research and analytics only. Not a sportsbook; we don't take bets. 21+. Gambling problem? Call or text 1-800-MY-RESET.` }),
       el('span', { class: 'tsl-footer__links' }, [
+        el('a', { href: X_PROFILE, rel: 'noopener', target: '_blank', text: 'X @TheSlip_Lab' }),
         el('a', { href: DISCORD_INVITE, rel: 'noopener', target: '_blank', text: 'Discord' }),
         el('a', { href: '/how-to-use.html', text: 'How to use' }),
         el('a', { href: '/disclaimer.html', text: 'Disclaimer' }),
