@@ -1,6 +1,7 @@
 // Track record page. Data: /data/track_record.json (public: season totals only),
 // written by the accuracy check from the same graded numbers each sport page shows.
 import { $, el, getJson } from './board.js';
+import { calibrationChart, isProbabilityTable } from './calibration.js';
 
 export const RECORD_MAX_AGE_MS = 6 * 3600_000; // the accuracy check runs every 2 hours
 
@@ -15,6 +16,8 @@ export function sportCard(sport) {
       el('p', { class: 'tsl-text', text: sport.headline.label })
     ]),
     el('p', { class: 'tsl-meta', text: sport.detail }),
+    isProbabilityTable(sport.table) ? el('figure', {}, [calibrationChart(sport.table, { title: `${sport.name}: ${sport.table.title.toLowerCase()}` }),
+      el('figcaption', { class: 'tsl-fine', text: 'Each dot is a group of picks. On the dashed line, the chance shown came true exactly as often as it said. Bigger dots mean more picks.' })]) : null,
     sport.table?.rows?.length ? el('div', { class: 'tsl-table-wrap' }, el('table', { class: 'tsl-table' }, [
       el('caption', { class: 'tsl-sr-only', text: sport.table.title }),
       el('thead', {}, el('tr', {}, sport.table.columns.map((label, i) => el('th', { scope: 'col', class: i ? 'tsl-cell-num' : null, text: label })))),
