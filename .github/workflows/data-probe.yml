@@ -1,0 +1,28 @@
+name: Fetch sport data samples
+# One-off, run by hand: saves trimmed samples of public ESPN golf, soccer and
+# tennis data to data/probe/ (scripts/probe/fetch-samples.mjs), so the new
+# sport models are built against the real feeds. Changes nothing on the site.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch samples
+        run: node scripts/probe/fetch-samples.mjs
+      - name: Save samples
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/probe
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record data samples"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
