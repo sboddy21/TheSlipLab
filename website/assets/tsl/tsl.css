@@ -166,6 +166,11 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-sidebar .tsl-navlink { font-size: 15px; color: var(--tsl-ink); justify-content: space-between; }
 .tsl-sidebar .tsl-navlink[aria-current="page"] { color: var(--tsl-accent); }
 .tsl-narrow-only { display: none; }
+.tsl-btn--choice { flex: 1 1 140px; border: 2px solid var(--tsl-line); background: var(--tsl-surface); }
+.tsl-btn--choice[aria-pressed="true"] { background: var(--tsl-accent); border-color: var(--tsl-accent); color: #FFFFFF; }
+.tsl-btn--choice:disabled { cursor: default; filter: none; }
+.tsl-btn--choice[disabled][aria-pressed="true"] { opacity: 1; }
+.tsl-btn--choice:disabled:not([aria-pressed="true"]) { color: var(--tsl-ink-2); }
 .tsl-navlink--button { border: 0; background: none; font-family: inherit; cursor: pointer; text-align: left; }
 .tsl-sheet { position: fixed; z-index: 50; left: 12px; right: 12px; bottom: 12px; margin: 0 auto; max-width: 460px; background: var(--tsl-surface); border-radius: var(--tsl-radius-lg); padding: 20px; box-shadow: 0 12px 40px rgba(21, 26, 38, .22); display: flex; flex-direction: column; gap: 12px; animation: tsl-sheet-in .25s ease-out; }
 .tsl-sheet[hidden] { display: none; }

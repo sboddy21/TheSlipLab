@@ -12,6 +12,7 @@ import { supabaseConfig } from './member-data.mjs';
 import { recipients, renderEmail, subject, unsubscribeUrl } from '../lib/free-picks-email.mjs';
 import { sendPush } from '../lib/web-push.mjs';
 import { sendWelcomes } from './welcome-email.mjs';
+import { maintain as pickemMaintain } from './pickem.mjs';
 
 const FROM = 'The Slip Lab <picks@thesliplab.com>';
 const BATCH = 100;
@@ -74,8 +75,11 @@ export default async function handler(request, response) {
   const config = supabaseConfig();
   if (!config.url || !config.serviceKey) return response.status(500).json({ error: 'Missing settings: SUPABASE_SERVICE_ROLE_KEY' });
 
+  // Beat the Model: grade anything left and pay out last week's prize, even on
+  // a day with no free picks.
+  const pickem = await pickemMaintain({ config, force: true }).catch(error => ({ error: error.message }));
   const free = await currentFreePicks();
-  if (!free.picks.length) return response.status(200).json({ sent: 0, reason: 'No free picks today' });
+  if (!free.picks.length) return response.status(200).json({ sent: 0, reason: 'No free picks today', pickem });
   const users = await allUsers(config);
 
   const vapid = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT || 'mailto:support@thesliplab.com' } : null;
@@ -107,5 +111,5 @@ export default async function handler(request, response) {
     if (!result.ok) return response.status(502).json({ error: `Resend answered ${result.status}`, alerts, sent, details: (await result.text()).slice(0, 300) });
     sent += emails.length;
   }
-  return response.status(200).json({ date: free.date, picks: free.picks.length, alerts, welcome, email: { sent } });
+  return response.status(200).json({ date: free.date, picks: free.picks.length, alerts, welcome, pickem, email: { sent } });
 }

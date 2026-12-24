@@ -85,6 +85,26 @@ export async function rewardReferral(referredUserId, { config, stripeKey, fetche
   return { referrerId, credited };
 }
 
+// Any other $5 credit (the Beat the Model weekly prize): same two paths as a
+// referral reward. creditId must be unique per award (it stops double credit).
+export async function grantCredit(userId, creditId, { config, stripeKey, fetcher = fetch, description = 'The Slip Lab credit' }) {
+  if (!userId || !creditId || !config?.url || !config?.serviceKey) return null;
+  const db = sb(config, fetcher);
+  const user = await db(`/auth/v1/admin/users/${encodeURIComponent(userId)}`);
+  const meta = user?.app_metadata || {};
+  const customerId = (await stripeCustomerOf(userId, db)) || meta.referral_customer_id || null;
+  if (customerId && stripeKey) {
+    await stripe(stripeKey, fetcher)(`customers/${encodeURIComponent(customerId)}/balance_transactions`,
+      { amount: String(-REWARD_CENTS), currency: 'usd', description, 'metadata[credit_id]': creditId }, `tsl-credit-${creditId}`.slice(0, 255));
+    return { credited: 'stripe' };
+  }
+  const earned = Array.isArray(meta.referral_credits) ? meta.referral_credits : [];
+  if (!earned.includes(creditId)) {
+    await db(`/auth/v1/admin/users/${encodeURIComponent(userId)}`, { method: 'PUT', body: { app_metadata: { ...meta, referral_credits: [...earned, creditId] } } });
+  }
+  return { credited: 'held' };
+}
+
 // Called at checkout. Returns the Stripe customer to check out with, so credit
 // on it is used: the member's existing customer if they've paid before, or one
 // made now carrying any held referral credit. Null means none (checkout then

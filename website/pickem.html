@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beat the Model · The Slip Lab</title>
+<meta name="description" content="A free daily sports pick'em: answer five questions before the games, see how you stack up against The Slip Lab's model, and top the weekly leaderboard for a free week.">
+<meta name="theme-color" content="#2348C7">
+<link rel="canonical" href="https://www.thesliplab.com/pickem.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Slip Lab">
+<meta property="og:title" content="Beat the Model · The Slip Lab">
+<meta property="og:description" content="A free daily sports pick'em: answer five questions before the games, see how you stack up against The Slip Lab's model, and top the weekly leaderboard for a free week.">
+<meta property="og:url" content="https://www.thesliplab.com/pickem.html">
+<meta property="og:image" content="https://www.thesliplab.com/og/free-picks.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@TheSlip_Lab">
+<meta name="twitter:image" content="https://www.thesliplab.com/og/free-picks.jpg">
+<link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/pickem.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="pickem">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="pickem"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta" id="dateLabel">Today</p>
+        <h1 class="tsl-h1">Beat the Model</h1>
+        <p class="tsl-text tsl-mt-1">Five questions a day, free. Answer before each game starts, then see what our model said. Top score of the week wins a free week.</p>
+      </div>
+      <span class="tsl-badge tsl-badge--accent" id="scoreBadge">Loading…</span>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main tsl-stack">
+        <section class="tsl-card tsl-card--lg" id="signedOut" hidden>
+          <h2 class="tsl-h2">Play free with an account</h2>
+          <p class="tsl-text tsl-mt-1">Anyone can look. To answer and get on the leaderboard, create a free account; it takes a minute.</p>
+          <div class="tsl-row tsl-mt-2">
+            <a class="tsl-btn tsl-btn--primary" href="/account.html?mode=signup&amp;redirect=/pickem.html">Create a free account</a>
+            <a class="tsl-btn" href="/account.html?redirect=/pickem.html">Sign in</a>
+          </div>
+        </section>
+        <div class="tsl-skeleton" id="skeleton" aria-hidden="true"></div>
+        <div class="tsl-stack" id="questions" aria-live="polite"></div>
+        <section class="tsl-card tsl-card--lg" id="yesterdayCard" hidden aria-labelledby="yesterdayTitle">
+          <h2 class="tsl-h2" id="yesterdayTitle">Yesterday</h2>
+          <p class="tsl-meta" id="yesterdayScore"></p>
+          <div class="tsl-stack tsl-mt-2" id="yesterday"></div>
+        </section>
+      </div>
+
+      <aside class="tsl-split__side tsl-stack">
+        <section class="tsl-card" aria-labelledby="boardTitle">
+          <h2 class="tsl-h3" id="boardTitle">This week's leaderboard</h2>
+          <p class="tsl-fine" id="weekLabel"></p>
+          <div class="tsl-table-wrap tsl-mt-1"><table class="tsl-table">
+            <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Pts</th></tr></thead>
+            <tbody id="board"></tbody>
+          </table></div>
+          <p class="tsl-text tsl-mt-1" id="youLine"></p>
+          <p class="tsl-fine tsl-mt-1" id="modelLine"></p>
+          <p class="tsl-fine tsl-mt-1" id="winnerLine"></p>
+          <p class="tsl-fine tsl-mt-1">Your name on the board is your display name. <a href="/account.html#profile">Set it on My account</a>.</p>
+        </section>
+        <section class="tsl-card" aria-labelledby="rulesTitle">
+          <h2 class="tsl-h3" id="rulesTitle">How it works</h2>
+          <ul class="tsl-list tsl-mt-1">
+            <li>Up to five questions a day from tonight's games. Each locks when its game starts; you can change an answer until then.</li>
+            <li>One point for each right answer. The model answers every question too.</li>
+            <li>The week runs Monday to Sunday. The top score wins a $5 credit (a free week). Ties go to whoever played more days, then whoever answered first.</li>
+            <li>Free to play, no purchase needed. 21+. <a href="/terms.html">Full rules in the Terms</a>.</li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>
