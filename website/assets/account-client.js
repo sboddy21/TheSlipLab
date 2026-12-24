@@ -353,6 +353,21 @@ async function createBillingPortalSession() {
   return data;
 }
 
+// Push alerts: each device's subscription lives in the account's user_metadata
+// (push_subscriptions), so the daily sender can reach every device the person
+// turned alerts on for. Removing it stops alerts on that device.
+async function setPushSubscription(subscription, { remove = false } = {}) {
+  const client = await getClient();
+  const { data: { user } } = await client.auth.getUser();
+  if (!user) throw new Error("Sign in to turn on alerts.");
+  const current = Array.isArray(user.user_metadata?.push_subscriptions) ? user.user_metadata.push_subscriptions : [];
+  const others = current.filter(item => item?.endpoint !== subscription.endpoint);
+  const next = remove ? others : [...others, { endpoint: subscription.endpoint, keys: subscription.keys, addedAt: new Date().toISOString() }].slice(-5);
+  const { error } = await client.auth.updateUser({ data: { push_subscriptions: next } });
+  if (error) throw error;
+  return next;
+}
+
 window.TSLAccount = {
   get session() { return session; },
   getClient,
@@ -378,7 +393,8 @@ window.TSLAccount = {
   accessToken,
   subscriptionStatus,
   createCheckoutSession,
-  createBillingPortalSession
+  createBillingPortalSession,
+  setPushSubscription
 };
 
 window.TSLAccount.ready = initialize();

@@ -170,3 +170,12 @@ for (const type of ['tsl-account-ready', 'tsl-account-changed']) {
 // Tabs left open across a season boundary (or a sleeping laptop) stay correct.
 setInterval(() => paintSeasons(), 60_000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) paintSeasons(); });
+
+// Installable app: register the service worker (alerts only, no caching) and
+// keep Chrome/Android's install prompt for the "Get the app" card (app.js).
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); window.__tslInstallPrompt = event; window.dispatchEvent(new Event('tsl-install-ready')); });
+}

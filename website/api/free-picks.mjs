@@ -25,7 +25,7 @@ export default async function handler(request, response) {
     const user = await authenticatedUser(request);
     if (!user?.id) return response.status(401).json({ error: 'signed_out' });
     const [payload, subscribed] = await Promise.all([currentFreePicks(), activeSubscription(user.id).catch(() => false)]);
-    return response.status(200).json({ ...payload, subscribed });
+    return response.status(200).json({ ...payload, subscribed, vapidPublicKey: process.env.VAPID_PUBLIC_KEY || null });
   } catch (error) {
     return response.status(503).json({ error: 'Free picks are unavailable right now' });
   }

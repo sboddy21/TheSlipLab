@@ -3,6 +3,7 @@
 // member_preferences like the account page's email settings.
 import { $, el, setNotice } from './board.js';
 import { shareButton } from './share.js';
+import { initAppCard } from './app.js';
 
 const account = () => window.TSLAccount;
 
@@ -41,6 +42,7 @@ function render(data) {
     ? data.picks.map(p => card(p, data.subscribed))
     : [el('section', { class: 'tsl-card' }, [el('h2', { class: 'tsl-h3', text: "Today's games have started" }), el('p', { class: 'tsl-text tsl-mt-1', text: 'New free picks go up every morning. Turn on the email and they come to you.' })])]));
   $('upgradeCard').hidden = data.subscribed;
+  initAppCard(data.vapidPublicKey || null).catch(() => {});
   $('recordCard').hidden = !data.record.length;
   $('recordList').replaceChildren(...data.record.flatMap(r => [el('dt', { text: r.sport }), el('dd', { text: `${r.value} ${r.label}` })]));
 }

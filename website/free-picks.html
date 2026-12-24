@@ -7,6 +7,8 @@
 <meta name="description" content="One free pick in each sport every day, straight from The Slip Lab's member boards, with every pick graded afterwards. Free with an account.">
 <meta name="theme-color" content="#2348C7">
 <link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/assets/tsl/tsl.css">
@@ -47,6 +49,14 @@
       </div>
 
       <aside class="tsl-split__side tsl-stack">
+        <section class="tsl-card" id="appCard" aria-labelledby="appTitle" hidden>
+          <h2 class="tsl-h3" id="appTitle">Get the app</h2>
+          <p class="tsl-text tsl-mt-1">Put The Slip Lab on your home screen, and get an alert when today's free picks are up.</p>
+          <button class="tsl-btn tsl-btn--primary tsl-mt-2" id="installButton" type="button" hidden>Install the app</button>
+          <p class="tsl-fine tsl-mt-1" id="installHelp" hidden></p>
+          <label class="tsl-check tsl-mt-2" id="alertsRow" hidden><input type="checkbox" id="alertsOptIn">Alert me on this device when today's free picks are up</label>
+          <p class="tsl-msg tsl-mt-1" id="alertsMessage" role="status"></p>
+        </section>
         <section class="tsl-card" id="emailCard" aria-labelledby="emailTitle">
           <h2 class="tsl-h3" id="emailTitle">Get them by email</h2>
           <label class="tsl-check tsl-mt-1"><input type="checkbox" id="emailOptIn">Email me the free picks every afternoon. One email a day, and I can turn it off anytime.</label>

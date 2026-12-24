@@ -1,12 +1,16 @@
-// Sends the opt-in daily free-picks email. Called by Vercel Cron once a day
-// (vercel.json) with "Authorization: Bearer <CRON_SECRET>"; refuses anything else.
-// Needs Vercel env: CRON_SECRET, RESEND_API_KEY, EMAIL_POSTAL_ADDRESS (your
-// mailing address, required in marketing email), plus the existing Supabase and
-// data-key settings. Sends nothing on a day with no picks.
+// Sends the daily free picks: the push alert to every device that turned it on,
+// then the opt-in email. Called by Vercel Cron once a day (vercel.json) with
+// "Authorization: Bearer <CRON_SECRET>"; refuses anything else.
+// Vercel env: CRON_SECRET and the existing Supabase/data-key settings; for the
+// email RESEND_API_KEY and EMAIL_POSTAL_ADDRESS (your mailing address, required
+// in marketing email); for alerts VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and
+// VAPID_SUBJECT (scripts/push-vapid-keys.mjs). A part whose settings are
+// missing is skipped. Sends nothing on a day with no picks.
 import crypto from 'node:crypto';
 import { currentFreePicks } from './free-picks.mjs';
 import { supabaseConfig } from './member-data.mjs';
 import { recipients, renderEmail, subject, unsubscribeUrl } from '../lib/free-picks-email.mjs';
+import { sendPush } from '../lib/web-push.mjs';
 
 const FROM = 'The Slip Lab <picks@thesliplab.com>';
 const BATCH = 100;
@@ -34,19 +38,50 @@ async function allUsers(config) {
   return users;
 }
 
+export function pushMessage(free) {
+  const body = free.picks.slice(0, 3).map(p => `${p.sport}: ${p.headline}, ${p.stat}`).join(' · ');
+  return { title: "Today's free picks are up", body: body.length > 170 ? `${body.slice(0, 169)}…` : body, url: '/free-picks.html', tag: `free-picks-${free.date}` };
+}
+
+// Alerts every device on every account that turned them on; drops expired devices.
+export async function sendAlerts(users, free, vapid, config, { send = sendPush, fetcher = fetch } = {}) {
+  const message = pushMessage(free);
+  let sent = 0, removed = 0;
+  for (const user of users) {
+    const devices = Array.isArray(user.user_metadata?.push_subscriptions) ? user.user_metadata.push_subscriptions : [];
+    if (!devices.length) continue;
+    const keep = [];
+    for (const device of devices) {
+      let result = 'error';
+      try { result = await send(device, message, vapid); } catch { /* keep it: may be a passing outage */ }
+      if (result === 'gone') { removed++; continue; }
+      if (result === 'sent') sent++;
+      keep.push(device);
+    }
+    if (keep.length !== devices.length) {
+      await fetcher(`${config.url.replace(/\/+$/, '')}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, { method: 'PUT',
+        headers: { apikey: config.serviceKey, authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_metadata: { push_subscriptions: keep } }) }).catch(() => null);
+    }
+  }
+  return { sent, removed };
+}
+
 export default async function handler(request, response) {
   const env = process.env;
   if (!authorized(request, env.CRON_SECRET)) return response.status(401).json({ error: 'unauthorized' });
-  const missing = ['RESEND_API_KEY', 'EMAIL_POSTAL_ADDRESS'].filter(k => !env[k]);
   const config = supabaseConfig();
-  if (!config.url || !config.serviceKey) missing.push('SUPABASE_SERVICE_ROLE_KEY');
-  if (missing.length) return response.status(500).json({ error: `Missing settings: ${missing.join(', ')}` });
+  if (!config.url || !config.serviceKey) return response.status(500).json({ error: 'Missing settings: SUPABASE_SERVICE_ROLE_KEY' });
 
   const free = await currentFreePicks();
   if (!free.picks.length) return response.status(200).json({ sent: 0, reason: 'No free picks today' });
+  const users = await allUsers(config);
 
-  const [users, preferences, subscribers] = await Promise.all([
-    allUsers(config),
+  const vapid = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT || 'mailto:support@thesliplab.com' } : null;
+  const alerts = vapid ? await sendAlerts(users, free, vapid, config) : { skipped: 'VAPID keys not set' };
+
+  if (!env.RESEND_API_KEY || !env.EMAIL_POSTAL_ADDRESS) return response.status(200).json({ date: free.date, alerts, email: { skipped: 'RESEND_API_KEY or EMAIL_POSTAL_ADDRESS not set' } });
+  const [preferences, subscribers] = await Promise.all([
     supabase('/rest/v1/member_preferences?select=user_id,email_frequency,communication_consent', config),
     supabase('/rest/v1/user_subscriptions?status=in.(active,trialing)&select=user_id', config)
   ]);
@@ -65,8 +100,8 @@ export default async function handler(request, response) {
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': `free-picks/${free.date}/${i / BATCH}` },
       body: JSON.stringify(emails)
     });
-    if (!result.ok) return response.status(502).json({ error: `Resend answered ${result.status}`, sent, details: (await result.text()).slice(0, 300) });
+    if (!result.ok) return response.status(502).json({ error: `Resend answered ${result.status}`, alerts, sent, details: (await result.text()).slice(0, 300) });
     sent += emails.length;
   }
-  return response.status(200).json({ date: free.date, picks: free.picks.length, sent });
+  return response.status(200).json({ date: free.date, picks: free.picks.length, alerts, email: { sent } });
 }
