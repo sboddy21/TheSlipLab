@@ -13,6 +13,7 @@ import { recipients, renderEmail, subject, unsubscribeUrl } from '../lib/free-pi
 import { sendPush } from '../lib/web-push.mjs';
 import { sendWelcomes } from './welcome-email.mjs';
 import { maintain as pickemMaintain } from './pickem.mjs';
+import { currentStreaks } from './progress.mjs';
 
 const FROM = 'The Slip Lab <picks@thesliplab.com>';
 const BATCH = 100;
@@ -46,12 +47,14 @@ export function pushMessage(free) {
 }
 
 // Alerts every device on every account that turned them on; drops expired devices.
-export async function sendAlerts(users, free, vapid, config, { send = sendPush, fetcher = fetch } = {}) {
-  const message = pushMessage(free);
+// extra: Map(userId -> line) added to that person's alert (a streak reminder).
+export async function sendAlerts(users, free, vapid, config, { send = sendPush, fetcher = fetch, extra = new Map() } = {}) {
+  const base = pushMessage(free);
   let sent = 0, removed = 0;
   for (const user of users) {
     const devices = Array.isArray(user.user_metadata?.push_subscriptions) ? user.user_metadata.push_subscriptions : [];
     if (!devices.length) continue;
+    const message = extra.has(user.id) ? { ...base, body: `${extra.get(user.id)} ${base.body}`.slice(0, 178) } : base;
     const keep = [];
     for (const device of devices) {
       let result = 'error';
@@ -67,6 +70,20 @@ export async function sendAlerts(users, free, vapid, config, { send = sendPush, 
     }
   }
   return { sent, removed };
+}
+
+// People with alerts on, a Beat the Model streak of 2+ days, and no answers
+// yet today get "🔥 Keep your N-day streak alive." at the front of the alert.
+async function streakReminders(users, config) {
+  const ids = users.filter(u => Array.isArray(u.user_metadata?.push_subscriptions) && u.user_metadata.push_subscriptions.length).map(u => u.id);
+  if (!ids.length) return new Map();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const db = async path => supabase(path, config);
+  const [slate] = await db(`/rest/v1/pickem_slates?date=eq.${today}&select=questions`);
+  if (!(slate?.questions || []).some(q => Date.parse(q.start) > Date.now() + 30 * 60e3)) return new Map();
+  const streak = await currentStreaks(db, ids, today);
+  const played = new Set((await db(`/rest/v1/pickem_entries?date=eq.${today}&select=user_id`)).map(r => r.user_id));
+  return new Map(ids.filter(id => (streak.get(id) || 0) >= 2 && !played.has(id)).map(id => [id, `🔥 Keep your ${streak.get(id)}-day Beat the Model streak alive.`]));
 }
 
 export default async function handler(request, response) {
@@ -86,7 +103,8 @@ export default async function handler(request, response) {
   const users = await allUsers(config);
 
   const vapid = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY, subject: env.VAPID_SUBJECT || 'mailto:support@thesliplab.com' } : null;
-  const alerts = vapid ? await sendAlerts(users, free, vapid, config) : { skipped: 'VAPID keys not set' };
+  const reminders = vapid ? await streakReminders(users, config).catch(() => new Map()) : new Map();
+  const alerts = vapid ? await sendAlerts(users, free, vapid, config, { extra: reminders }) : { skipped: 'VAPID keys not set' };
 
   if (!env.RESEND_API_KEY || !env.EMAIL_POSTAL_ADDRESS) return response.status(200).json({ date: free.date, alerts, email: { skipped: 'RESEND_API_KEY or EMAIL_POSTAL_ADDRESS not set' } });
   const [preferences, subscribers] = await Promise.all([

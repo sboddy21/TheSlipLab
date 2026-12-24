@@ -8,6 +8,7 @@ import { gradeQuestion } from '../lib/pickem.mjs';
 import { buildLegs, recordSummary, slipFromSelection, slipResult } from '../lib/slip.mjs';
 import { gradingSources } from './pickem.mjs';
 import { sources } from './slip-legs.mjs';
+import { loadProgress } from './progress.mjs';
 import { activeSubscription, authenticatedUser, supabaseConfig } from './member-data.mjs';
 
 const GRADE_AFTER = 2.5 * 3600e3;
@@ -72,7 +73,8 @@ export function createMySlipsHandler({ readerFactory = createReleaseBackedPublis
       if (request.method !== 'GET') { response.setHeader('Allow', 'GET, POST'); return response.status(405).json({ error: 'Method not allowed' }); }
       const slips = await db(`/rest/v1/my_slips?user_id=eq.${user.id}&order=created_at.desc&limit=200&select=id,date,legs,chance,result,created_at`) || [];
       await gradeSlips(slips, { db, now, readerFactory, fetcher }).catch(() => null);
-      return response.status(200).json({ summary: recordSummary(slips), slips: slips.slice(0, 50).map(view) });
+      const progress = await loadProgress({ db, userId: user.id, today }).catch(() => null);
+      return response.status(200).json({ summary: recordSummary(slips), slips: slips.slice(0, 50).map(view), progress });
     } catch {
       return response.status(503).json({ error: 'My record is unavailable right now' });
     }

@@ -3,6 +3,7 @@
 // leaderboard. Data and saving: /api/pickem (website/api/pickem.mjs).
 import { $, el, setNotice } from './board.js';
 import { startLive } from './live.js';
+import { newBadgeNotice, renderProgress } from './badges.js';
 
 const account = () => window.TSLAccount;
 let state = null;
@@ -99,7 +100,7 @@ function render() {
   startLive();
   $('weekLabel').textContent = `Week of ${new Date(`${week.start}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} · ${week.players} player${week.players === 1 ? '' : 's'} · prize ${state.prize} credit`;
   $('board').replaceChildren(...(week.top.length
-    ? week.top.map(r => el('tr', {}, [el('td', { text: String(r.rank) }), el('td', { text: r.you ? `${r.name} (you)` : r.name }), el('td', { text: String(r.score) })]))
+    ? week.top.map(r => el('tr', {}, [el('td', { text: String(r.rank) }), el('td', { text: `${r.you ? `${r.name} (you)` : r.name}${r.streak >= 2 ? ` 🔥${r.streak}` : ''}` }), el('td', { text: String(r.score) })]))
     : [el('tr', {}, [el('td', { colspan: '3', text: 'No one yet. Be the first.' })])]));
   $('youLine').textContent = week.you ? `You're #${week.you.rank} with ${week.you.score} point${week.you.score === 1 ? '' : 's'}${week.you.score > week.modelScore ? ', ahead of the model.' : '.'}` : (signedIn ? 'Answer today\'s questions to get on the board.' : '');
   $('modelLine').textContent = `The model has ${week.modelScore} point${week.modelScore === 1 ? '' : 's'} this week.`;
@@ -112,7 +113,12 @@ async function show(session) {
   if (key === shownFor) return;
   shownFor = key;
   signedIn = Boolean(session?.user);
-  try { state = await load(); signedIn = state.signedIn; render(); }
+  try {
+    state = await load(); signedIn = state.signedIn; render();
+    renderProgress($('progressCard'), state.progress);
+    const notice = newBadgeNotice(state.progress);
+    if (notice) setNotice(notice);
+  }
   catch (error) { $('skeleton').hidden = true; setNotice({ kind: 'warn', title: 'Unavailable. ', text: error.message }); }
 }
 

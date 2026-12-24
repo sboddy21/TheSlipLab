@@ -11,6 +11,7 @@ import { easternDate } from '../lib/free-picks.mjs';
 import { grantCredit } from '../lib/referrals.mjs';
 import * as P from '../lib/pickem.mjs';
 import { authenticatedUser, supabaseConfig } from './member-data.mjs';
+import { currentStreaks, loadProgress } from './progress.mjs';
 
 const HOUR = 3600e3;
 const GRADE_AFTER = 2.5 * HOUR;
@@ -171,7 +172,8 @@ async function weekView(db, today, userId) {
   const names = new Map((profiles || []).map(p => [p.user_id, p.display_name]));
   const table = P.leaderboard(entries || [], names);
   const modelScore = (slates || []).reduce((sum, s) => sum + P.scoreAnswers(s.questions, P.modelAnswers(s.questions)).score, 0);
-  const strip = ({ userId: rowUser, first, ...row }) => ({ ...row, you: Boolean(userId) && rowUser === userId });
+  const streak = await currentStreaks(db, table.slice(0, 10).map(r => r.userId), today).catch(() => new Map());
+  const strip = ({ userId: rowUser, first, ...row }) => ({ ...row, streak: streak.get(rowUser) || 0, you: Boolean(userId) && rowUser === userId });
   return {
     start, end: dates[6], players: table.length, modelScore,
     top: table.slice(0, 10).map(strip),
@@ -221,7 +223,8 @@ export function createPickemHandler({ readerFactory = createReleaseBackedPublish
       return response.status(200).json({
         signedIn: Boolean(user?.id), today: dayView(slate, mine.get(today), now),
         yesterday: prev ? dayView(prev, mine.get(yesterday), now) : null,
-        week: await weekView(db, today, user?.id || null), prize: `$${P.PRIZE_CENTS / 100}`
+        week: await weekView(db, today, user?.id || null), prize: `$${P.PRIZE_CENTS / 100}`,
+        progress: user?.id ? await loadProgress({ db, userId: user.id, today }).catch(() => null) : null
       });
     } catch (error) {
       return response.status(503).json({ error: 'Beat the Model is unavailable right now' });

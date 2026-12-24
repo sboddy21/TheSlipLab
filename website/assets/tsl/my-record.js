@@ -1,6 +1,7 @@
 // My record page: your saved slips and totals from /api/my-slips.
 import { $, el, setNotice } from './board.js';
 import { pctText } from '../../lib/slip.mjs';
+import { newBadgeNotice, renderProgress } from './badges.js';
 
 const account = () => window.TSLAccount;
 const MARK = { hit: '✓', miss: '✗', void: '–' };
@@ -41,6 +42,9 @@ async function show(session) {
     if (!response.ok) throw new Error(data.error || 'My record is unavailable right now.');
     $('skeleton').hidden = true;
     $('tilesCard').hidden = false;
+    renderProgress($('progressCard'), data.progress);
+    const notice = newBadgeNotice(data.progress);
+    if (notice) setNotice(notice);
     $('tiles').replaceChildren(...tiles(data.summary).map(([l, v]) => tile(l, v)));
     $('slips').replaceChildren(...(data.slips.length ? data.slips.map(slipCard)
       : [el('section', { class: 'tsl-card' }, [el('h2', { class: 'tsl-h3', text: 'No slips yet' }), el('p', { class: 'tsl-text tsl-mt-1' }, ['Build one in the ', el('a', { href: '/slip.html', text: 'Slip builder' }), ' and tap "Save to my record".'])])]));
