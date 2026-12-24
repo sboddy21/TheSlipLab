@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slip builder · The Slip Lab</title>
+<meta name="description" content="Build a slip from today's model chances and see the honest chance that every leg hits, with a shareable image. Free to try.">
+<meta name="theme-color" content="#2348C7">
+<link rel="canonical" href="https://www.thesliplab.com/slip.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Slip Lab">
+<meta property="og:title" content="Slip builder · The Slip Lab">
+<meta property="og:description" content="Build a slip from today's model chances and see the honest chance that every leg hits, with a shareable image. Free to try.">
+<meta property="og:url" content="https://www.thesliplab.com/slip.html">
+<meta property="og:image" content="https://www.thesliplab.com/og/free-picks.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@TheSlip_Lab">
+<meta name="twitter:image" content="https://www.thesliplab.com/og/free-picks.jpg">
+<link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/slip.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="slip">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="slip"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card">
+      <p class="tsl-meta" id="dateLabel">Today</p>
+      <h1 class="tsl-h1">Slip builder</h1>
+      <p class="tsl-text tsl-mt-1">Pick legs from today's model chances and see the chance that all of them hit. Every leg you add makes the slip less likely; this shows you by how much.</p>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+
+    <div class="tsl-split">
+      <div class="tsl-split__main tsl-stack">
+        <section class="tsl-card tsl-stack">
+          <div class="tsl-row" id="sportPills" role="group" aria-label="Sport"></div>
+          <label class="tsl-field">Find a player or team<input class="tsl-input" id="search" type="search" autocomplete="off" placeholder="e.g. Brunson, Duke"></label>
+        </section>
+        <section class="tsl-card tsl-card--muted" id="memberNote" hidden>
+          <p class="tsl-text">You're seeing the 3 most likely legs in each sport. Members can build from every player and every game.</p>
+          <a class="tsl-btn tsl-btn--primary tsl-mt-2" href="/account.html?plan=weekly">Unlock every leg from $5 a week</a>
+        </section>
+        <div class="tsl-skeleton" id="skeleton" aria-hidden="true"></div>
+        <div class="tsl-stack" id="legs" aria-live="polite"></div>
+      </div>
+
+      <aside class="tsl-split__side tsl-stack">
+        <section class="tsl-card" aria-labelledby="slipTitle">
+          <h2 class="tsl-h3" id="slipTitle">Your slip</h2>
+          <ol class="tsl-list tsl-mt-1" id="slipList"></ol>
+          <p class="tsl-fine" id="slipEmpty">Tap a side on any leg to add it. Up to 10 legs.</p>
+          <div id="slipResult" hidden>
+            <p class="tsl-stat__value tsl-stat__value--md tsl-mt-2" id="slipChance"></p>
+            <p class="tsl-fine" id="slipOneIn"></p>
+            <p class="tsl-label tsl-mt-2">After each leg</p>
+            <ol class="tsl-list tsl-mt-1" id="slipSteps"></ol>
+            <p class="tsl-notice tsl-notice--warn tsl-mt-2" id="sameGame" hidden>Two or more legs are from the same game. Their results often move together, so the real chance can be higher or lower than shown.</p>
+            <div class="tsl-row tsl-mt-2" id="slipActions"></div>
+          </div>
+          <p class="tsl-fine tsl-mt-2">Chances are the model's estimates and treat the legs as unrelated. Research, not betting advice. 21+.</p>
+        </section>
+      </aside>
+    </div>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>

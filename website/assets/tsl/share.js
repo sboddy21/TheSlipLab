@@ -13,6 +13,7 @@ const DISPLAY = "'Space Grotesk', 'Inter', system-ui, sans-serif", BODY = "'Inte
 
 // What the post says next to the image.
 export function shareText(card) {
+  if (card.kind === 'slip') return `My ${card.legs.length}-leg slip: ${card.stat} chance all hit, per the model. Build yours at thesliplab.com via ${HANDLE}`;
   const what = card.kind === 'record' ? card.title : `${card.sport}: ${card.title}${card.subtitle ? ` (${card.subtitle})` : ''}`;
   return `${what}, ${card.stat} ${card.statLabel}. Via ${HANDLE}, every pick graded at thesliplab.com`;
 }
@@ -100,12 +101,29 @@ function drawRecord(ctx, card) {
   ctx.fillStyle = C.ink3; ctx.font = `500 22px ${BODY}`; ctx.fillText(card.footer || 'Every pick saved before the game and graded after.', PAD, H - PAD + 8);
 }
 
+// A slip: the legs, then the chance they all hit.
+function drawSlip(ctx, card) {
+  brand(ctx);
+  ctx.fillStyle = C.ink3; ctx.font = `600 24px ${BODY}`; ctx.textAlign = 'right'; ctx.fillText(card.kicker, W - PAD, PAD + 25); ctx.textAlign = 'left';
+  const shown = card.legs.slice(0, 6);
+  ctx.font = `600 28px ${BODY}`;
+  shown.forEach((leg, i) => {
+    ctx.fillStyle = C.lime; ctx.fillText('•', PAD, 170 + i * 44);
+    ctx.fillStyle = C.ink; ctx.fillText(wrapLines(ctx, leg, W - 2 * PAD - 40, 1)[0] || '', PAD + 32, 170 + i * 44);
+  });
+  if (card.legs.length > shown.length) { ctx.fillStyle = C.ink3; ctx.fillText(`+ ${card.legs.length - shown.length} more`, PAD + 32, 170 + shown.length * 44); }
+  ctx.fillStyle = C.link; ctx.font = `700 110px ${DISPLAY}`; ctx.fillText(card.stat, PAD - 4, 535);
+  const statWidth = ctx.measureText(card.stat).width;
+  ctx.fillStyle = C.ink2; ctx.font = `600 30px ${BODY}`; ctx.fillText(card.statLabel, PAD + statWidth + 24, 530);
+  ctx.fillStyle = C.ink3; ctx.font = `500 22px ${BODY}`; ctx.fillText(card.note || '', PAD, H - PAD + 8);
+}
+
 export async function renderShareImage(card) {
   if (document.fonts?.ready) await document.fonts.ready.catch(() => null);
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
-  (card.kind === 'record' ? drawRecord : drawPick)(ctx, card);
+  (card.kind === 'record' ? drawRecord : card.kind === 'slip' ? drawSlip : drawPick)(ctx, card);
   return new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Image could not be made'))), 'image/png'));
 }
 

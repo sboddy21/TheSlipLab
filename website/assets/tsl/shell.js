@@ -35,6 +35,7 @@ const PUBLIC_LINKS = [
 const MEMBER_LINKS = [
   { id: 'free', label: 'Free picks', href: '/free-picks.html' },
   { id: 'pickem', label: 'Beat the Model', href: '/pickem.html' },
+  { id: 'slip', label: 'Slip builder', href: '/slip.html' },
   { id: 'results', label: 'Track record', href: '/results.html' },
   { id: 'account', label: 'My account', href: '/account.html' }
 ];
