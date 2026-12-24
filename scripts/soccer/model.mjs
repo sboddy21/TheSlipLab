@@ -62,14 +62,50 @@ export function scorers(payload) {
   }).filter(p => p.id && p.teamId && p.goals >= MIN_PLAYER_GOALS);
 }
 
-// Chance a player scores at least once tonight. He's been in `matches` of
-// his team's games; we don't know tonight's lineup, so that's the chance he
-// plays, and when he plays he scores at his usual share of the team's goals.
-export function scorerChance(player, team, teamExpected) {
+// Chance a player scores at least once tonight. Before lineups are out he's
+// been in `matches` of his team's games, so that's the chance he plays, and
+// when he plays he scores at his usual share of the team's goals. Once the
+// lineup is posted (about an hour before kickoff): a starter plays, a sub
+// comes on about half the time for about a third of the match, and a player
+// not in the squad can't score.
+export function scorerChance(player, team, teamExpected, role = null) {
   if (!team?.gf || !team.gp) return null;
   const played = Math.min(1, Math.max(0.2, (player.matches || team.gp) / team.gp));
   const perGame = teamExpected * (player.goals / team.gf) / played;
+  if (role === 'out') return 0;
+  if (role === 'starter') return r3(1 - Math.exp(-perGame));
+  if (role === 'bench') return r3(0.5 * (1 - Math.exp(-perGame / 3)));
   return r3(played * (1 - Math.exp(-perGame)));
+}
+
+// ESPN has no reliable soccer injury list, so absences are worked out from
+// appearances: each run we note each scorer's appearance count against his
+// team's games played. A player whose count hasn't moved for his team's last
+// MISSED_LIMIT games is treated as out (injured, suspended or dropped) until
+// he plays again.
+export const MISSED_LIMIT = 2;
+export function trackAppearances(previous = {}, players, table) {
+  const out = {};
+  for (const p of players) {
+    const gp = table.get(p.teamId)?.gp;
+    if (gp === undefined || p.matches === null) continue;
+    const seen = previous[p.id];
+    if (!seen || seen.teamId !== p.teamId) out[p.id] = { teamId: p.teamId, matches: p.matches, playedThrough: gp };
+    else if (p.matches > seen.matches) out[p.id] = { teamId: p.teamId, matches: p.matches, playedThrough: gp };
+    else out[p.id] = { ...seen, matches: p.matches };
+  }
+  return out;
+}
+export const missedGames = (entry, table) => (entry ? Math.max(0, (table.get(entry.teamId)?.gp ?? entry.playedThrough) - entry.playedThrough) : 0);
+
+// Lineup from an ESPN match summary, once posted: Map(playerId -> 'starter' | 'bench'), or null.
+export function parseLineup(summary) {
+  const map = new Map();
+  for (const side of summary?.rosters || []) for (const x of side.roster || []) {
+    const id = x.athlete?.id;
+    if (id) map.set(String(id), x.starter ? 'starter' : 'bench');
+  }
+  return map.size >= 22 ? map : null;
 }
 
 // Matches from a soccer scoreboard payload.

@@ -148,3 +148,36 @@ test('soccer: picks lock before kickoff and are graded from the final', () => {
   assert.equal(after.archive[0].final, '2-0');
   assert.equal(gradeMatchPick({ market: 'scorer', id: 'p9', teamSide: 'home' }, match('post', 1, 1, [])), 'void');
 });
+
+test('soccer: absent players and posted lineups', () => {
+  const t = new Map([['h', { name: 'Home FC', gp: 10, gf: 20, ga: 10 }]]);
+  const p = { id: 'p1', teamId: 'h', goals: 8, matches: 9 };
+  let apps = S.trackAppearances({}, [p], t);
+  assert.equal(S.missedGames(apps.p1, t), 0);
+  const later = new Map([['h', { name: 'Home FC', gp: 12, gf: 22, ga: 11 }]]);
+  apps = S.trackAppearances(apps, [p], later); // team played twice, he didn't
+  assert.equal(S.missedGames(apps.p1, later), 2);
+  apps = S.trackAppearances(apps, [{ ...p, matches: 10 }], later); // he's back
+  assert.equal(S.missedGames(apps.p1, later), 0);
+  const starter = S.scorerChance(p, t.get('h'), 1.8, 'starter'), bench = S.scorerChance(p, t.get('h'), 1.8, 'bench'), unknown = S.scorerChance(p, t.get('h'), 1.8);
+  assert.ok(starter > unknown && unknown > bench && bench > 0);
+  assert.equal(S.scorerChance(p, t.get('h'), 1.8, 'out'), 0);
+  const roster = n => Array.from({ length: n }, (_, i) => ({ starter: i < 11, athlete: { id: String(i) } }));
+  const lineup = S.parseLineup({ rosters: [{ roster: roster(18) }, { roster: roster(18).map(x => ({ ...x, athlete: { id: `a${x.athlete.id}` } })) }] });
+  assert.equal(lineup.get('0'), 'starter');
+  assert.equal(lineup.get('15'), 'bench');
+  assert.equal(S.parseLineup({ rosters: [{ team: {} }, { team: {} }] }), null, 'not posted yet');
+});
+
+test('soccer: board leaves out absent scorers and names them', () => {
+  const now = Date.parse('2026-12-26T10:00:00Z');
+  const m = { id: 'x2', league: 'eng.1', start: '2026-12-26T15:00:00Z', state: 'pre', completed: false, home: { id: 'h', name: 'Home FC', abbr: 'HOM', score: null }, away: { id: 'a', name: 'Away FC', abbr: 'AWY', score: null }, scorers: [] };
+  const leagues = [{ name: 'Premier League', table, scorers: [{ id: 'p9', name: 'Striker', teamId: 'h', goals: 15, matches: 16 }, { id: 'p8', name: 'Winger', teamId: 'h', goals: 6, matches: 14 }],
+    appearances: { p9: { teamId: 'h', matches: 16, playedThrough: 14 } }, matches: [m] }];
+  const board = soccerBoard({ now, leagues });
+  assert.deepEqual(board.matches[0].scorers.map(s => s.name), ['Winger']);
+  assert.equal(board.matches[0].out[0].why, "missed his team's last 2 matches");
+  const withLineup = soccerBoard({ now, leagues: [{ ...leagues[0], appearances: {}, lineups: new Map([['x2', new Map([['p9', 'bench'], ['p8', 'starter']])]]) }] });
+  assert.equal(withLineup.matches[0].lineupPosted, true);
+  assert.equal(withLineup.matches[0].scorers.find(s => s.name === 'Striker').role, 'bench');
+});

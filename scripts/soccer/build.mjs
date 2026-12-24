@@ -3,7 +3,7 @@
 // score and anytime goal scorer chances (scripts/soccer/model.mjs), locked at
 // kickoff and graded from the final score and scorers.
 import { SITE, CORE, easternDate, getJson, readJson, record, writeJson, ymd } from '../world/common.mjs';
-import { expectedGoals, leagueAverage, outcome, parseMatches, rating, scorerChance, scorers, teamTable } from './model.mjs';
+import { MISSED_LIMIT, expectedGoals, leagueAverage, missedGames, outcome, parseLineup, parseMatches, rating, scorerChance, scorers, teamTable, trackAppearances } from './model.mjs';
 import { pathToFileURL } from 'node:url';
 
 const FILE = new URL('../../website/data/soccer_board.json', import.meta.url);
@@ -21,10 +21,17 @@ export function projectMatch(m, ctx) {
   if (!home || !away) return null;
   const xg = expectedGoals(rating(home, avg), rating(away, avg), avg);
   const chances = outcome(xg.home, xg.away);
-  const scorerRows = side => ctx.scorers.filter(p => p.teamId === m[side].id)
-    .map(p => ({ id: p.id, name: p.name, team: m[side].abbr, goals: p.goals, chance: scorerChance(p, side === 'home' ? home : away, xg[side]) }))
-    .filter(p => p.chance !== null).sort((a, b) => b.chance - a.chance).slice(0, SCORERS_PER_SIDE);
-  return { ...m, xg: { home: Math.round(xg.home * 100) / 100, away: Math.round(xg.away * 100) / 100 }, chances, scorers: [...scorerRows('home'), ...scorerRows('away')].sort((a, b) => b.chance - a.chance) };
+  const lineup = ctx.lineups?.get(m.id) || null;
+  const out = [];
+  const scorerRows = side => ctx.scorers.filter(p => p.teamId === m[side].id).map(p => {
+    const missed = missedGames(ctx.appearances?.[p.id], ctx.table);
+    const role = lineup ? (lineup.get(p.id) || 'out') : missed >= MISSED_LIMIT ? 'out' : null;
+    const row = { id: p.id, name: p.name, team: m[side].abbr, goals: p.goals, role, missed, chance: scorerChance(p, side === 'home' ? home : away, xg[side], role) };
+    if (role === 'out') out.push({ name: p.name, team: m[side].abbr, why: lineup ? 'not in the squad' : `missed his team's last ${missed} matches` });
+    return row;
+  }).filter(p => p.chance !== null && p.role !== 'out').sort((a, b) => b.chance - a.chance).slice(0, SCORERS_PER_SIDE);
+  const scorersList = [...scorerRows('home'), ...scorerRows('away')].sort((a, b) => b.chance - a.chance);
+  return { ...m, xg: { home: Math.round(xg.home * 100) / 100, away: Math.round(xg.away * 100) / 100 }, chances, lineupPosted: Boolean(lineup), scorers: scorersList, out };
 }
 
 const resultPick = m => {
@@ -59,7 +66,8 @@ export function buildBoard({ now = Date.now(), previous = {}, leagues }) {
   matches.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const archive = new Map((previous.archive || []).map(r => [r.id, r]));
   for (const m of matches) {
-    if (m.state !== 'pre' || Date.parse(m.start) <= now || archive.has(m.id)) continue;
+    // Kept up to date until kickoff, so the locked picks use the posted lineup.
+    if (m.state !== 'pre' || Date.parse(m.start) <= now || archive.get(m.id)?.gradedAt) continue;
     const picks = [resultPick(m), ...m.scorers.filter(s => s.chance >= 0.25).slice(0, 2).map(s => ({ market: 'scorer', id: s.id, label: `${s.name} to score`, chance: s.chance, teamSide: s.team === m.home.abbr ? 'home' : 'away' }))];
     archive.set(m.id, { id: m.id, league: m.leagueName, start: m.start, date: easternDate(Date.parse(m.start)), match: `${m.home.name} vs ${m.away.name}`, picks: picks.map(p => ({ ...p, hit: null })) });
   }
@@ -77,7 +85,8 @@ export function buildBoard({ now = Date.now(), previous = {}, leagues }) {
   const picks = kept.flatMap(r => r.picks);
   return {
     schemaVersion: 1, sport: 'SOCCER', generatedAt: new Date(now).toISOString(), date: easternDate(now),
-    model: { version: 'soccer-poisson-1', leagues: leagues.map(L => ({ name: L.name, teams: L.table.size, scorers: L.scorers.length })) },
+    model: { version: 'soccer-poisson-2', leagues: leagues.map(L => ({ name: L.name, teams: L.table.size, scorers: L.scorers.length })) },
+    appearances: Object.fromEntries(leagues.map(L => [L.slug, L.appearances || {}])),
     matches, record: { all: record(picks), result: record(picks.filter(p => p.market === 'result')), scorer: record(picks.filter(p => p.market === 'scorer')) }, archive: kept
   };
 }
@@ -102,14 +111,26 @@ async function main() {
       for (const m of parseMatches(b, L.slug)) if (!byId.has(m.id)) byId.set(m.id, m);
     }
     const table = teamTable(standings);
+    const leagueScorers = scorers(stats);
+    const appearances = trackAppearances(previous.appearances?.[L.slug] || {}, leagueScorers, table);
+    // Lineups for matches starting within the next 2 hours (or under way).
+    const lineups = new Map();
+    for (const m of byId.values()) {
+      const t = Date.parse(m.start);
+      if (t - now > 2 * 3600e3 || now - t > 3 * 3600e3 || m.completed) continue;
+      const lineup = parseLineup(await safe(getJson(`${SITE}/soccer/${L.slug}/summary?event=${m.id}`)));
+      if (lineup) lineups.set(m.id, lineup);
+    }
     if (!table.size && standings) {
       const first = (standings.children?.[0] || standings).standings?.entries?.[0];
       console.warn(`${L.name}: no team table; stat names seen: ${(first?.stats || []).map(x => x.name || x.type).join(', ')}`);
     }
-    leagues.push({ ...L, table, scorers: scorers(stats), matches: [...byId.values()] });
+    leagues.push({ ...L, table, scorers: leagueScorers, appearances, lineups, matches: [...byId.values()] });
   }
   const board = buildBoard({ now, previous, leagues });
   writeJson(FILE, board);
+  const outCount = board.matches.reduce((n, m) => n + (m.out?.length || 0), 0);
+  console.log(`SOCCER: ${outCount} scorers left out (missed recent matches or not in the squad); ${board.matches.filter(m => m.lineupPosted).length} lineups posted`);
   console.log(`SOCCER: ${board.model.leagues.map(l => `${l.name} ${l.teams} teams/${l.scorers} scorers`).join(', ')}; ${board.matches.length} matches near today; record ${board.record.all.hits}/${board.record.all.graded}`);
 }
 

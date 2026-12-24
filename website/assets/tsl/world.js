@@ -75,14 +75,15 @@ function soccer(board) {
       el('div', { class: 'tsl-tiles' }, [[`${m.home.abbr} win`, m.chances.home], ['Draw', m.chances.draw], [`${m.away.abbr} win`, m.chances.away], ['Over 2.5 goals', m.chances.over25]]
         .map(([l, v]) => el('div', { class: 'tsl-tile' }, [el('p', { class: 'tsl-tile__label', text: l }), el('p', { class: 'tsl-tile__value', text: pct(v) })]))),
       el('p', { class: 'tsl-text', text: `Most likely score ${m.chances.likelyScore}. Expected goals ${m.xg.home}–${m.xg.away}.` }),
-      m.scorers.length ? el('p', { class: 'tsl-text', text: `To score anytime: ${m.scorers.slice(0, 4).map(s => `${s.name} ${pct(s.chance)}`).join(', ')}` }) : null,
+      m.scorers.length ? el('p', { class: 'tsl-text', text: `To score anytime${m.lineupPosted ? ' (lineups posted)' : ''}: ${m.scorers.slice(0, 4).map(s => `${s.name}${s.role === 'bench' ? ' (bench)' : ''} ${pct(s.chance)}`).join(', ')}` }) : null,
+      m.out?.length ? el('p', { class: 'tsl-fine', text: `Left out: ${m.out.slice(0, 4).map(o => `${o.name} (${o.why})`).join('; ')}` }) : null,
       line ? el('p', { class: 'tsl-fine', text: `Sportsbook line for reference (${line}).` }) : null
     ]);
   };
   return [
     el('section', { class: 'tsl-card' }, [pills]),
     ...(shown.length ? shown.map(card) : [empty('No matches in the next few days', 'Matches show up a few days before kickoff.')]),
-    el('p', { class: 'tsl-fine', text: 'Chances come from each team\'s goals scored and allowed this season, plus home field. Goal scorer chances assume a player plays about as often as he has; check lineups an hour before kickoff.' }),
+    el('p', { class: 'tsl-fine', text: 'Chances come from each team\'s goals scored and allowed this season, plus home field. Before lineups are posted, goal scorer chances assume a player plays about as often as he has, and players who've missed their team's last 2 matches are left out. Once lineups are posted (about an hour before kickoff), starters, subs and players not in the squad are handled separately.' }),
     recordCard('Track record', [['Result picks', board.record.result], ['Goal scorer picks', board.record.scorer]])
   ];
 }
