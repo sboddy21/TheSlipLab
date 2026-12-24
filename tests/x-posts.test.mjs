@@ -115,3 +115,14 @@ test('a Thursday night game posts from 3:00 PM ET', () => {
   assert.ok(post, '3:02 PM');
   assert.equal(post.date, '2026-12-24');
 });
+
+test('posting time follows each day\'s first start, never before 7:30 AM ET', () => {
+  // Christmas: noon NBA tip-off posts mid-morning.
+  const xmas = { ...nba, date: '2026-12-25', projectionsAt: '2026-12-25T14:30:00Z', games: nba.games.map((g, i) => ({ ...g, start: i ? '2026-12-26T01:00:00Z' : '2026-12-25T17:00:00Z', status: 1 })) };
+  assert.equal(P.nbaTonight(xmas, at('2026-12-25T15:10:00Z')), null, '10:10 AM');
+  assert.ok(P.nbaTonight(xmas, at('2026-12-25T15:25:00Z')), '10:25 AM');
+  // A 9:30 AM ET London kickoff: the window would open at 4:15 AM; it waits until 7:30.
+  const london = { ...td, generatedAt: '2026-10-11T06:00:00Z', rows: td.rows.map(r => ({ ...r, kickoffUTC: '2026-10-11T13:30:00Z', kickoff: '2026-10-11T13:30:00Z' })) };
+  assert.equal(P.nflTouchdowns(london, at('2026-10-11T08:20:00Z')), null, '4:20 AM EDT');
+  assert.ok(P.nflTouchdowns(london, at('2026-10-11T11:31:00Z')), '7:31 AM EDT');
+});

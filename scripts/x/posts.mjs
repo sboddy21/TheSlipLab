@@ -33,7 +33,11 @@ export const PREGAME_OPEN = 100 * MIN, PREGAME_CLOSE = 20 * MIN;
 // an 8:15 PM game, 7:45 AM for a 1:00 PM Sunday) so people have time to use it,
 // and can still go out up to an hour before kickoff if an earlier run missed.
 export const NFL_OPEN = 315 * MIN, NFL_CLOSE = 60 * MIN;
-const inPregameWindow = (firstStart, now, open = PREGAME_OPEN, close = PREGAME_CLOSE) => firstStart - now <= open && firstStart - now >= close;
+// Nothing goes out overnight: a window that opens before 7:30 AM ET (a 9:30 AM
+// London kickoff, say) starts at 7:30 instead, if there's still time.
+export const EARLIEST_POST = 7.5 * 60;
+const inPregameWindow = (firstStart, now, open = PREGAME_OPEN, close = PREGAME_CLOSE) =>
+  firstStart - now <= open && firstStart - now >= close && easternParts(now).minutes >= EARLIEST_POST;
 
 // Length as X counts it: a link is 23 characters, an emoji 2.
 export function xLength(text) {
