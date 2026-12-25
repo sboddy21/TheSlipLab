@@ -70,6 +70,12 @@ test('publisher resynchronizes a racing commit without overwriting another sport
  assert.equal(pushes,2);assert.equal(commands.filter(args=>args[0]==='pull').length,2);assert.ok(!commands.flat().some(arg=>arg.includes('force')));
  await assert.rejects(publishRefresh({branch:'main',wait:async()=>{},run:args=>args[0]==='pull'?1:0}),/conflict review/);
 });
+test('a data collision keeps the version another refresh already published, then pushes',async()=>{
+ const {publishRefresh}=await import('../scripts/publish-refresh.mjs');
+ const commands=[];
+ await publishRefresh({branch:'main',wait:async()=>{},run:args=>{commands.push(args.join(' '));return args[0]==='pull'&&!args.includes('-X')?1:0;}});
+ assert.deepEqual(commands,['check-ref-format --branch main','pull origin main --rebase','rebase --abort','pull origin main --rebase -X ours','push origin HEAD:main']);
+});
 test('a scheduled NBA slate with no eligible model rows still publishes verified current context',async()=>{
  const {validateNbaPublication}=await import('../scripts/nba/validate_nba_publication.mjs');
  const player={gameId:'1',playerId:'p',player:'Test',teamAbbr:'BOS',opponentAbbr:'ATL'};

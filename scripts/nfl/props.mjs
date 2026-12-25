@@ -88,6 +88,8 @@ export function fitLineWeight(archive = [], fallback = PROPS_MODEL.lineWeight, m
   return { weight: better ? best : fallback, rows: rows.length, fitted: better, testLogLoss: +logLoss(test, better ? best : fallback).toFixed(4) };
 }
 
+import { SIT_OUT } from './game-status.mjs';
+
 // Who gets a projection in each market (season per-game numbers, 3+ games).
 export function eligible(market, role) {
   const u = role.currentSeasonUsage, s = u?.seasonPerGame;
@@ -135,7 +137,7 @@ export const lineKey = (name, market) => `${norm(name)}|${market}`;
 
 // Today's rows: every eligible player and market, with the line and chances
 // when a sportsbook has one.
-export function propRows({ roles, assignments, practice, lines, games, now = Date.now(), lineWeight = PROPS_MODEL.lineWeight }) {
+export function propRows({ roles, assignments, practice, lines, games, now = Date.now(), lineWeight = PROPS_MODEL.lineWeight, statuses = new Map() }) {
   const assign = new Map((assignments || []).map(a => [String(a.playerId), a]));
   const status = new Map((practice?.players || []).map(p => [String(p.playerId), p]));
   const gameById = new Map((games || []).map(g => [String(g.gameId), g]));
@@ -143,7 +145,8 @@ export function propRows({ roles, assignments, practice, lines, games, now = Dat
   for (const role of roles?.roles || []) {
     const a = assign.get(String(role.playerId)), p = status.get(String(role.playerId));
     const game = a && gameById.get(String(a.gameId));
-    if (!role.currentSeasonUsage || !a || !game || p?.activeRosterGate === false || p?.gameStatus === 'out') continue;
+    const espn = statuses.get(String(role.playerId)) || '';
+    if (!role.currentSeasonUsage || !a || !game || p?.activeRosterGate === false || p?.gameStatus === 'out' || SIT_OUT.test(espn)) continue;
     const s = role.currentSeasonUsage.seasonPerGame || {}, l3 = role.currentSeasonUsage.last3PerGame || {};
     for (const market of Object.keys(MARKETS)) {
       if (!eligible(market, role)) continue;
@@ -155,7 +158,7 @@ export function propRows({ roles, assignments, practice, lines, games, now = Dat
         id: `${a.gameId}:${role.playerId}:${market}`, market, playerId: String(role.playerId), name: role.playerName, team: role.team,
         opponent: a.opponent, home: a.homeAway === 'home', position: role.position, gameId: String(a.gameId), kickoff: game.kickoffUTC,
         projection, seasonAvg: projection, last3Avg: round(num(l3[market]), 1), games: Number(role.currentSeasonUsage.games),
-        limited: p?.gameStatus === 'uncertain',
+        limited: p?.gameStatus === 'uncertain' || /^questionable/i.test(espn),
         line: ln?.line ?? null, overPrice: ln?.over ?? null, underPrice: ln?.under ?? null, books: ln?.books ?? 0,
         chanceProjection: leaned, overChance: over === null ? null : round(over, 3),
         pick: over === null ? null : over >= 0.5 ? 'over' : 'under',
@@ -168,8 +171,9 @@ export function propRows({ roles, assignments, practice, lines, games, now = Dat
 
 // Locks each row's numbers at kickoff (the last values seen before it), then
 // grades from the box score: the over/under pick against the line, and the
-// projection's miss. Players who didn't appear are void.
-export function updateArchive(previous = [], rows, history, now = Date.now(), keepDays = 150) {
+// projection's miss. Players who didn't play are void; players who played
+// without a stat line (from ESPN's game roster) are graded as 0.
+export function updateArchive(previous = [], rows, history, now = Date.now(), keepDays = 150, played = new Map()) {
   const archive = new Map(previous.map(r => [r.id, r]));
   for (const r of rows) {
     if (Date.parse(r.kickoff) <= now) continue;
@@ -181,7 +185,9 @@ export function updateArchive(previous = [], rows, history, now = Date.now(), ke
   for (const g of history?.games || []) { finished.add(String(g.gameId)); for (const p of g.players || []) actual.set(`${g.gameId}:${p.playerId}`, p); }
   for (const r of archive.values()) {
     if (r.result !== null || Date.parse(r.kickoff) > now) continue;
-    const stats = actual.get(`${r.gameId}:${r.playerId}`);
+    let stats = actual.get(`${r.gameId}:${r.playerId}`);
+    // Played but no stat line (no catches, no carries): that's a 0, not a void.
+    if (!stats && finished.has(r.gameId) && played.get(r.gameId)?.played.has(String(r.playerId))) stats = { [r.market]: 0 };
     if (stats) {
       const v = num(stats[r.market]);
       r.actual = v;
