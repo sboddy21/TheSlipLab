@@ -18,7 +18,7 @@ test('Discord: confident NFL props only, one per player, graded from the box sco
   const picks = M.nflProps(props, now);
   assert.deepEqual(picks.map(p => `${p.player}:${p.field}`), ['Patrick Mahomes:passingYards']);
   assert.equal(picks[0].market, 'player_pass_yds');
-  assert.match(M.describePick(picks[0]), /^Over 239\.5 passing yards: Patrick Mahomes \(KC vs DEN\)\. Projects 262\.0, 66% chance$/);
+  assert.match(M.describePick(picks[0]), /^Over 239\.5 passing yards: Patrick Mahomes \(KC vs DEN\)\. Season avg 262\.0, 66% chance$/);
   const graded = { archive: [{ id: 'g1:1:passingYards', actual: 301, result: 'hit' }] };
   assert.equal(M.gradeNflProp(picks[0], graded), 'win');
   assert.equal(M.gradeNflProp(picks[0], { archive: [{ id: 'g1:1:passingYards', result: 'void' }] }), 'void');

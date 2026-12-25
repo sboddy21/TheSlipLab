@@ -147,14 +147,33 @@ export function nbaProps(page, now, limit = 10) {
 export const NFL_PROP_THRESHOLD = 0.6;
 const NFL_PROVIDER = { passingYards: 'player_pass_yds', rushingYards: 'player_rush_yds', receptions: 'player_receptions', passingTds: 'player_pass_tds', receivingYards: 'player_reception_yds' };
 const NFL_STAT = { passingYards: 'passing yards', rushingYards: 'rushing yards', receptions: 'receptions', passingTds: 'passing TDs', receivingYards: 'receiving yards' };
-export function nflProps(props, now, limit = 10) {
-  const today = easternDate(now), seen = new Set();
-  return (props?.rows || []).filter(r => r.line !== null && r.pick && r.pickChance >= NFL_PROP_THRESHOLD && Date.parse(r.kickoff) > now && easternDate(Date.parse(r.kickoff)) === today)
+// One bad game shouldn't sink a whole post (Dec 24 2026: four of six picks
+// rode on Houston's passing game). At most 2 picks per team and 3 per game,
+// and only one pick per team per direction on its passing game.
+export const NFL_CAPS = { perTeam: 2, perGame: 3 };
+const PASS_GAME = new Set(['passingYards', 'passingTds', 'receptions', 'receivingYards']);
+export function nflProps(props, now, limit = 10, { kickoff = null } = {}) {
+  const today = easternDate(now), seen = new Set(), team = new Map(), game = new Map(), passDir = new Set();
+  return (props?.rows || []).filter(r => r.line !== null && r.pick && r.pickChance >= NFL_PROP_THRESHOLD && Date.parse(r.kickoff) > now && easternDate(Date.parse(r.kickoff)) === today && (!kickoff || r.kickoff === kickoff))
     .sort((a, b) => b.pickChance - a.pickChance)
-    .filter(r => !seen.has(r.playerId) && seen.add(r.playerId))
+    .filter(r => {
+      if (seen.has(r.playerId) || (team.get(r.team) || 0) >= NFL_CAPS.perTeam || (game.get(r.gameId) || 0) >= NFL_CAPS.perGame) return false;
+      const dir = `${r.team}:${r.pick}`;
+      if (PASS_GAME.has(r.market) && passDir.has(dir)) return false;
+      seen.add(r.playerId); team.set(r.team, (team.get(r.team) || 0) + 1); game.set(r.gameId, (game.get(r.gameId) || 0) + 1);
+      if (PASS_GAME.has(r.market)) passDir.add(dir);
+      return true;
+    })
     .slice(0, limit)
     .map(r => ({ sport: 'NFL', market: NFL_PROVIDER[r.market], field: r.market, stat: NFL_STAT[r.market], player: r.name, playerId: r.playerId, team: r.team, opponent: r.opponent, model: props.model?.version || 'nfl-props-1',
       gameId: r.gameId, kickoff: r.kickoff, date: today, side: r.pick, line: r.line, projection: r.projection, chance: Math.round(r.pickChance * 100), strength: r.pickChance }));
+}
+
+// NFL props post per kickoff time, 10 to 80 minutes before kickoff: after
+// teams name their inactives (90 minutes before) and the next refresh.
+export function nflPropSlots(props, now) {
+  const today = easternDate(now);
+  return [...new Set((props?.rows || []).map(r => r.kickoff))].filter(k => { const until = Date.parse(k) - now; return easternDate(Date.parse(k)) === today && until <= 80 * MIN && until >= 10 * MIN; }).sort();
 }
 
 // Grades an NFL prop pick from the props archive (the box score stat it saved).
@@ -228,14 +247,14 @@ export function cfbPicks(board, games, now, limit = 6) {
 
 const fmt1 = n => (Math.round(n * 10) / 10).toFixed(1);
 export function describePick(p) {
-  if (p.market.startsWith('player_')) return `${p.side === 'over' ? 'Over' : 'Under'} ${p.line} ${p.stat}: ${p.player} (${p.team} vs ${p.opponent}). Projects ${fmt1(p.projection)}${p.chance ? `, ${p.chance}% chance` : ''}`;
+  if (p.market.startsWith('player_')) return `${p.side === 'over' ? 'Over' : 'Under'} ${p.line} ${p.stat}: ${p.player} (${p.team} vs ${p.opponent}). ${p.sport === 'NFL' ? 'Season avg' : 'Projects'} ${fmt1(p.projection)}${p.chance ? `, ${p.chance}% chance` : ''}`;
   const team = p.side === 'home' ? p.home : p.away;
   if (p.market === 'moneyline') return `${team} to win (${p.matchup})${p.price !== null && p.price !== undefined ? ` at ${price(p.price)}` : ''}. ${p.sport === 'NCAAM' ? `Model ${p.projection}%` : `Projected by ${fmt1(p.projection)}`}`;
   if (p.market === 'spread') return `${team} ${spreadText(p.line)} (${p.matchup}). Projected margin ${p.projection > 0 ? `${p.home} by ${fmt1(p.projection)}` : `${p.away} by ${fmt1(-p.projection)}`}`;
   return `${p.side === 'over' ? 'Over' : 'Under'} ${p.line} (${p.matchup}). Projects ${fmt1(p.projection)}`;
 }
 
-export function picksPost(sport, picks, now) {
+export function picksPost(sport, picks, now, slot = null) {
   if (!picks.length) return null;
   const date = easternDate(now), S = SPORTS[sport];
   const keys = [...new Set(picks.map(marketKey))];
@@ -243,7 +262,7 @@ export function picksPost(sport, picks, now) {
   const groups = [...new Set(picks.map(p => p.market.startsWith('player_') ? 'Player props' : MARKET_NAMES[p.market]))];
   const lines = groups.flatMap(gname => [`${gname}:`, ...picks.filter(p => (p.market.startsWith('player_') ? 'Player props' : MARKET_NAMES[p.market]) === gname).map(p => `• ${describePick(p)}`), '']);
   const text = `${header}\n\n${lines.join('\n').trim()}\n\nResearch, not betting advice. Lines move; check your book.`;
-  return { id: `picks:${sport}:${date}`, sport, kind: 'picks', date, channel: 'picks', picks: picks.map(({ strength, ...p }) => p), messages: splitText(text) };
+  return { id: slot ? `picks:${sport}:${date}:${slot}` : `picks:${sport}:${date}`, sport, kind: 'picks', date, channel: 'picks', picks: picks.map(({ strength, ...p }) => p), messages: splitText(text) };
 }
 
 function splitText(text) {
@@ -289,7 +308,8 @@ const pctText = r => (r.win + r.loss ? ` (${Math.round((r.win / (r.win + r.loss)
 
 export function recapPost(post, allPicks) {
   const S = SPORTS[post.sport];
-  const day = allPicks.filter(p => p.postId === post.id);
+  const base = `picks:${post.sport}:${post.date}`; // one recap per day, across NFL kickoff-time posts
+  const day = allPicks.filter(p => p.postId === base || String(p.postId).startsWith(`${base}:`));
   if (!day.length || day.some(p => !p.result)) return null;
   const mark = r => ({ win: '✅', loss: '❌', push: '➖', void: '➖' }[r]);
   const lines = day.map(p => `${mark(p.result)} ${describePick(p)}${p.result === 'void' ? ' (did not play / no game)' : ''}`);

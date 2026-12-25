@@ -9,9 +9,17 @@
 // rushing and receiving, which are lopsided: a few huge games pull the average
 // up); receptions as a slightly spread-out count; passing TDs as a plain count.
 // The spreads were fitted on this season's games, half fitted and half checked.
+//
+// Chances lean toward the sportsbook line (nfl-props-2, Dec 25 2026): a season
+// average knows nothing about a backup QB, weather or a changed role, and a
+// big gap from the line usually means the book knows something. The chance is
+// figured from line + lineWeight × (projection − line). The weight starts at
+// 0.5 and is refitted from the graded archive once it holds MIN_FIT_ROWS
+// picks with lines (half fitted, half checked; kept only if it does better).
 
 export const PROPS_MODEL = {
-  version: 'nfl-props-1',
+  version: 'nfl-props-2',
+  lineWeight: 0.5,
   yards: {
     passingYards: { spread: 0.36, shift: 0 },
     rushingYards: { spread: 0.60, shift: -0.12 },
@@ -54,6 +62,30 @@ export function overChance(market, line, projection) {
   const y = PROPS_MODEL.yards[market];
   if (y) return normalAbove(line, projection * (1 + y.shift), y.spread * projection);
   return countAbove(line, projection, PROPS_MODEL.counts[market]);
+}
+
+export const leanTowardLine = (projection, line, weight) => (line === null || projection === null ? projection : line + weight * (projection - line));
+
+export const MIN_FIT_ROWS = 300;
+const logLoss = (rows, w) => {
+  let sum = 0;
+  for (const r of rows) {
+    const q = Math.min(0.999, Math.max(0.001, overChance(r.market, r.line, leanTowardLine(r.projection, r.line, w))));
+    sum -= r.actual > r.line ? Math.log(q) : Math.log(1 - q);
+  }
+  return sum / rows.length;
+};
+// Refits the line weight from graded picks: fit on the older half, check on
+// the newer half. Keeps the default unless the fitted weight does better.
+export function fitLineWeight(archive = [], fallback = PROPS_MODEL.lineWeight, minRows = MIN_FIT_ROWS) {
+  const rows = archive.filter(r => r.line !== null && r.projection > 0 && Number.isFinite(r.actual) && r.actual !== r.line && MARKETS[r.market])
+    .sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff));
+  if (rows.length < minRows) return { weight: fallback, rows: rows.length, fitted: false };
+  const half = Math.floor(rows.length / 2), train = rows.slice(0, half), test = rows.slice(half);
+  let best = fallback, bestLoss = Infinity;
+  for (let w = 0; w <= 1.0001; w += 0.1) { const l = logLoss(train, w); if (l < bestLoss) { bestLoss = l; best = Math.round(w * 10) / 10; } }
+  const better = logLoss(test, best) < logLoss(test, fallback);
+  return { weight: better ? best : fallback, rows: rows.length, fitted: better, testLogLoss: +logLoss(test, better ? best : fallback).toFixed(4) };
 }
 
 // Who gets a projection in each market (season per-game numbers, 3+ games).
@@ -103,7 +135,7 @@ export const lineKey = (name, market) => `${norm(name)}|${market}`;
 
 // Today's rows: every eligible player and market, with the line and chances
 // when a sportsbook has one.
-export function propRows({ roles, assignments, practice, lines, games, now = Date.now() }) {
+export function propRows({ roles, assignments, practice, lines, games, now = Date.now(), lineWeight = PROPS_MODEL.lineWeight }) {
   const assign = new Map((assignments || []).map(a => [String(a.playerId), a]));
   const status = new Map((practice?.players || []).map(p => [String(p.playerId), p]));
   const gameById = new Map((games || []).map(g => [String(g.gameId), g]));
@@ -117,14 +149,15 @@ export function propRows({ roles, assignments, practice, lines, games, now = Dat
       if (!eligible(market, role)) continue;
       const projection = round(num(s[market]), market === 'receptions' || market === 'passingTds' ? 2 : 1);
       const ln = lines?.get(lineKey(role.playerName, market)) || null;
-      const over = ln ? overChance(market, ln.line, projection) : null;
+      const leaned = ln ? round(leanTowardLine(projection, ln.line, lineWeight), 2) : null;
+      const over = ln ? overChance(market, ln.line, leaned) : null;
       rows.push({
         id: `${a.gameId}:${role.playerId}:${market}`, market, playerId: String(role.playerId), name: role.playerName, team: role.team,
         opponent: a.opponent, home: a.homeAway === 'home', position: role.position, gameId: String(a.gameId), kickoff: game.kickoffUTC,
         projection, seasonAvg: projection, last3Avg: round(num(l3[market]), 1), games: Number(role.currentSeasonUsage.games),
         limited: p?.gameStatus === 'uncertain',
         line: ln?.line ?? null, overPrice: ln?.over ?? null, underPrice: ln?.under ?? null, books: ln?.books ?? 0,
-        overChance: over === null ? null : round(over, 3),
+        chanceProjection: leaned, overChance: over === null ? null : round(over, 3),
         pick: over === null ? null : over >= 0.5 ? 'over' : 'under',
         pickChance: over === null ? null : round(Math.max(over, 1 - over), 3)
       });

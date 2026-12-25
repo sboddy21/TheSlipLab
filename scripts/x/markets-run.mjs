@@ -70,12 +70,18 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
   if (minutes >= 8 * 60 && minutes <= 22 * 60) {
     for (const post of ledger.posts.filter(p => p.kind === 'picks' && !done.has(`recap:${p.sport}:${p.date}`))) {
       const recap = M.recapPost(post, ledger.picks);
-      if (recap) out.push(recap);
+      if (recap && !out.some(o => o.id === recap.id)) out.push(recap);
     }
   }
 
   // 3) Today's lines and picks, per sport, inside each sport's window.
   const today = easternDate(now);
+  for (const slot of M.nflPropSlots(data.nflProps, now)) {
+    const id = `picks:NFL:${today}:${slot}`;
+    if (done.has(id)) continue;
+    const post = M.picksPost('NFL', M.nflProps(data.nflProps, now, 10, { kickoff: slot }), now, slot);
+    if (post) out.push(post);
+  }
   for (const sport of Object.keys(M.SPORTS)) {
     const needLines = !done.has(`lines:${sport}:${today}`), needPicks = !done.has(`picks:${sport}:${today}`);
     if (!needLines && !needPicks) continue;
@@ -88,7 +94,7 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
         : sport === 'NHL' ? M.nhlTotals(data.nhlBoard, now)
         : sport === 'NCAAM' ? M.ncaamPicks(data.ncaamBoard, games, now)
         : sport === 'CFB' ? M.cfbPicks(data.cfbBoard, games, now)
-        : sport === 'NFL' ? M.nflProps(data.nflProps, now) : [];
+        : []; // NFL props post per kickoff time, above.
       const post = M.picksPost(sport, picks, now);
       if (post) out.push(post);
     }

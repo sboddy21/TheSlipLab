@@ -63,7 +63,7 @@ if (!process.env.PROBE_ONLY) await sport('golf', [
 // Soccer, round 2: where injuries, suspensions and lineups live.
 const upcoming = j => (j?.events || []).find(e => e.status?.type?.state === 'pre');
 const finishedYesterday = ymd(daysAgo(2));
-await sport('soccer2', [
+if (!process.env.PROBE_ONLY || process.env.PROBE_ONLY === 'soccer2') await sport('soccer2', [
   { label: 'eng.1 scoreboard now', url: `${SITE}/soccer/eng.1/scoreboard`, keep: 2, save: (c, j) => {
     const ev = upcoming(j) || j?.events?.[0];
     c.eventId = ev?.id; c.teamIds = (ev?.competitions?.[0]?.competitors || []).map(t => t.team?.id).filter(Boolean);
@@ -85,4 +85,22 @@ if (!process.env.PROBE_ONLY) await sport('tennis', [
   ...['atp', 'wta'].map(tour => ({ label: `${tour} rankings`, url: `${SITE}/tennis/${tour}/rankings` })),
   { label: 'player overview', url: c => (c.atpIds?.length ? c.atpIds : c.pastIds || []).slice(0, 2).map(id => `${WEB}/common/v3/sports/tennis/atp/athletes/${id}/overview`) },
   { label: 'player results', url: c => (c.atpIds?.length ? c.atpIds : c.pastIds || []).slice(0, 1).map(id => `${WEB}/common/v3/sports/tennis/atp/athletes/${id}/results`) }
+]);
+
+// NFL, Dec 2026: where game-day inactives and "played but no stats" live.
+// The Dec 24 HOU at PHI game is the known case (Tank Dell had no stat line).
+const NFL_CORE = 'https://sports.core.api.espn.com/v2/sports/football/leagues/nfl';
+const pickGame = (j, abbr) => (j?.events || []).find(e => (e.competitions?.[0]?.competitors || []).some(c => c.team?.abbreviation === abbr)) || j?.events?.[0];
+if (!process.env.PROBE_ONLY || process.env.PROBE_ONLY === 'nflactive') await sport('nflactive', [
+  { label: 'nfl scoreboard Dec 24', url: `${SITE}/football/nfl/scoreboard?dates=20261224`, keep: 2, save: (c, j) => {
+    const ev = pickGame(j, 'HOU'); c.doneId = ev?.id; c.doneTeams = (ev?.competitions?.[0]?.competitors || []).map(t => t.team?.id).filter(Boolean);
+  } },
+  { label: 'finished game summary', url: c => c.doneId && `${SITE}/football/nfl/summary?event=${c.doneId}`, keep: 60 },
+  { label: 'finished game competitor roster (core)', url: c => (c.doneTeams || []).map(id => `${NFL_CORE}/events/${c.doneId}/competitions/${c.doneId}/competitors/${id}/roster?limit=100`), keep: 80 },
+  { label: 'nfl scoreboard now', url: `${SITE}/football/nfl/scoreboard`, keep: 2, save: (c, j) => {
+    const ev = (j?.events || []).find(e => e.status?.type?.state === 'pre'); c.nextId = ev?.id; c.nextTeams = (ev?.competitions?.[0]?.competitors || []).map(t => t.team?.id).filter(Boolean);
+  } },
+  { label: 'upcoming game summary', url: c => c.nextId && `${SITE}/football/nfl/summary?event=${c.nextId}`, keep: 40 },
+  { label: 'upcoming game competitor roster (core)', url: c => (c.nextTeams || []).slice(0, 1).map(id => `${NFL_CORE}/events/${c.nextId}/competitions/${c.nextId}/competitors/${id}/roster?limit=100`), keep: 80 },
+  { label: 'team injuries (core)', url: c => (c.nextTeams || []).slice(0, 1).map(id => `${NFL_CORE}/teams/${id}/injuries?limit=100`), keep: 30 }
 ]);
