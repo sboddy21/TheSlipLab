@@ -19,6 +19,27 @@ export function goalsFromPlay(play, game) {
   });
 }
 
+// Skaters who missed their team's previous game sat out the next one 79% of
+// the time (1,334 graded or void picks, Dec 2026 model test) versus 5.5% for
+// skaters who played. They are left off the board until they play again.
+export function applyScratchRule(players, lastLineups) {
+  const kept = [], leftOut = [];
+  for (const player of players) {
+    const lineup = lastLineups.get(player.team);
+    if (lineup && !lineup.has(String(player.playerId))) leftOut.push({ playerId: player.playerId, playerName: player.playerName, team: player.team, gameId: player.gameId });
+    else kept.push(player);
+  }
+  return { kept, leftOut };
+}
+
+export function lineupFromBox(box, team) {
+  const side = box?.homeTeam?.abbrev === team ? 'homeTeam' : box?.awayTeam?.abbrev === team ? 'awayTeam' : null;
+  if (!side) return null;
+  const ids = ['forwards', 'defense'].flatMap(group => box.playerByGameStats?.[side]?.[group] || []).map(p => String(p.playerId));
+  // An incomplete box score proves nothing about who sat out.
+  return ids.length >= 16 ? new Set(ids) : null;
+}
+
 export async function buildBoard({ date = easternDate(), fetcher = fetch } = {}) {
 async function json(url) {
   const response = await fetcher(url, { headers: { Accept: 'application/json', 'User-Agent': 'TheSlipLab/1.0' }, signal: AbortSignal.timeout(20000) });
@@ -73,6 +94,21 @@ async function roster(abbreviation) {
 }
 
 
+async function lastLineups(teams) {
+  const out = new Map();
+  await Promise.all(teams.map(async team => {
+    try {
+      const season = await json(`${NHL_API}/club-schedule-season/${team}/now`);
+      const last = (season.games || []).filter(g => ['FINAL', 'OFF'].includes(g.gameState) && String(g.gameDate || '').slice(0, 10) < date)
+        .sort((a, b) => String(b.gameDate).localeCompare(String(a.gameDate)))[0];
+      if (!last) return;
+      const lineup = lineupFromBox(await json(`${NHL_API}/gamecenter/${last.id}/boxscore`), team);
+      if (lineup) out.set(team, lineup);
+    } catch { /* No lineup means nobody is left out for that team. */ }
+  }));
+  return out;
+}
+
 async function liveDetails(games) {
   const goals = [], leaders = [];
   await Promise.all(games.filter(game => isLive(game.state) || isFinal(game.state)).map(async game => {
@@ -97,16 +133,17 @@ async function liveDetails(games) {
   const generatedAt = new Date().toISOString();
   const games = await schedule();
   const teams = [...new Set(games.flatMap(game => [game.away.abbreviation, game.home.abbreviation]).filter(Boolean))];
-  const [history, rosters, live, totals] = await Promise.all([
-    games.length ? currentSkaters() : Promise.resolve({seasonId:Number(`${currentSeasonStart('nhl', `${date}T12:00:00Z`)}${currentSeasonStart('nhl', `${date}T12:00:00Z`)+1}`),rows:[]}), Promise.all(teams.map(roster)), liveDetails(games), games.length ? marketTotals() : Promise.resolve(new Map())
+  const [history, rosters, live, totals, lineups] = await Promise.all([
+    games.length ? currentSkaters() : Promise.resolve({seasonId:Number(`${currentSeasonStart('nhl', `${date}T12:00:00Z`)}${currentSeasonStart('nhl', `${date}T12:00:00Z`)+1}`),rows:[]}), Promise.all(teams.map(roster)), liveDetails(games), games.length ? marketTotals() : Promise.resolve(new Map()), lastLineups(teams)
   ]);
   const current = new Map(rosters.flat().map(player => [String(player.playerId), player]));
-  const players = history.rows.filter(player => Number(player.gamesPlayed) >= 1 && current.has(String(player.playerId))).map(player => {
+  const allPlayers = history.rows.filter(player => Number(player.gamesPlayed) >= 1 && current.has(String(player.playerId))).map(player => {
     const assignment = current.get(String(player.playerId));
     const game = games.find(item => item.home.abbreviation === assignment.team || item.away.abbreviation === assignment.team);
     const opponent = game?.home.abbreviation === assignment.team ? game.away.abbreviation : game?.home.abbreviation;
     return { playerId: player.playerId, playerName: assignment.playerName || player.skaterFullName, position: assignment.position || player.positionCode, team: assignment.team, opponent, gameId: game?.gameId, ...projectionFor(player) };
   }).sort((a, b) => b.shotsProjection - a.shotsProjection);
+  const { kept: players, leftOut } = applyScratchRule(allPlayers, lineups);
   const matchups = games.map(game => {
     const aggregate = abbreviation => players.filter(player => player.team === abbreviation).reduce((sum, player) => sum + player.shotsProjection, 0);
     const matchup = { ...game, awayProjectedShots: +aggregate(game.away.abbreviation).toFixed(1), homeProjectedShots: +aggregate(game.home.abbreviation).toFixed(1) };
@@ -122,7 +159,7 @@ async function liveDetails(games) {
     schemaVersion: 2, sport: 'NHL', date, generatedAt, goalModel, source: 'NHL public schedule, roster, gamecenter and stats feeds; ESPN market totals',
     status: games.length ? 'available' : 'no_games', historySeason: history.seasonId, season: history.seasonId, baselineMode: 'current_season',
     freshness: { maxAgeHours: 1, refreshCadenceMinutes: 60, liveRefreshCadenceMinutes: 15, schedule: generatedAt, projections: generatedAt, live: generatedAt },
-    counts: { sourceSkaters: history.rows.length, rosterSkaters: current.size, games: games.length, players: players.length, liveGames: games.filter(game => isLive(game.state)).length },
-    games: matchups, players: shown, live, errors: []
+    counts: { sourceSkaters: history.rows.length, rosterSkaters: current.size, games: games.length, players: players.length, leftOut: leftOut.length, lineupsChecked: lineups.size, liveGames: games.filter(game => isLive(game.state)).length },
+    games: matchups, players: shown, leftOut, live, errors: []
   };
 }

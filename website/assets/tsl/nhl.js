@@ -136,6 +136,10 @@ function render() {
     ...upcoming.map(game => el('option', { value: String(game.gameId), text: `${game.away.abbreviation} at ${game.home.abbreviation} · ${timeET(game.startTimeUTC)}` })));
   select.value = state.gameId;
 
+  const leftOut = current && !isGames ? (data.leftOut || []).filter(p => state.gameId === 'all' || String(p.gameId) === state.gameId) : [];
+  $('leftOutNote').hidden = !leftOut.length;
+  $('leftOutNote').textContent = leftOut.length ? `Left off (missed their team's last game): ${leftOut.map(p => `${p.playerName} (${p.team})`).join(', ')}.` : '';
+
   const list = $('boardList');
   if (!current) { list.replaceChildren(); return; }
   if (isGames) {

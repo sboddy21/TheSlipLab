@@ -82,28 +82,52 @@ async function getJson(url) {
 }
 const toiMinutes = t => { const [m, s] = String(t || '0:0').split(':').map(Number); return (m || 0) + (s || 0) / 60; };
 
-export function nhlGoalieTest(results, boxes, savePct, leagueSv) {
-  const graded = (results?.snapshots || []).filter(r => r.status === 'graded' && r.actual && Number.isFinite(r.projections?.goalProbability));
-  const starterOf = new Map(); // `${gameId}:${teamAbbrev}` -> goalie id
-  const teamsIn = new Map();   // gameId -> {home, away}
-  for (const b of boxes) {
-    const id = String(b.id);
-    teamsIn.set(id, { home: b.homeTeam?.abbrev, away: b.awayTeam?.abbrev });
+function goalieLine(g) {
+  let saves = Number(g.saves), shots = Number(g.shotsAgainst);
+  if (!(shots > 0) && typeof g.saveShotsAgainst === 'string') [saves, shots] = g.saveShotsAgainst.split('/').map(Number);
+  if (!(shots > 0) && Number.isFinite(Number(g.goalsAgainst)) && Number.isFinite(Number(g.saves))) shots = Number(g.saves) + Number(g.goalsAgainst);
+  return shots > 0 && Number.isFinite(saves) ? { saves, shots } : null;
+}
+
+// Save rates are rebuilt game by game from earlier box scores only, so a
+// goalie's rating never includes the game being tested. Ratings are pulled
+// toward the league rate by PRIOR_SHOTS shots.
+export function goalieRatings(boxes, PRIOR_SHOTS = 300) {
+  const ordered = [...boxes].sort((a, b) => String(a.gameDate).localeCompare(String(b.gameDate)) || String(a.id).localeCompare(String(b.id)));
+  const seen = new Map(); let lgSaves = 0, lgShots = 0;
+  const before = new Map(); // `${gameId}:${team}` -> { goalie, ratio }
+  for (const b of ordered) {
+    const lines = [];
     for (const side of ['homeTeam', 'awayTeam']) {
       const gs = b.playerByGameStats?.[side]?.goalies || [];
       const start = gs.find(g => g.starter) || [...gs].sort((a, c) => toiMinutes(c.toi) - toiMinutes(a.toi))[0];
-      if (start) starterOf.set(`${id}:${b[side]?.abbrev}`, start.playerId);
+      const league = lgShots > 1000 ? lgSaves / lgShots : null;
+      if (start && league) {
+        const s = seen.get(String(start.playerId)) || { saves: 0, shots: 0 };
+        const sv = (s.saves + PRIOR_SHOTS * league) / (s.shots + PRIOR_SHOTS);
+        before.set(`${b.id}:${b[side]?.abbrev}`, { goalie: start.playerId, ratio: (1 - sv) / (1 - league), priorShots: s.shots });
+      }
+      for (const g of gs) { const l = goalieLine(g); if (l) lines.push([String(g.playerId), l]); }
     }
+    for (const [id, l] of lines) { const s = seen.get(id) || { saves: 0, shots: 0 }; s.saves += l.saves; s.shots += l.shots; seen.set(id, s); lgSaves += l.saves; lgShots += l.shots; }
   }
+  return { before, goaliesSeen: seen.size, leagueSavePct: lgShots ? lgSaves / lgShots : 0 };
+}
+
+export function nhlGoalieTest(results, boxes) {
+  const graded = (results?.snapshots || []).filter(r => r.status === 'graded' && r.actual && Number.isFinite(r.projections?.goalProbability));
+  const teamsIn = new Map();
+  for (const b of boxes) teamsIn.set(String(b.id), { home: b.homeTeam?.abbrev, away: b.awayTeam?.abbrev });
+  const { before } = goalieRatings(boxes);
   const rows = [];
   for (const r of graded) {
     const t = teamsIn.get(String(r.gameId));
     if (!t) continue;
     const opp = t.home === r.team ? t.away : t.home;
-    const g = starterOf.get(`${r.gameId}:${opp}`);
-    const sv = savePct.get(String(g));
-    if (!sv) continue;
-    rows.push({ date: r.date, p: r.projections.goalProbability, y: r.actual.scored ? 1 : 0, ratio: (1 - sv) / (1 - leagueSv) });
+    const g = before.get(`${r.gameId}:${opp}`);
+    if (!g) continue;
+    const p = r.projections.goalProbability > 1 ? r.projections.goalProbability / 100 : r.projections.goalProbability;
+    rows.push({ date: r.date, p, y: r.actual.scored ? 1 : 0, ratio: g.ratio });
   }
   rows.sort((a, b) => a.date.localeCompare(b.date));
   const half = Math.floor(rows.length / 2), train = rows.slice(0, half), test = rows.slice(half);
@@ -152,12 +176,8 @@ async function main() {
   const ids = [...new Set(nhl.snapshots.filter(r => r.status === 'graded' || r.status === 'void').map(r => String(r.gameId)))];
   const boxes = [];
   for (const id of ids) { try { boxes.push(await getJson(`https://api-web.nhle.com/v1/gamecenter/${id}/boxscore`)); } catch { /* skip */ } }
-  const season = boxes[0]?.season || 20262027;
-  const goalies = await getJson(`https://api.nhle.com/stats/rest/en/goalie/summary?limit=-1&cayenneExp=seasonId=${season}%20and%20gameTypeId=2`).catch(() => ({ data: [] }));
-  const sv = new Map(), all = [];
-  for (const g of goalies.data || []) if (g.gamesPlayed >= 5 && Number.isFinite(g.savePct)) { sv.set(String(g.playerId), g.savePct); all.push(g); }
-  const leagueSv = all.reduce((s, g) => s + g.saves, 0) / (all.reduce((s, g) => s + g.shotsAgainst, 0) || 1);
-  const nhlOut = { games: boxes.length, goaliesRated: sv.size, leagueSavePct: r3(leagueSv), goalie: nhlGoalieTest(nhl, boxes, sv, leagueSv), scratch: nhlScratchTest(nhl, boxes) };
+  const ratings = goalieRatings(boxes);
+  const nhlOut = { games: boxes.length, goaliesRated: ratings.goaliesSeen, leagueSavePct: r3(ratings.leagueSavePct), goalie: nhlGoalieTest(nhl, boxes), scratch: nhlScratchTest(nhl, boxes) };
   fs.writeFileSync(new URL('nhl-goalies.json', OUT), `${JSON.stringify({ ranAt: new Date().toISOString(), ...nhlOut }, null, 1)}\n`);
   console.log('NHL', JSON.stringify(nhlOut));
 }
