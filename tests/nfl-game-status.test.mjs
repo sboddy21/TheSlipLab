@@ -62,3 +62,29 @@ test('fetches injury lists for games soon and rosters for games to grade', async
   const failing = await fetchGameStatus({ ...targets, fetcher: async () => ({ ok: false, status: 500 }) });
   assert.equal(failing.statuses.size + failing.played.size, 0, 'ESPN down: nothing is left off or regraded');
 });
+
+test('voids from before the roster check are rechecked once', () => {
+  const rows = propRows({ roles, assignments, lines: new Map(), games, now }).map(r => ({ ...r, line: 2.5, pick: 'over', pickChance: 0.64 }));
+  const history = { games: [{ gameId: '401873140', players: [] }] };
+  const later = Date.parse('2026-12-25T12:00:00Z');
+  let archive = updateArchive(updateArchive([], rows, null, now), [], history, later); // graded before the fix: all void
+  assert.equal(archive.find(r => r.playerId === SCHULTZ && r.market === 'receptions').result, 'void');
+  assert.deepEqual(statusTargets({}, { archive }, later).finished, ['401873140']);
+  archive = updateArchive(archive, [], history, later + 9e5, 150, new Map([['401873140', rosterPlay(fx.houRoster)]]));
+  const schultz = archive.find(r => r.playerId === SCHULTZ && r.market === 'receptions');
+  assert.equal(schultz.result, 'miss');
+  assert.equal(archive.find(r => r.playerId === DELL && r.market === 'receptions').result, 'void');
+  assert.ok(archive.every(r => r.rosterChecked));
+  assert.deepEqual(statusTargets({}, { archive }, later + 9e5).finished, [], 'checked once, then left alone');
+});
+
+test('Discord ledger: a void NFL prop becomes a loss once the archive regrades it', async () => {
+  const { runMarkets } = await import('../scripts/x/markets-run.mjs');
+  const pick = { sport: 'NFL', market: 'player_receptions', field: 'receptions', gameId: '401873140', playerId: SCHULTZ, side: 'over', line: 2.5, kickoff: kick, result: 'void', postId: 'picks:NFL:2026-12-24' };
+  const ledger = { schemaVersion: 1, posts: [{ id: 'picks:NFL:2026-12-24', sport: 'NFL', kind: 'picks', date: '2026-12-24' }, { id: 'recap:NFL:2026-12-24', sport: 'NFL', kind: 'recap', date: '2026-12-24' }], picks: [pick] };
+  const nflProps = { rows: [], archive: [{ id: `401873140:${SCHULTZ}:receptions`, actual: 0, result: 'miss' }] };
+  const r = await runMarkets({ now: Date.parse('2026-12-25T13:15:00Z'), ledger, data: { nflProps }, events: async () => [], finalsNhl: async () => new Map(), send: async () => {}, log: () => {} });
+  assert.equal(pick.result, 'loss');
+  assert.ok(pick.regradedAt);
+  assert.equal(r.graded, 1);
+});

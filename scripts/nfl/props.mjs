@@ -184,7 +184,12 @@ export function updateArchive(previous = [], rows, history, now = Date.now(), ke
   const finished = new Set();
   for (const g of history?.games || []) { finished.add(String(g.gameId)); for (const p of g.players || []) actual.set(`${g.gameId}:${p.playerId}`, p); }
   for (const r of archive.values()) {
-    if (r.result !== null || Date.parse(r.kickoff) > now) continue;
+    if (Date.parse(r.kickoff) > now) continue;
+    // A void from before the game roster was checked gets one more look.
+    const recheck = r.result === 'void' && !r.rosterChecked && played.has(r.gameId);
+    if (r.result !== null && !recheck) continue;
+    if (played.has(r.gameId)) r.rosterChecked = true;
+    if (recheck) r.result = null;
     let stats = actual.get(`${r.gameId}:${r.playerId}`);
     // Played but no stat line (no catches, no carries): that's a 0, not a void.
     if (!stats && finished.has(r.gameId) && played.get(r.gameId)?.played.has(String(r.playerId))) stats = { [r.market]: 0 };
@@ -193,7 +198,7 @@ export function updateArchive(previous = [], rows, history, now = Date.now(), ke
       r.actual = v;
       if (r.line === null || r.pick === null) r.result = 'no_line';
       else r.result = v === r.line ? 'push' : (v > r.line ? 'over' : 'under') === r.pick ? 'hit' : 'miss';
-    } else if (finished.has(r.gameId) || now - Date.parse(r.kickoff) > 5 * 864e5) r.result = 'void';
+    } else if (recheck || finished.has(r.gameId) || now - Date.parse(r.kickoff) > 5 * 864e5) r.result = 'void';
   }
   return [...archive.values()].filter(r => now - Date.parse(r.kickoff) < keepDays * 864e5).sort((a, b) => Date.parse(b.kickoff) - Date.parse(a.kickoff));
 }

@@ -63,6 +63,12 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
     if (!result && now - Date.parse(p.kickoff) > 48 * HOUR) result = 'void'; // never settled: doesn't count either way
     if (result) { p.result = result; p.gradedAt = new Date(now).toISOString(); graded++; }
   }
+  // NFL props voided before the game roster was checked: if the props archive
+  // now says the player played, the pick counts (Dec 24 2026: Schultz, 0 catches).
+  for (const p of ledger.picks.filter(p => p.result === 'void' && p.sport === 'NFL' && p.market.startsWith('player_') && now - Date.parse(p.kickoff) < 5 * 24 * HOUR)) {
+    const result = M.gradeNflProp(p, data.nflProps);
+    if (result && result !== 'void') { p.result = result; p.regradedAt = new Date(now).toISOString(); graded++; }
+  }
 
   // 2) Recaps, 08:00-22:00 ET.
   const out = [];

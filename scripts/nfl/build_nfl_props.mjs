@@ -29,10 +29,11 @@ export function buildProps({ roles, matchup, practice, odds, schedule, history, 
 // A problem here must never stop the rest of the NFL refresh: log it and
 // keep the last good props file.
 // Games to check with ESPN: kicking off in the next 36 hours (injury list),
-// and finished games with ungraded picks from the last 5 days (who played).
+// and finished games from the last 5 days with ungraded picks, or voids not
+// yet checked against the game roster (who played).
 export function statusTargets(schedule, previous, now = Date.now()) {
   const upcoming = (schedule?.games || []).filter(g => { const k = Date.parse(g.kickoffUTC || g.kickoff); return k > now && k - now < 36 * 36e5; }).map(g => String(g.gameId));
-  const finished = [...new Set((previous?.archive || []).filter(r => r.result === null && Date.parse(r.kickoff) < now - 3 * 36e5 && now - Date.parse(r.kickoff) < 5 * 864e5).map(r => String(r.gameId)))];
+  const finished = [...new Set((previous?.archive || []).filter(r => (r.result === null || (r.result === 'void' && !r.rosterChecked)) && Date.parse(r.kickoff) < now - 3 * 36e5 && now - Date.parse(r.kickoff) < 5 * 864e5).map(r => String(r.gameId)))];
   return { upcoming: [...new Set(upcoming)], finished };
 }
 
