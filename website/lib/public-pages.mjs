@@ -36,7 +36,7 @@ export const PUBLIC_PAGES = {
     description: "Today's free NHL anytime goal scorer pick from The Slip Lab: the skater with the highest chance to score tonight, and how past goal picks have actually done.",
     lead: "The skater most likely to score tonight, as a percentage chance, for games that haven't started. Free, every day there are games.",
     method: [
-      "Each skater's goal chance comes from their shots and expected goals, ice time, power-play role, the opposing goalie and defense, and whether they're playing at home.",
+      "Each skater's goal chance comes from his goals and shots per game this season, scaled up or down by how much ice time he gets.",
       'The chances are checked against what actually happened each night and corrected when they run high or low.',
       'The free pick is the highest goal chance among skaters in games that haven\'t started.'
     ],
