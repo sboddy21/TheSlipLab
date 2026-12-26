@@ -25,7 +25,7 @@ export function easternParts(time) {
   return { weekday: parts.weekday, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 export const previousDate = date => new Date(Date.parse(`${date}T12:00:00Z`) - 24 * HOUR).toISOString().slice(0, 10);
-const shortDate = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+export const shortDate = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 // Window for a pregame post: from 100 to 20 minutes before the first start.
 export const PREGAME_OPEN = 100 * MIN, PREGAME_CLOSE = 20 * MIN;
@@ -36,7 +36,7 @@ export const NFL_OPEN = 315 * MIN, NFL_CLOSE = 60 * MIN;
 // Nothing goes out overnight: a window that opens before 7:30 AM ET (a 9:30 AM
 // London kickoff, say) starts at 7:30 instead, if there's still time.
 export const EARLIEST_POST = 7.5 * 60;
-const inPregameWindow = (firstStart, now, open = PREGAME_OPEN, close = PREGAME_CLOSE) =>
+export const inPregameWindow = (firstStart, now, open = PREGAME_OPEN, close = PREGAME_CLOSE) =>
   firstStart - now <= open && firstStart - now >= close && easternParts(now).minutes >= EARLIEST_POST;
 
 // Length as X counts it: a link is 23 characters, an emoji 2.

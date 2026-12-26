@@ -48,11 +48,13 @@ export function arrowsSvg(image) {
     parts.push(text(PAD + 40, y + 42, fit(r.name, 34, x0 - PAD - 100), { size: 34, weight: 700 }));
     parts.push(text(PAD + 40, y + 76, fit(r.meta, 22, x0 - PAD - 100), { size: 22, fill: C.ink3 }));
     parts.push(`<rect x="${x0}" y="${mid - 1}" width="${x1 - x0}" height="2" fill="${C.line}"/>`);
-    parts.push(`<rect x="${a}" y="${mid - 4}" width="${Math.max(0, b - a - 18)}" height="8" rx="4" fill="${C.link}"/>`);
-    parts.push(`<path d="M${b} ${mid} L${b - 22} ${mid - 13} L${b - 22} ${mid + 13} Z" fill="${C.link}"/>`);
-    parts.push(`<circle cx="${a}" cy="${mid}" r="10" fill="${C.bg}" stroke="${C.link}" stroke-width="4"/>`);
+    // Up (blue, pointing right) or down (red, pointing left): "if he sits" rows can drop.
+    const up = b >= a, col = up ? C.link : C.bad, dir = up ? 1 : -1;
+    parts.push(`<rect x="${Math.min(a, b + 18 * (up ? 0 : 1))}" y="${mid - 4}" width="${Math.max(0, Math.abs(b - a) - 18)}" height="8" rx="4" fill="${col}"/>`);
+    parts.push(`<path d="M${b} ${mid} L${b - 22 * dir} ${mid - 13} L${b - 22 * dir} ${mid + 13} Z" fill="${col}"/>`);
+    parts.push(`<circle cx="${a}" cy="${mid}" r="10" fill="${C.bg}" stroke="${col}" stroke-width="4"/>`);
     parts.push(text(a, mid - 22, Number(r.from).toFixed(1), { size: 22, fill: C.ink3, anchor: 'middle' }));
-    parts.push(text(Math.max(b - 10, a + 70), mid - 22, Number(r.to).toFixed(1), { size: 32, weight: 700, anchor: 'middle' }));
+    parts.push(text(up ? Math.max(b - 10, a + 70) : Math.min(b + 10, a - 70), mid - 22, Number(r.to).toFixed(1), { size: 32, weight: 700, anchor: 'middle' }));
     parts.push(text(W - PAD - 40, mid - 2, r.values?.[0] || '', { size: 26, weight: 700, fill: C.ink2, anchor: 'end' }));
     if (r.values?.[1]) parts.push(text(W - PAD - 40, mid + 28, r.values[1], { size: 20, fill: C.ink3, anchor: 'end' }));
   });
@@ -61,8 +63,97 @@ export function arrowsSvg(image) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>`;
 }
 
+// Tall cheat-sheet card (1200 wide, as tall as the rows need): a title, then
+// sections, each with a heading, an optional small label and lines of text
+// with an optional number on the right.
+export function sheetSvg(image) {
+  const SW = 1200, P = 64, inner = SW - 2 * P - 64, parts = [];
+  let y = P + 28;
+  parts.push(`<rect x="${P}" y="${P - 10}" width="52" height="52" rx="14" fill="${C.accent}"/>`,
+    text(P + 26, P + 25, 'SL', { size: 22, weight: 700, anchor: 'middle' }), text(P + 70, P + 26, 'The Slip Lab', { size: 28, weight: 700 }),
+    text(SW - P, P + 26, fit(image.subtitle, 22, 560), { size: 22, fill: C.ink3, anchor: 'end' }));
+  y += 76;
+  for (const line of wrap(image.title, 50, SW - 2 * P, 2)) { parts.push(text(P, y, line, { size: 50, weight: 700 })); y += 60; }
+  const panelTop = y; y += 50;
+  const body = [];
+  (image.sections || []).forEach((sec, i) => {
+    if (sec.heading) {
+      if (i) { body.push(`<rect x="${P + 32}" y="${y - 22}" width="${SW - 2 * P - 64}" height="1" fill="${C.line}"/>`); y += 16; }
+      body.push(text(P + 32, y + 10, fit(sec.heading, 32, inner), { size: 32, weight: 700, fill: C.link })); y += 52;
+    }
+    if (sec.sub) { body.push(text(P + 32, y, fit(sec.sub, 22, inner), { size: 22, weight: 700, fill: C.ink3 })); y += 38; }
+    for (const l of sec.lines || []) {
+      const size = l.big ? 32 : 26, max = inner - (l.right ? 150 : 0);
+      const rows = wrap(l.text, size, max, 3);
+      rows.forEach((row, k) => body.push(text(P + 32 + (k ? 24 : 0), y + k * (size + 10), row, { size, fill: l.dim ? C.ink3 : C.ink })));
+      if (l.right) body.push(text(SW - P - 32, y, l.right, { size: size + 2, weight: 700, fill: C.good, anchor: 'end' }));
+      y += rows.length * (size + 10) + (l.big ? 18 : 12);
+    }
+    y += 22;
+  });
+  const panelH = y - panelTop;
+  parts.push(`<rect x="${P}" y="${panelTop}" width="${SW - 2 * P}" height="${panelH}" rx="24" fill="${C.panel}"/>`, ...body);
+  y += 40;
+  wrap(image.footer, 22, SW - 2 * P - 260, 2).forEach((line, k) => parts.push(text(P, y + k * 30, line, { size: 22, fill: C.ink3 })));
+  parts.push(text(SW - P, y, 'thesliplab.com', { size: 26, weight: 700, fill: C.link, anchor: 'end' }));
+  const SH = Math.max(675, y + 60 + P / 2);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}" viewBox="0 0 ${SW} ${SH}"><rect width="${SW}" height="${SH}" fill="${C.bg}"/>${parts.join('')}</svg>`;
+}
+
+// Lotto ticket (1080 wide): the legs, the book, the combined odds.
+export function ticketSvg(image) {
+  const TW = 1080, P = 48, legs = image.legs.slice(0, 6), rowH = 120, gold = '#F2C14E', top = 330;
+  const TH = top + legs.length * (rowH + 12) + 340;
+  const parts = [
+    `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#20294A"/><stop offset="0.55" stop-color="${C.bg}"/><stop offset="1" stop-color="#2A2112"/></linearGradient></defs>`,
+    `<rect width="${TW}" height="${TH}" fill="url(#bg)"/>`,
+    `<rect x="${TW / 2 - 26}" y="${P}" width="52" height="52" rx="14" fill="${C.accent}"/>`, text(TW / 2, P + 35, 'SL', { size: 22, weight: 700, anchor: 'middle' }),
+    text(TW / 2, P + 100, 'THE SLIP LAB', { size: 28, weight: 700, fill: C.ink2, anchor: 'middle' }),
+    text(TW / 2, P + 172, fit(String(image.title).toUpperCase(), 60, TW - 2 * P), { size: 60, weight: 700, anchor: 'middle' }),
+    `<rect x="${TW / 2 - 230}" y="${P + 200}" width="460" height="52" rx="10" fill="none" stroke="${gold}" stroke-width="3"/>`,
+    text(TW / 2, P + 236, `LOTTO TICKET #${image.number} · ${String(image.subtitle).toUpperCase()}`, { size: 24, weight: 700, fill: gold, anchor: 'middle' })
+  ];
+  legs.forEach((l, i) => {
+    const y = top + i * (rowH + 12);
+    parts.push(`<rect x="${P}" y="${y}" width="${TW - 2 * P}" height="${rowH}" rx="16" fill="${C.panel}" stroke="${C.line}" stroke-width="2"/>`);
+    let nx = P + 28;
+    if (l.result === true || l.result === false || l.result === null) {
+      const fill = l.result === true ? C.good : l.result === false ? C.bad : C.ink3;
+      parts.push(`<circle cx="${P + 48}" cy="${y + rowH / 2}" r="20" fill="${fill}"/>`);
+      if (l.result === true) parts.push(`<path d="M${P + 38} ${y + rowH / 2} l7 7 l13 -14" stroke="${C.bg}" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`);
+      if (l.result === false) parts.push(`<path d="M${P + 40} ${y + rowH / 2 - 8} l16 16 m0 -16 l-16 16" stroke="${C.bg}" stroke-width="5" stroke-linecap="round"/>`);
+      nx = P + 88;
+    }
+    parts.push(text(nx, y + 52, fit(String(l.name).toUpperCase(), 36, 590 - nx), { size: 36, weight: 700 }));
+    parts.push(text(nx, y + 90, fit(l.meta, 22, 590 - nx), { size: 22, fill: C.ink3 }));
+    parts.push(text(620, y + 54, fit(l.pick, 28, 230), { size: 28, weight: 700, fill: gold }));
+    if (l.pct) parts.push(text(620, y + 90, `our chance ${l.pct}%`, { size: 22, fill: C.ink3 }));
+    parts.push(text(TW - P - 28, y + 72, l.price, { size: 40, weight: 700, anchor: 'end' }));
+  });
+  const by = top + legs.length * (rowH + 12) + 20;
+  parts.push(`<rect x="${P}" y="${by}" width="${TW - 2 * P}" height="150" rx="16" fill="#1A1A14" stroke="${gold}" stroke-width="3"/>`,
+    text(P + 32, by + 42, `BEST BOOK · ${legs.length} LEGS`, { size: 22, weight: 700, fill: C.ink3 }),
+    text(P + 32, by + 92, fit(String(image.book).toUpperCase(), 44, 480), { size: 44, weight: 700 }),
+    text(P + 32, by + 130, image.payout, { size: 28, weight: 700, fill: C.ink2 }),
+    text(TW - P - 32, by + 42, 'COMBINED ODDS', { size: 22, weight: 700, fill: C.ink3, anchor: 'end' }),
+    text(TW - P - 32, by + 118, image.odds, { size: 72, weight: 700, fill: gold, anchor: 'end' }));
+  if (image.legs.some(l => l.pct)) parts.push(text(TW / 2, by + 200, 'Long shot, small stake.', { size: 24, fill: C.ink2, anchor: 'middle' }));
+  parts.push(text(TW / 2, TH - 60, fit(image.footer, 20, TW - 2 * P), { size: 20, fill: C.ink3, anchor: 'middle' }),
+    text(TW / 2, TH - 26, 'thesliplab.com', { size: 24, weight: 700, fill: C.link, anchor: 'middle' }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${TW}" height="${TH}" viewBox="0 0 ${TW} ${TH}">${parts.join('')}</svg>`;
+}
+
+// Words for the image's alt text (screen readers).
+export function altText(image) {
+  if (image.kind === 'sheet') return `${image.title}. ${(image.sections || []).map(s => [s.heading, s.sub, ...(s.lines || []).map(l => `${l.text}${l.right ? ` ${l.right}` : ''}`)].filter(Boolean).join('. ')).join('. ')}`;
+  if (image.kind === 'ticket') return `${image.title}. ${image.legs.map(l => `${l.name} ${l.pick} ${l.price}`).join('. ')}. ${image.book} ${image.odds}.`;
+  return `${image.title}. ${(image.rows || []).map(r => `${r.name}: ${(r.values || []).join(', ')}`).join('. ')}`;
+}
+
 export function cardSvg(image) {
   if (image.kind === 'arrows') return arrowsSvg(image);
+  if (image.kind === 'sheet') return sheetSvg(image);
+  if (image.kind === 'ticket') return ticketSvg(image);
   const rows = image.rows.slice(0, 5), cols = image.columns || [];
   const colW = cols.length > 2 ? 230 : 260, colsX = cols.map((_, i) => W - PAD - 30 - colW / 2 - (cols.length - 1 - i) * colW);
   const nameMax = colsX[0] - colW / 2 - PAD - 60;
@@ -97,3 +188,5 @@ export function cardSvg(image) {
 }
 
 export const renderCard = image => sharp(Buffer.from(cardSvg(image))).png().toBuffer();
+// A post can carry up to 4 images (defense sheet, first basket): renders each.
+export const renderImages = async image => Promise.all((Array.isArray(image) ? image : [image]).slice(0, 4).map(renderCard));

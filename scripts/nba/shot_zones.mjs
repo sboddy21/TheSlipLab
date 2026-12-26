@@ -60,6 +60,53 @@ export function gameShots(summary) {
   return shots >= 60 ? { date: String(comp?.date || '').slice(0, 10), teams: Object.values(teams), players, defense } : null;
 }
 
+// Box score lines for every player who played: [team, position group, minutes,
+// points, rebounds, assists, threes]. Used for what each defense allows to
+// guards, forwards and centers (the X defense sheet). ESPN lists positions as
+// G, F, C (sometimes PG, SF, ...): grouped into G, F and C.
+export const posGroup = pos => { const p = String(pos || '').toUpperCase(); return /C$/.test(p) ? 'C' : /F/.test(p) ? 'F' : /G/.test(p) ? 'G' : null; };
+export function boxFromSummary(summary) {
+  const box = {};
+  for (const block of summary?.boxscore?.players || []) {
+    const team = block.team?.abbreviation, stats = block.statistics?.[0] || {}, keys = stats.keys || [];
+    const at = (row, key) => { const i = keys.indexOf(key); return i < 0 ? null : row.stats?.[i]; };
+    for (const a of stats.athletes || []) {
+      const id = a.athlete?.id, group = posGroup(a.athlete?.position?.abbreviation);
+      if (!id || !team || !group || a.didNotPlay || !a.stats?.length) continue;
+      const n = v => { const x = parseFloat(String(v ?? '').split('-')[0]); return Number.isFinite(x) ? x : 0; };
+      const min = n(at(a, 'minutes'));
+      if (min <= 0) continue;
+      box[id] = [team, group, min, n(at(a, 'points')), n(at(a, 'rebounds')), n(at(a, 'assists')), n(at(a, 'threePointFieldGoalsMade-threePointFieldGoalsAttempted'))];
+    }
+  }
+  return Object.keys(box).length >= 16 ? box : null;
+}
+
+// Per 48 minutes, what each defense allows to guards, forwards and centers, by
+// stat, with a rank (1st = allows the most). Teams need 300 minutes at a spot.
+export const POS_STATS = ['points', 'rebounds', 'assists', 'threes'];
+export function positionDefense(store) {
+  const tot = {};
+  for (const game of Object.values(store?.games || {})) {
+    if (!game.box || game.teams?.length !== 2) continue;
+    for (const [team, group, min, ...vals] of Object.values(game.box)) {
+      const defense = game.teams.find(t => t !== team);
+      if (!defense) continue;
+      const t = ((tot[defense] ||= {})[group] ||= { min: 0, v: [0, 0, 0, 0] });
+      t.min += min; vals.forEach((v, i) => { t.v[i] += v; });
+    }
+  }
+  const out = {};
+  for (const group of ['G', 'F', 'C']) {
+    POS_STATS.forEach((stat, i) => {
+      const rows = Object.entries(tot).filter(([, g]) => g[group]?.min >= 300).map(([team, g]) => ({ team, per48: g[group].v[i] / g[group].min * 48 }))
+        .sort((a, b) => b.per48 - a.per48);
+      rows.forEach((r, k) => { (((out[r.team] ||= {})[group] ||= {})[stat] = { per48: Math.round(r.per48 * 10) / 10, rank: k + 1, of: rows.length }); });
+    });
+  }
+  return out;
+}
+
 // Season totals: each player's shot share by zone, and each defense's field
 // goal rate allowed by zone with a rank (1st = the softest, most made).
 export function aggregate(store) {
@@ -115,16 +162,23 @@ async function main() {
       if (store.games[ev.id]) continue;
       if (added >= MAX_NEW_GAMES) { complete = false; break; }
       try {
-        const game = gameShots(await get(`${SITE}/summary?event=${ev.id}`));
-        if (game) { store.games[ev.id] = game; added++; } else complete = false;
+        const summary = await get(`${SITE}/summary?event=${ev.id}`);
+        const game = gameShots(summary);
+        if (game) { game.box = boxFromSummary(summary); store.games[ev.id] = game; added++; } else complete = false;
       } catch { complete = false; failed++; }
     }
     if (complete && finals.length === (board.events || []).length) store.datesDone.push(date);
   }
+  // Games saved before box scores were kept (Dec 26 2026): fetch them again.
+  let boxed = 0;
+  for (const [id, game] of Object.entries(store.games)) {
+    if (game.box !== undefined || added + boxed >= MAX_NEW_GAMES) continue;
+    try { game.box = boxFromSummary(await get(`${SITE}/summary?event=${id}`)); boxed++; } catch { failed++; }
+  }
   store.updatedAt = new Date().toISOString();
   fs.mkdirSync(new URL('.', STORE), { recursive: true });
   fs.writeFileSync(STORE, `${JSON.stringify(store)}\n`);
-  console.log(`NBA shot zones: ${added} new games, ${Object.keys(store.games).length} total, ${failed} failed fetches`);
+  console.log(`NBA shot zones: ${added} new games, ${boxed} box scores added, ${Object.keys(store.games).length} total, ${failed} failed fetches`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

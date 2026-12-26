@@ -8,7 +8,7 @@
 // Runs after build_nba_page.mjs in the NBA and odds refreshes.
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { aggregate, ZONES, ZONE_NAMES } from './shot_zones.mjs';
+import { aggregate, positionDefense, ZONES, ZONE_NAMES } from './shot_zones.mjs';
 import { chanceOver } from '../../website/lib/nba-prop-chance.mjs';
 
 export const STAT_FIELD = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'fg3' };
@@ -147,6 +147,35 @@ export function outImpact({ outByTeam, logs, players, limit = 8 }) {
   return out;
 }
 
+// "What if he sits?" / "He's out: the team without him" (X posts). For each
+// regular (18+ minutes, 5+ games) who is out or day-to-day tonight: his
+// teammates playing tonight, their averages in games with him and without him
+// (5+ games each), most minutes first. Context only, like outImpact.
+export function sitsImpact({ availability, logs, players }) {
+  const tonight = new Map();
+  for (const p of players) (tonight.get(p.team) || tonight.set(p.team, []).get(p.team)).push(p);
+  const out = [];
+  for (const a of availability?.players || []) {
+    const status = a.unavailable ? 'out' : /DAY_TO_DAY|QUESTION|DOUBT/i.test(a.availabilityStatus || '') ? 'doubtful' : null;
+    const mine = logs.get(String(a.playerId)) || [];
+    if (!status || mine.length < 5 || avg(mine, 'min') < 18) continue;
+    const played = new Set(mine.map(g => g.d)), first = mine.at(-1).d;
+    const rows = [];
+    let without = 0;
+    for (const p of tonight.get(a.team) || []) {
+      if (p.id === String(a.playerId)) continue;
+      const games = logs.get(p.id) || [];
+      const wo = games.filter(g => g.d >= first && !played.has(g.d)), wi = games.filter(g => played.has(g.d));
+      if (wo.length < IMPACT_GAMES || wi.length < IMPACT_GAMES) continue;
+      without = Math.max(without, wo.length);
+      rows.push({ id: p.id, name: p.name, minutes: p.minutes, gamesWith: wi.length, gamesWithout: wo.length,
+        ...Object.fromEntries(Object.entries(STAT_FIELD).map(([stat, f]) => [stat, [r1(avg(wi, f)), r1(avg(wo, f))]])), min: [r1(avg(wi, 'min')), r1(avg(wo, 'min'))] });
+    }
+    if (rows.length >= 3) out.push({ player: { id: String(a.playerId), name: a.player, team: a.team, status, minutes: r1(avg(mine, 'min')) }, gamesWithout: without, rows: rows.sort((x, y) => (y.minutes || 0) - (x.minutes || 0)).slice(0, 5) });
+  }
+  return out.sort((x, y) => y.player.minutes - x.player.minutes);
+}
+
 export function buildCards({ page, history, availability, shots, now = Date.now() }) {
   const logs = new Map((history?.players || []).map(p => [String(p.playerId), p.seasonGames || []]));
   const outByTeam = new Map();
@@ -182,7 +211,9 @@ export function buildCards({ page, history, availability, shots, now = Date.now(
       injury: p.injury, minutes: p.minutes, out: out.slice(0, 4).map(m => m.name), zones, zoneShots: shooter?.shots || 0, stats };
   });
   const impact = outImpact({ outByTeam, logs, players: page?.players || [] });
-  return { schemaVersion: 1, sport: 'NBA', date: page?.date, season: page?.season, generatedAt: new Date(now).toISOString(), outImpact: impact, availabilityAt: availability?.generatedAt || null,
+  const sits = sitsImpact({ availability, logs, players: page?.players || [] });
+  return { schemaVersion: 1, sport: 'NBA', date: page?.date, season: page?.season, generatedAt: new Date(now).toISOString(), outImpact: impact, sits,
+    defenseByPosition: shots ? positionDefense(shots) : {}, availabilityAt: availability?.generatedAt || null,
     projectionsAt: page?.projectionsAt || null, shotGames: Object.keys(shots?.games || {}).length, players };
 }
 

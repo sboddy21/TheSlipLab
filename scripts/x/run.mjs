@@ -9,18 +9,23 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import * as P from './posts.mjs';
-import { renderCard } from './render.mjs';
+import * as S from './sheets.mjs';
+import { altText, renderImages } from './render.mjs';
 
-export const DAILY_LIMIT = 12;
+// 16 a day (owner, Dec 26 2026). The sheets, tickets and other extras stop at
+// 13 so the pregame picks posts always have room.
+export const DAILY_LIMIT = 16, EXTRA_LIMIT = 13;
 const RECAP_DAYS = 3;
 const root = new URL('../../', import.meta.url);
 const readJson = async (path, fallback = null) => { try { return JSON.parse(await fs.readFile(new URL(path, root), 'utf8')); } catch { return fallback; } };
 
 // Picks the one post that is due now, or null. Pure: tested without the network.
-export function choosePost({ ledger, data, now }) {
+// The extras (cheat sheets, defense sheet, tickets, first basket...) go to X only.
+export function choosePost({ ledger, data, now, channel = 'X' }) {
   const posted = new Set(ledger.posts.map(p => p.id));
   const today = P.easternDate(now);
-  if (ledger.posts.filter(p => P.easternDate(Date.parse(p.postedAt)) === today).length >= DAILY_LIMIT) return null;
+  const postedToday = ledger.posts.filter(p => P.easternDate(Date.parse(p.postedAt)) === today).length;
+  if (postedToday >= DAILY_LIMIT) return null;
   const fresh = post => (post && !posted.has(post.id) ? post : null);
   const { minutes } = P.easternParts(now);
   const candidates = [];
@@ -34,8 +39,20 @@ export function choosePost({ ledger, data, now }) {
         : original.sport === 'CFB' ? P.cfbRecap(original, data.cfbFinals) : null;
       if (fresh(recap)) candidates.push({ ...recap, quote: original.tweetId });
     }
+    const tickets = ledger.posts.filter(p => p.kind === 'parlay' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
+    for (const date of new Set(tickets.map(t => t.date))) {
+      const recap = S.nbaParlayRecap(tickets.filter(t => t.date === date).sort((a, b) => a.number - b.number), data.nbaHistory);
+      if (fresh(recap)) candidates.push(recap);
+    }
   }
   candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));
+  if (channel === 'X' && postedToday < EXTRA_LIMIT) {
+    const extras = [S.nbaDefenseSheet(data.nbaCards, data.nbaPage, now), S.nbaLastTen(data.nbaCards, data.nbaPage, now), S.nbaCheatSheet(data.nbaCards, data.nbaPage, data.nbaLines, now),
+      S.nbaSits(data.nbaCards, data.nbaPage, now), S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now), ...S.nbaParlays(data.nbaCards, data.nbaPage, data.nbaLines, ledger, now),
+      S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlTopGoals(data.nhlBoard, now)].filter(fresh);
+    // The one closing soonest goes first, so every window gets its turn.
+    candidates.push(...extras.sort((a, b) => a.closesAt - b.closesAt));
+  }
   return candidates[0] || null;
 }
 
@@ -63,24 +80,28 @@ export async function loadData(ledger = { posts: [] }, now = Date.now()) {
   return {
     ncaamBoard: await readJson('website/data/ncaam_board.json'), ncaamPicks: await readJson('website/data/ncaam_picks.json'),
     cfbBoard: await readJson('website/data/cfb_board.json'), cfbFinals: await cfbFinals(ledger, now),
-    nbaPage: await readJson('website/data/nba_page.json'), nbaCards: await readJson('website/data/nba_cards.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
+    nbaPage: await readJson('website/data/nba_page.json'), nbaLines: await readJson('website/data/nba_market_lines.json'), nbaFirstBasket: await readJson('website/data/nba_first_basket.json'), nbaCards: await readJson('website/data/nba_cards.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
     nhlBoard: await readJson('website/data/nhl_board.json'), nhlResults: await readJson('website/data/nhl_results.json'),
     nflTd: await readJson('website/data/nfl_td_decision_center.json'), nflHistory: await readJson('data/nfl/current_usage_games.json'),
     track: await readJson('website/data/track_record.json')
   };
 }
 
-async function send(post, png) {
+async function send(post, pngs) {
   const { TwitterApi } = await import('twitter-api-v2');
   const env = process.env;
   const missing = ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET'].filter(k => !env[k]);
   if (missing.length) throw new Error(`Missing secrets: ${missing.join(', ')}`);
   const client = new TwitterApi({ appKey: env.X_API_KEY, appSecret: env.X_API_SECRET, accessToken: env.X_ACCESS_TOKEN, accessSecret: env.X_ACCESS_SECRET });
-  let mediaId;
-  try { mediaId = await client.v2.uploadMedia(png, { media_type: 'image/png', media_category: 'tweet_image' }); }
-  catch (error) { console.log(`v2 media upload failed (${error.code || error.message}); trying v1.1`); mediaId = await client.v1.uploadMedia(png, { mimeType: 'image/png' }); }
-  try { await client.v2.createMediaMetadata(mediaId, { alt_text: { text: `${post.image.title}. ${post.image.rows.map(r => `${r.name}: ${r.values.join(', ')}`).join('. ')}`.slice(0, 1000) } }); } catch { /* alt text is optional */ }
-  const body = { text: post.text, media: { media_ids: [mediaId] } };
+  const images = Array.isArray(post.image) ? post.image : [post.image], mediaIds = [];
+  for (const [i, png] of pngs.entries()) {
+    let mediaId;
+    try { mediaId = await client.v2.uploadMedia(png, { media_type: 'image/png', media_category: 'tweet_image' }); }
+    catch (error) { console.log(`v2 media upload failed (${error.code || error.message}); trying v1.1`); mediaId = await client.v1.uploadMedia(png, { mimeType: 'image/png' }); }
+    try { await client.v2.createMediaMetadata(mediaId, { alt_text: { text: altText(images[i]).slice(0, 1000) } }); } catch { /* alt text is optional */ }
+    mediaIds.push(mediaId);
+  }
+  const body = { text: post.text, media: { media_ids: mediaIds } };
   if (post.quote) body.quote_tweet_id = post.quote;
   const { data } = await client.v2.tweet(body);
   return data.id;
@@ -104,10 +125,11 @@ export async function sendDiscord(post, png, env = process.env, fetcher = fetch)
 }
 
 async function sendX(post, png) {
+  const pngs = Array.isArray(png) ? png : [png];
   // Long player names can push a post over the limit: drop the hashtag first.
   if (P.xLength(post.text) > 280) post = { ...post, text: post.text.replace(/\n\n#\w+$/, '') };
   if (P.xLength(post.text) > 280) throw new Error(`${post.id} is too long for X (${P.xLength(post.text)})`);
-  try { return await send(post, png); }
+  try { return await send(post, pngs); }
   catch (error) {
     // Posted on an earlier run whose ledger commit failed: record it, don't retry forever.
     if (!/duplicate/i.test(JSON.stringify(error.data || error.message))) throw error;
@@ -120,14 +142,14 @@ async function sendX(post, png) {
 // of credits, Discord still gets the post, and the other way round.
 export const CHANNELS = [
   { name: 'X', key: 'tweetId', ledger: 'data/x/ledger.json', enabled: env => ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET'].every(k => env[k]), send: (post, png) => sendX(post, png) },
-  { name: 'Discord', key: 'discordId', ledger: 'data/x/discord-ledger.json', enabled: env => Boolean(env.DISCORD_WEBHOOK_URL), send: (post, png) => sendDiscord(post, png) }
+  { name: 'Discord', key: 'discordId', ledger: 'data/x/discord-ledger.json', enabled: env => Boolean(env.DISCORD_WEBHOOK_URL), send: (post, png) => sendDiscord(post, Array.isArray(png) ? png[0] : png) }
 ];
 
 export async function runChannels({ channels, ledgers, data, now, render, log = console.log }) {
   const failures = [], changed = [];
   for (const channel of channels) {
     const ledger = ledgers[channel.name];
-    const post = choosePost({ ledger, data, now });
+    const post = choosePost({ ledger, data, now, channel: channel.name });
     if (!post) { log(`${channel.name}: nothing due`); continue; }
     try {
       const png = await render(post.image);
@@ -157,15 +179,15 @@ async function main() {
     // Preview: the first post that would go out in the next 24 hours on today's data.
     for (let t = now + 15 * 60_000; !post && t < now + 86_400_000; t += 15 * 60_000) post = choosePost({ ledger, data, now: t });
     if (!post) { console.log('X_DRY_RUN: nothing due today'); return; }
-    const png = await renderCard(post.image);
+    const pngs = await renderImages(post.image);
     await fs.mkdir(new URL('tmp/x/', root), { recursive: true });
-    await fs.writeFile(new URL(`tmp/x/${post.id.replace(/:/g, '_')}.png`, root), png);
+    for (const [i, png] of pngs.entries()) await fs.writeFile(new URL(`tmp/x/${post.id.replace(/:/g, '_')}${pngs.length > 1 ? `_${i + 1}` : ''}.png`, root), png);
     console.log(`X_DRY_RUN preview: ${post.id}\n${post.text}\n\nDiscord version:\n${discordText(post)}\n\nNot posted.`);
     return;
   }
   const channels = CHANNELS.filter(c => c.enabled(env));
   if (!channels.length) throw new Error('No channel is set up (X keys or DISCORD_WEBHOOK_URL)');
-  const { changed, failures } = await runChannels({ channels, ledgers, data, now, render: renderCard });
+  const { changed, failures } = await runChannels({ channels, ledgers, data, now, render: renderImages });
   await fs.mkdir(new URL('data/x/', root), { recursive: true });
   for (const c of channels.filter(c => changed.includes(c.name))) await fs.writeFile(new URL(c.ledger, root), `${JSON.stringify(ledgers[c.name], null, 1)}\n`);
   if (failures.length) { console.error(failures.join('\n')); process.exitCode = 1; }
