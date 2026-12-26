@@ -195,9 +195,9 @@ function rinkChart(card) {
     svg('rect', { class: `tsl-court__zone tsl-court__zone--${level('point')}`, x: 1, y: 1, width: 498, height: 438, rx: 70 }),
     svg('rect', { class: `tsl-court__zone tsl-court__zone--${level('wide')}`, x: 1, y: 1, width: 498, height: 264, rx: 70 }),
     svg('rect', { class: `tsl-court__zone tsl-court__zone--${level('slot')}`, x: 132, y: 66, width: 236, height: 199 }),
-    svg('circle', { class: `tsl-court__zone tsl-court__zone--${level('crease')}`, cx: 250, cy: 66, r: 60 }),
-    svg('rect', { class: 'tsl-court__zone tsl-court__zone--none', x: 232, y: 52, width: 36, height: 14, rx: 3 }),
-    ...label('crease', 250, 86), ...label('slot', 250, 180), ...label('wide', 66, 150), ...label('wide', 434, 150), ...label('point', 250, 340)
+    svg('circle', { class: `tsl-court__zone tsl-court__zone--${level('crease')}`, cx: 250, cy: 64, r: 62 }),
+    svg('rect', { class: 'tsl-court__zone tsl-court__zone--none', x: 234, y: 18, width: 32, height: 12, rx: 3 }),
+    ...label('crease', 250, 58), ...label('slot', 250, 186), ...label('wide', 66, 150), ...label('wide', 434, 150), ...label('point', 250, 340)
   ]);
 }
 
