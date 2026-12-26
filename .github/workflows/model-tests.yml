@@ -1,6 +1,6 @@
 name: Model tests
 # Run by hand. Tests possible model changes on graded games
-# (scripts/analysis/absence-goalie-tests.mjs) and saves summary numbers only
+# (now scripts/analysis/over-under-test.mjs; earlier absence-goalie-tests.mjs) and saves summary numbers only
 # to data/analysis/. Changes nothing on the site.
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
           TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
         run: node scripts/data-vault.mjs unlock
       - name: Run the tests
-        run: node scripts/analysis/absence-goalie-tests.mjs
+        run: node scripts/analysis/over-under-test.mjs
       - name: Save the summary numbers
         run: |
           git config user.name "github-actions[bot]"
