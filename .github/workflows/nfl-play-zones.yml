@@ -1,0 +1,38 @@
+name: The Slip Lab NFL Play Zones
+# Reads ESPN's play-by-play for every finished NFL game and records where each
+# pass went (short or deep; left, middle, right) and each run went (the seven
+# gaps), for the player scouting cards. Saves data/nfl/play_zones.json (public
+# play-by-play data). Adds any game in data/nfl/current_usage_games.json that
+# isn't saved yet.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "27 11 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: nfl-play-zones
+  cancel-in-progress: false
+jobs:
+  zones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the zone math
+        run: node --test tests/nfl-cards.test.mjs
+      - name: Add finished games
+        env:
+          NFL_PLAY_GAMES: "300"
+        run: node scripts/nfl/play_zones.mjs
+      - name: Commit shot zones
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/nfl/play_zones.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record data samples"
+          node scripts/publish-refresh.mjs

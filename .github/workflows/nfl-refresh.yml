@@ -39,6 +39,9 @@ jobs:
         run: node scripts/run_nfl_refresh.js
       - name: Build NFL player props (passing, rushing, receptions, passing TDs)
         run: node scripts/nfl/build_nfl_props.mjs
+      - name: Build the NFL scouting cards
+        continue-on-error: true
+        run: node scripts/nfl/build_nfl_cards.mjs
       - name: Build the NFL page file
         run: node scripts/nfl/build_nfl_page.mjs
       - name: Build the Touchdown AI file
