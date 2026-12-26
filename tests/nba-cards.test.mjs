@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { zoneOf, gameShots, aggregate, datesToCheck, ZONES } from '../scripts/nba/shot_zones.mjs';
-import { buildCards, caseFacts, withoutSplit, zoneLevel, ordinal } from '../scripts/nba/build_nba_cards.mjs';
+import { buildCards, caseFacts, withoutSplit, outGroups, zoneLevel, ordinal } from '../scripts/nba/build_nba_cards.mjs';
 import { seasonGameLog } from '../scripts/nba/build_nba_history.js';
 import { barsView, cardSummary } from '../website/assets/tsl/nba.js';
 
@@ -120,4 +120,22 @@ test('page helpers: bars against the line and the summary tiles', () => {
   assert.ok(bars.at(-1).lineY > 0 && bars.at(-1).lineY < 130);
   assert.deepEqual(cardSummary({ projection: 29.3, line: 28.5, chance: null }), [['Projection', '29.3'], ['Line', '28.5'], ['Lean', 'Over']]);
   assert.deepEqual(cardSummary({ projection: 5.2, line: 7.5, chance: { side: 'under', pct: 80 } })[2], ['Model chance', 'Under 80%']);
+});
+
+test('teammates out for the same games make one reason, not two', () => {
+  const games = logOf([34, 36, 31, 33, 30, 29, 25, 21, 22, 20, 22, 24, 26, 21, 20]);
+  const irving = games.slice(7).map(g => ({ ...g }));
+  const washington = games.slice(7).map(g => ({ ...g }));
+  const lively = games.filter((_, i) => i !== 9 && i !== 10 && i !== 11).map(g => ({ ...g }));
+  const history = new Map([['1', irving], ['2', washington], ['3', lively]]);
+  const out = [{ id: '1', name: 'Kyrie Irving' }, { id: '2', name: 'P.J. Washington' }, { id: '3', name: 'Dereck Lively II' }];
+  const groups = outGroups(games, out, history);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].mates.map(m => m.name), ['Kyrie Irving', 'P.J. Washington']);
+  assert.equal(groups[0].games.length, 7);
+  const c = caseFacts({ name: 'Cooper Flagg', stat: 'points', projection: 27.7, line: 29.5, games, home: true, opponent: 'PHX', out, history });
+  const titles = c.over.map(f => f.title);
+  assert.ok(titles.includes('Kyrie Irving and P.J. Washington are out'));
+  assert.ok(!titles.includes('Kyrie Irving is out') && !titles.includes('P.J. Washington is out'));
+  assert.match(c.over.find(f => f.title.includes('Irving')).text, /in 7 games without both this season/);
 });

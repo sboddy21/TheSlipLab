@@ -34,6 +34,25 @@ export function withoutSplit(games, teammateGames) {
   return games.filter(g => g.d >= first && !played.has(g.d));
 }
 
+// Teammates who are out, grouped when they missed mostly the same games, so
+// one stretch isn't counted twice (Dec 26 2026: Irving and Washington were out
+// together for the same 7 Dallas games). Each group carries the games he
+// played without all of them.
+export function outGroups(games, out, history) {
+  const sets = out.map(m => ({ mates: [m], games: withoutSplit(games, history.get(m.id)) })).filter(x => x.games.length);
+  const groups = [];
+  for (const x of sets) {
+    const dates = new Set(x.games.map(g => g.d));
+    const match = groups.find(g => {
+      const shared = g.games.filter(h => dates.has(h.d)).length;
+      return shared >= 3 && shared / Math.max(g.games.length, dates.size) >= 0.7;
+    });
+    if (match) { match.mates.push(...x.mates); match.games = match.games.filter(h => dates.has(h.d)); }
+    else groups.push({ mates: [...x.mates], games: [...x.games] });
+  }
+  return groups;
+}
+
 // Facts for the over and the under, strongest first. Each is a short title and
 // one sentence, built only from the numbers on the card.
 export function caseFacts({ name, stat, projection, line, games, home, opponent, out = [], history, zones, oppZones }) {
@@ -63,12 +82,13 @@ export function caseFacts({ name, stat, projection, line, games, home, opponent,
     if (vs.length && va != null && Math.abs(va - season) / season >= 0.15) add(va > season ? 'over' : 'under', Math.min(2, vs.length) * Math.abs(va - season) / season * 4,
       va > season ? `Good history with ${opponent}` : `${opponent} has kept him quiet`, `${f1(va)} a game in ${vs.length} game${vs.length > 1 ? 's' : ''} against ${opponent} this season.`);
   }
-  for (const mate of out) {
-    const without = withoutSplit(games, history.get(mate.id));
-    const w = avg(without, f);
-    if (without.length >= 3 && season > 0 && w != null && Math.abs(w - season) >= (stat === 'points' ? 2 : 0.8)) {
-      add(w > season ? 'over' : 'under', 2 + Math.abs(w - season) / season * 10, `${mate.name} is out`,
-        `He averages ${f1(w)} ${word} in ${without.length} games without ${lastName(mate.name)} this season, versus ${f1(season)} overall.`);
+  for (const group of outGroups(games, out, history)) {
+    const w = avg(group.games, f);
+    if (group.games.length >= 3 && season > 0 && w != null && Math.abs(w - season) >= (stat === 'points' ? 2 : 0.8)) {
+      const names = group.mates.map(m => m.name), lasts = group.mates.map(m => lastName(m.name));
+      const joined = list => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
+      add(w > season ? 'over' : 'under', 2 + Math.abs(w - season) / season * 10, `${joined(names)} ${names.length > 1 ? 'are' : 'is'} out`,
+        `He averages ${f1(w)} ${word} in ${group.games.length} games without ${names.length > 1 ? `${names.length === 2 ? 'both' : 'all of them'}` : lasts[0]} this season, versus ${f1(season)} overall.`);
     }
   }
   if (zones && oppZones && (stat === 'points' || stat === 'threes')) {

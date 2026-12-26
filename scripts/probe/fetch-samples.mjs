@@ -121,6 +121,7 @@ if (!process.env.PROBE_ONLY || process.env.PROBE_ONLY === 'shots') await sport('
   { label: 'cdn.nba.com play-by-play (finished game)', url: c => c.nbaGame && `https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${c.nbaGame}.json`, keep: 40 },
   { label: 'ESPN NBA scoreboard Dec 25', url: `${SITE}/basketball/nba/scoreboard?dates=20261225`, keep: 2, save: (c, j) => { c.espnNba = firstEvent(j)?.id; } },
   { label: 'ESPN NBA summary plays', url: c => c.espnNba && `${SITE}/basketball/nba/summary?event=${c.espnNba}`, keep: 30 },
-  { label: 'NHL scores Dec 23', url: 'https://api-web.nhle.com/v1/score/2026-12-23', keep: 2, save: (c, j) => { c.nhlGame = (j?.games || []).find(g => ['OFF', 'FINAL'].includes(g.gameState))?.id; } },
-  { label: 'NHL play-by-play', url: c => c.nhlGame && `https://api-web.nhle.com/v1/gamecenter/${c.nhlGame}/play-by-play`, keep: 40 }
+  { label: 'NHL scores Dec 22', url: 'https://api-web.nhle.com/v1/score/2026-12-22', keep: 2, save: (c, j) => { c.nhlGame = (j?.games || []).find(g => ['OFF', 'FINAL'].includes(g.gameState))?.id; } },
+  { label: 'NHL play-by-play', url: c => c.nhlGame && `https://api-web.nhle.com/v1/gamecenter/${c.nhlGame}/play-by-play`, keep: 60 },
+  { label: 'NHL player game log', url: 'https://api-web.nhle.com/v1/player/8478402/game-log/20262027/2', keep: 12 }
 ]);
