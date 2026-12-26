@@ -1,0 +1,139 @@
+// Builds website/data/nba_cards.json: a scouting card for every player on the
+// NBA page (Dec 26 2026). For each stat: the projection and line, his last 10
+// games against the line, season hit rate, averages, and a case for and
+// against built only from these numbers. For points and threes: where he
+// shoots from and how tonight's defense allows shots from each zone.
+// Inputs: nba_page.json, nba_history.json (season game logs),
+// nba_availability.json (who is out), data/nba/shot_zones.json.
+// Runs after build_nba_page.mjs in the NBA and odds refreshes.
+import fs from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { aggregate, ZONES, ZONE_NAMES } from './shot_zones.mjs';
+import { chanceOver } from '../../website/lib/nba-prop-chance.mjs';
+
+export const STAT_FIELD = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'fg3' };
+const STAT_WORD = { points: 'points', rebounds: 'rebounds', assists: 'assists', threes: 'threes' };
+// The Discord props model's spreads (scripts/x/markets.mjs). Points has none:
+// its chances were never calibrated, so the card shows no points chance.
+const DISPERSION = { rebounds: 1.71, assists: 1.58, threes: 1.63 };
+const r1 = v => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
+const f1 = v => (Number.isFinite(v) ? v.toFixed(1) : '—');
+const avg = (games, f) => (games.length ? games.reduce((n, g) => n + g[f], 0) / games.length : null);
+export const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`; };
+const lastName = name => String(name).split(' ').filter(w => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).pop();
+
+// Soft, average or tough for one zone rank (1st = softest of `of` teams).
+export const zoneLevel = (rank, of) => (rank <= Math.round(of / 3.75) ? 'soft' : rank > of - Math.round(of / 3.75) ? 'tough' : 'average');
+
+// His games this season where a teammate didn't play (the teammate has no
+// game on that date), from both players' game logs.
+export function withoutSplit(games, teammateGames) {
+  if (!teammateGames?.length) return [];
+  const played = new Set(teammateGames.map(g => g.d));
+  const first = teammateGames.at(-1).d;
+  return games.filter(g => g.d >= first && !played.has(g.d));
+}
+
+// Facts for the over and the under, strongest first. Each is a short title and
+// one sentence, built only from the numbers on the card.
+export function caseFacts({ name, stat, projection, line, games, home, opponent, out = [], history, zones, oppZones }) {
+  const f = STAT_FIELD[stat], word = STAT_WORD[stat], facts = [];
+  const add = (side, weight, title, text) => facts.push({ side, weight, title, text });
+  const season = avg(games, f), last5 = avg(games.slice(0, 5), f);
+  if (line != null && games.length) {
+    const last10 = games.slice(0, 10), o10 = last10.filter(g => g[f] > line).length;
+    if (o10 >= 7) add('over', o10 - 5, `Over in ${o10} of his last ${last10.length}`, `He's cleared ${line} ${word} in ${o10} of his last ${last10.length} games.`);
+    if (o10 <= 3 && last10.length >= 8) add('under', 5 - o10, `Under in ${last10.length - o10} of his last ${last10.length}`, `He's stayed under ${line} in ${last10.length - o10} of his last ${last10.length} games.`);
+    const o = games.filter(g => g[f] > line).length, rate = o / games.length;
+    if (games.length >= 8 && rate >= 0.6) add('over', (rate - 0.5) * 12, 'He clears it most nights', `Over ${line} in ${o} of ${games.length} games this season.`);
+    if (games.length >= 8 && rate <= 0.4) add('under', (0.5 - rate) * 12, 'It is a big number', `Over ${line} in only ${o} of ${games.length} games this season.`);
+  }
+  if (games.length >= 10 && season > 0) {
+    const change = (last5 - season) / season;
+    if (change >= 0.15) add('over', change * 10, 'Hot stretch', `${f1(last5)} a game over his last 5, up from ${f1(season)} on the season.`);
+    if (change <= -0.15) add('under', -change * 10, 'Cooling off', `${f1(last5)} a game over his last 5, down from ${f1(season)} on the season.`);
+    const venue = games.filter(g => g.home === home);
+    const v = avg(venue, f);
+    if (venue.length >= 5 && v != null && Math.abs(v - season) / season >= 0.1) {
+      const better = v > season, where = home ? 'at home' : 'on the road';
+      add(better ? 'over' : 'under', Math.abs(v - season) / season * 6, better ? `Better ${where}` : `Quieter ${where}`, `${f1(v)} a game ${where} this season, versus ${f1(season)} overall.`);
+    }
+    const vs = games.filter(g => g.opp === opponent);
+    const va = avg(vs, f);
+    if (vs.length && va != null && Math.abs(va - season) / season >= 0.15) add(va > season ? 'over' : 'under', Math.min(2, vs.length) * Math.abs(va - season) / season * 4,
+      va > season ? `Good history with ${opponent}` : `${opponent} has kept him quiet`, `${f1(va)} a game in ${vs.length} game${vs.length > 1 ? 's' : ''} against ${opponent} this season.`);
+  }
+  for (const mate of out) {
+    const without = withoutSplit(games, history.get(mate.id));
+    const w = avg(without, f);
+    if (without.length >= 3 && season > 0 && w != null && Math.abs(w - season) >= (stat === 'points' ? 2 : 0.8)) {
+      add(w > season ? 'over' : 'under', 2 + Math.abs(w - season) / season * 10, `${mate.name} is out`,
+        `He averages ${f1(w)} ${word} in ${without.length} games without ${lastName(mate.name)} this season, versus ${f1(season)} overall.`);
+    }
+  }
+  if (zones && oppZones && (stat === 'points' || stat === 'threes')) {
+    const pool = stat === 'threes' ? ['corner3', 'above3'] : ZONES;
+    const top = pool.map(z => ({ z, share: zones[z]?.share || 0, opp: oppZones[z] })).filter(x => x.opp && x.share >= (stat === 'threes' ? 8 : 20)).sort((a, b) => b.share - a.share)[0];
+    if (top) {
+      const level = zoneLevel(top.opp.rank, top.opp.of), where = ZONE_NAMES[top.z].toLowerCase();
+      if (level === 'soft') add('over', (top.opp.of / 3.75 - top.opp.rank + 1) * 0.8 + 1, 'His spot is open tonight', `${Math.round(top.share)}% of his shots are ${where}. Teams hit ${Math.round(top.opp.pct)}% there against ${opponent}, ${ordinal(top.opp.rank)} softest in the league.`);
+      if (level === 'tough') add('under', (top.opp.rank - top.opp.of + top.opp.of / 3.75) * 0.8 + 1, 'Tough spot tonight', `${Math.round(top.share)}% of his shots are ${where}. Teams hit only ${Math.round(top.opp.pct)}% there against ${opponent}, ${ordinal(top.opp.of - top.opp.rank + 1)} toughest in the league.`);
+    }
+  }
+  if (line != null && projection != null && Math.abs(projection - line) >= 0.3) {
+    add(projection > line ? 'over' : 'under', 0.5, projection > line ? 'Our projection is over' : 'Our projection is under', `We project ${f1(projection)} against a line of ${line}.`);
+  }
+  const pick = side => facts.filter(x => x.side === side).sort((a, b) => b.weight - a.weight).slice(0, 3).map(({ title, text }) => ({ title, text }));
+  return { over: pick('over'), under: pick('under') };
+}
+
+export function buildCards({ page, history, availability, shots, now = Date.now() }) {
+  const logs = new Map((history?.players || []).map(p => [String(p.playerId), p.seasonGames || []]));
+  const outByTeam = new Map();
+  for (const p of availability?.players || []) {
+    if (!p.unavailable) continue;
+    const games = logs.get(String(p.playerId)) || [];
+    const minutes = avg(games, 'min');
+    if (games.length >= 5 && minutes >= 18) (outByTeam.get(p.team) || outByTeam.set(p.team, []).get(p.team)).push({ id: String(p.playerId), name: p.player, minutes: r1(minutes) });
+  }
+  const zoneData = shots ? aggregate(shots) : { teams: {}, players: {} };
+  const players = (page?.players || []).map(p => {
+    const games = logs.get(p.id) || [];
+    const shooter = zoneData.players[p.id], opp = zoneData.teams[p.opponent];
+    const zones = shooter && opp ? Object.fromEntries(ZONES.map(z => [z, { share: shooter.zones[z].share, pct: shooter.zones[z].pct,
+      oppPct: opp.zones[z]?.pct ?? null, rank: opp.zones[z]?.rank ?? null, of: opp.zones[z]?.of ?? null, level: opp.zones[z] ? zoneLevel(opp.zones[z].rank, opp.zones[z].of) : null }])) : null;
+    const out = (outByTeam.get(p.team) || []).filter(m => m.id !== p.id).sort((a, b) => b.minutes - a.minutes);
+    const stats = {};
+    for (const [stat, s] of Object.entries(p.stats || {})) {
+      const f = STAT_FIELD[stat];
+      const last10 = games.slice(0, 10).reverse().map(g => ({ d: g.d, opp: g.opp, home: g.home, v: g[f] }));
+      const venue = games.filter(g => g.home === p.home);
+      const chance = s.line != null && DISPERSION[stat] && s.projection != null ? chanceOver(s.line, s.projection, DISPERSION[stat]) : null;
+      stats[stat] = {
+        projection: s.projection, line: s.line,
+        chance: chance === null ? null : { side: chance >= 0.5 ? 'over' : 'under', pct: Math.round(Math.max(chance, 1 - chance) * 100) },
+        last10, last10Over: s.line == null ? null : last10.filter(g => g.v > s.line).length,
+        seasonOver: s.line == null || !games.length ? null : { over: games.filter(g => g[f] > s.line).length, games: games.length },
+        avg: { season: r1(avg(games, f)) ?? s.season, last5: r1(avg(games.slice(0, 5), f)) ?? s.last5, venue: r1(avg(venue, f)), venueLabel: p.home ? 'Home' : 'Road' },
+        case: caseFacts({ name: p.name, stat, projection: s.projection, line: s.line, games, home: p.home, opponent: p.opponent, out, history: logs, zones: shooter?.zones, oppZones: opp?.zones })
+      };
+    }
+    return { id: p.id, name: p.name, team: p.team, opponent: p.opponent, home: p.home, start: p.start, gameId: p.gameId, position: p.position,
+      injury: p.injury, minutes: p.minutes, out: out.slice(0, 4).map(m => m.name), zones, zoneShots: shooter?.shots || 0, stats };
+  });
+  return { schemaVersion: 1, sport: 'NBA', date: page?.date, season: page?.season, generatedAt: new Date(now).toISOString(),
+    projectionsAt: page?.projectionsAt || null, shotGames: Object.keys(shots?.games || {}).length, players };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const data = new URL('../../website/data/', import.meta.url);
+  const read = async (url, fallback) => { try { return JSON.parse(await fs.readFile(url, 'utf8')); } catch { return fallback; } };
+  const page = await read(new URL('nba_page.json', data), null);
+  if (!page?.players?.length) { console.log('NBA cards: no page players, skipped'); process.exit(0); }
+  const cards = buildCards({ page, history: await read(new URL('nba_history.json', data), {}), availability: await read(new URL('nba_availability.json', data), {}),
+    shots: await read(new URL('../../data/nba/shot_zones.json', import.meta.url), null) });
+  const target = new URL('nba_cards.json', data);
+  await fs.writeFile(new URL(`${target.href}.tmp`), `${JSON.stringify(cards)}\n`);
+  await fs.rename(new URL(`${target.href}.tmp`), target);
+  console.log(`NBA cards: ${cards.players.length} players, shot zones from ${cards.shotGames} games, ${cards.players.filter(p => p.zones).length} with zone matchups`);
+}

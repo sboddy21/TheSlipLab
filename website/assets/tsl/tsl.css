@@ -398,3 +398,34 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 
 /* Plain bulleted list for long-form pages (Privacy, Terms). */
 .tsl-list { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--tsl-ink-2); line-height: 1.6; }
+
+/* NBA and NHL scouting cards: last-10 bars, shot zones, case for and against. */
+.tsl-bars { width: 100%; max-width: 640px; height: auto; display: block; margin: 0 auto; }
+.tsl-bars__bar--over { fill: var(--tsl-good); }
+.tsl-bars__bar--under { fill: #A4ABBA; }
+.tsl-bars__line { stroke: var(--tsl-warn); stroke-width: 2; stroke-dasharray: 6 5; }
+.tsl-bars__value { font: 700 13px var(--tsl-font); fill: var(--tsl-ink); text-anchor: middle; }
+.tsl-bars__label { font: 500 11px var(--tsl-font); fill: var(--tsl-ink-3); text-anchor: middle; }
+.tsl-court { width: 100%; max-width: 520px; height: auto; display: block; margin: 0 auto; }
+.tsl-court__zone { stroke-width: 2; }
+.tsl-court__zone--soft { fill: var(--tsl-good-soft); stroke: var(--tsl-good); }
+.tsl-court__zone--average { fill: var(--tsl-warn-soft); stroke: var(--tsl-warn-line); }
+.tsl-court__zone--tough { fill: var(--tsl-bad-soft); stroke: var(--tsl-bad); }
+.tsl-court__zone--none { fill: var(--tsl-surface-muted); stroke: var(--tsl-line); }
+.tsl-court__label { font: 500 15px var(--tsl-font); fill: var(--tsl-ink-2); text-anchor: middle; }
+.tsl-court__value { font: 700 24px var(--tsl-font-display); fill: var(--tsl-ink); text-anchor: middle; }
+.tsl-court__rank { font: 700 15px var(--tsl-font); text-anchor: middle; }
+.tsl-court__rank--soft { fill: var(--tsl-good); }
+.tsl-court__rank--average { fill: var(--tsl-warn); }
+.tsl-court__rank--tough { fill: var(--tsl-bad); }
+.tsl-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.tsl-dot--soft { background: var(--tsl-good); }
+.tsl-dot--average { background: var(--tsl-warn-line); }
+.tsl-dot--tough { background: var(--tsl-bad); }
+.tsl-case { padding: 18px 20px; border-radius: var(--tsl-radius); background: var(--tsl-surface); box-shadow: var(--tsl-shadow); }
+.tsl-case__side { margin: 0; font-weight: 700; font-size: 14px; }
+.tsl-case__side--over { color: var(--tsl-good); }
+.tsl-case__side--under { color: var(--tsl-bad); }
+.tsl-case__title { margin: 6px 0 0; font-weight: 700; }
+.tsl-case__text { margin: 2px 0 0; color: var(--tsl-ink-2); line-height: 1.5; }
+.tsl-case-pair { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }

@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { zoneOf, gameShots, aggregate, datesToCheck, ZONES } from '../scripts/nba/shot_zones.mjs';
+import { buildCards, caseFacts, withoutSplit, zoneLevel, ordinal } from '../scripts/nba/build_nba_cards.mjs';
+import { seasonGameLog } from '../scripts/nba/build_nba_history.js';
+import { barsView, cardSummary } from '../website/assets/tsl/nba.js';
+
+// Real ESPN shooting plays from the Dec 25 2026 Knicks-Spurs game.
+const real = JSON.parse(fs.readFileSync(new URL('./fixtures/nba/espn-shots-dec25.json', import.meta.url), 'utf8')).plays;
+
+test('shots land in the right zone from ESPN coordinates', () => {
+  const byText = t => zoneOf(real.find(p => p.text.startsWith(t)));
+  assert.equal(byText('Karl-Anthony Towns makes layup'), 'rim');
+  assert.equal(byText('Jalen Brunson makes 21-foot'), 'mid');
+  assert.equal(byText('Jalen Brunson misses 17-foot'), 'mid');
+  assert.equal(byText('Victor Wembanyama misses 25-foot three'), 'above3');
+  assert.equal(byText('OG Anunoby misses 22-foot three'), 'corner3');
+  assert.equal(byText('Jalen Brunson makes 10-foot'), 'paint');
+  assert.equal(byText('Jalen Brunson makes free throw'), null);
+});
+
+const shot = (team, shooter, x, y, made, pts = 2, text = 'jump shot') => ({ shootingPlay: true, scoringPlay: made, pointsAttempted: pts, text, coordinate: { x, y }, team: { id: team }, participants: [{ athlete: { id: shooter } }] });
+const summary = (date, plays) => ({ header: { competitions: [{ date: `${date}T00:00Z`, competitors: [{ team: { id: '1', abbreviation: 'PHX' } }, { team: { id: '2', abbreviation: 'DAL' } }] }] }, plays });
+
+test('a game counts each shooter and the defense that faced him', () => {
+  const plays = [];
+  for (let i = 0; i < 40; i++) plays.push(shot('1', 'booker', 10, 15, i % 2 === 0));     // mid-range, PHX
+  for (let i = 0; i < 30; i++) plays.push(shot('2', 'flagg', 25, 1, i % 3 !== 0, 2, 'layup')); // rim, DAL
+  const g = gameShots(summary('2026-12-20', plays));
+  assert.deepEqual(g.players.booker.z.mid, [40, 20]);
+  assert.deepEqual(g.defense.DAL.mid, [40, 20], 'Dallas defended the Phoenix shots');
+  assert.deepEqual(g.defense.PHX.rim, [30, 20]);
+  assert.equal(gameShots(summary('2026-12-20', plays.slice(0, 20))), null, 'a thin play-by-play is skipped');
+});
+
+test('season zones: shares per player, defenses ranked 1st = softest', () => {
+  const games = {};
+  const teams = ['AAA', 'BBB', 'CCC'];
+  teams.forEach((t, i) => {
+    const z = Object.fromEntries(ZONES.map(k => [k, [50, 20 + i * 5]]));
+    games[t] = { date: '2026-12-01', teams: [t, 'ZZZ'], players: { [`p${i}`]: { team: 'ZZZ', z: { ...Object.fromEntries(ZONES.map(k => [k, [0, 0]])), mid: [30, 12], rim: [10, 6] } } }, defense: { [t]: z } };
+  });
+  const out = aggregate({ games });
+  assert.equal(out.teams.CCC.zones.mid.rank, 1, 'CCC allows the most');
+  assert.equal(out.teams.AAA.zones.mid.rank, 3);
+  assert.equal(out.teams.CCC.zones.mid.pct, 60);
+  assert.equal(out.players.p0.zones.mid.share, 75);
+  assert.equal(out.players.p0.zones.rim.pct, 60);
+  assert.equal(zoneLevel(1, 30), 'soft');
+  assert.equal(zoneLevel(15, 30), 'average');
+  assert.equal(zoneLevel(30, 30), 'tough');
+  assert.equal(ordinal(22), '22nd');
+});
+
+test('dates to check skip finished days and stop before today', () => {
+  const dates = datesToCheck({ datesDone: ['2026-10-20'] }, '2026-10-23');
+  assert.deepEqual(dates, ['2026-10-21', '2026-10-22']);
+});
+
+test('season game log: opponent, home or road, newest first', () => {
+  const log = seasonGameLog([
+    { gameDate: '2026-12-20T00:00:00Z', matchup: '@ DAL', minutes: 35, points: 31, rebounds: 4, assists: 6, threesMade: 3 },
+    { gameDate: '2026-12-22T00:00:00Z', matchup: 'vs HOU', minutes: 33, points: 22, rebounds: 5, assists: 8, threesMade: 1 }
+  ]);
+  assert.deepEqual(log[0], { d: '2026-12-22', opp: 'HOU', home: true, min: 33, pts: 22, reb: 5, ast: 8, fg3: 1 });
+  assert.equal(log[1].home, false);
+});
+
+const day = n => `2026-11-${String(n).padStart(2, '0')}`;
+const logOf = (values, start = 1) => values.map((v, i) => ({ d: day(30 - i - start + 1), opp: i % 3 ? 'SAC' : 'DAL', home: i % 2 === 0, min: 34, pts: v, reb: 5, ast: 6, fg3: 2 }));
+
+test('without a teammate: only dates after his first game that he missed', () => {
+  const games = logOf([30, 31, 20, 22, 33, 35, 21, 19]);
+  const mate = games.filter((g, i) => i >= 2 && i !== 4).map(g => ({ ...g }));
+  assert.deepEqual(withoutSplit(games, mate).map(g => g.pts), [30, 31, 33], 'his two most recent games, while the teammate is out, count too');
+});
+
+test('case for and against, from the numbers only', () => {
+  const games = logOf([34, 36, 31, 33, 30, 29, 25, 31, 32, 30, 22, 24, 26, 21, 20]);
+  const c = caseFacts({ name: 'Devin Booker', stat: 'points', projection: 29.3, line: 28.5, games, home: true, opponent: 'DAL', out: [], history: new Map(),
+    zones: { rim: { share: 12 }, paint: { share: 23 }, mid: { share: 32 }, corner3: { share: 1 }, above3: { share: 31 } },
+    oppZones: { mid: { pct: 45, rank: 1, of: 30 }, rim: { pct: 60, rank: 17, of: 30 }, paint: { pct: 40, rank: 8, of: 30 }, corner3: { pct: 36, rank: 28, of: 30 }, above3: { pct: 35, rank: 12, of: 30 } } });
+  assert.ok(c.over.some(f => f.title === 'Over in 9 of his last 10'));
+  assert.ok(c.over.some(f => /32% of his shots are mid-range\. Teams hit 45% there against DAL, 1st softest/.test(f.text)));
+  assert.ok(c.over.length <= 3 && c.under.length <= 3);
+  assert.ok([...c.over, ...c.under].every(f => !/\b(edge|value|lock|guarantee)/i.test(f.text + f.title)));
+});
+
+test('cards: every page player, zones against tonight’s defense, teammates out', () => {
+  const page = { date: '2026-12-26', season: '2026-27', projectionsAt: '2026-12-26T15:00:00Z', players: [
+    { id: '10', name: 'Cooper Flagg', team: 'DAL', opponent: 'PHX', home: true, start: '2026-12-27T01:00Z', gameId: '9', position: 'F', injury: null, minutes: 35,
+      stats: { points: { projection: 29.3, line: 28.5, season: 27.1, last5: 34 }, rebounds: { projection: 8.1, line: 7.5, season: 7.8, last5: 8 } } }] };
+  const flagg = logOf([34, 36, 31, 33, 30, 29, 25, 31, 32, 30, 22, 24, 26, 21, 20]);
+  const washington = flagg.filter((_, i) => i >= 7).map(g => ({ ...g, pts: 10 }));
+  const history = { players: [{ playerId: '10', seasonGames: flagg }, { playerId: '11', seasonGames: washington }] };
+  const availability = { players: [{ playerId: '11', player: 'P.J. Washington', team: 'DAL', unavailable: true }] };
+  const plays = [];
+  for (let i = 0; i < 70; i++) plays.push(shot('2', '10', 25, 1, i % 2 === 0, 2, 'layup'));
+  for (let i = 0; i < 70; i++) plays.push(shot('1', '20', 25, 1, i % 4 === 0, 2, 'layup'));
+  const shots = { games: { g1: gameShots(summary('2026-12-20', plays)) } };
+  const cards = buildCards({ page, history, availability, shots, now: Date.parse('2026-12-26T15:05:00Z') });
+  const c = cards.players[0];
+  assert.equal(cards.sport, 'NBA');
+  assert.deepEqual(c.out, ['P.J. Washington']);
+  assert.match(c.stats.points.case.over.map(f => f.text).join(' '), /without Washington/);
+  assert.equal(c.stats.points.last10.length, 10);
+  assert.equal(c.stats.points.last10.at(-1).v, 34, 'oldest to newest, ending with his last game');
+  assert.equal(c.stats.points.chance, null, 'no points chance: never calibrated');
+  assert.equal(c.stats.rebounds.chance.side, 'over');
+  assert.equal(c.zones.rim.share, 100);
+  assert.equal(c.zones.rim.rank, 1, 'PHX allowed the rim shots');
+  assert.equal(c.stats.points.avg.venueLabel, 'Home');
+});
+
+test('page helpers: bars against the line and the summary tiles', () => {
+  const bars = barsView([{ v: 17, opp: 'BOS' }, { v: 38, opp: 'SAS' }], 28.5);
+  assert.equal(bars[0].over, false);
+  assert.equal(bars[1].over, true);
+  assert.ok(bars.at(-1).lineY > 0 && bars.at(-1).lineY < 130);
+  assert.deepEqual(cardSummary({ projection: 29.3, line: 28.5, chance: null }), [['Projection', '29.3'], ['Line', '28.5'], ['Lean', 'Over']]);
+  assert.deepEqual(cardSummary({ projection: 5.2, line: 7.5, chance: { side: 'under', pct: 80 } })[2], ['Model chance', 'Under 80%']);
+});

@@ -304,6 +304,16 @@ export function splitHistory(games) {
   };
 }
 
+// Every game this season in a compact form, newest first, for the player
+// scouting cards (line hit rates, home and road, games without a teammate).
+export function seasonGameLog(games) {
+  return [...games].sort((a, b) => String(b.gameDate).localeCompare(String(a.gameDate))).map(g => {
+    const matchup = String(g.matchup || "");
+    return { d: String(g.gameDate).slice(0, 10), opp: matchup.split(/\s+/).pop() || "", home: !/@/.test(matchup),
+      min: num(g.minutes), pts: num(g.points), reb: num(g.rebounds), ast: num(g.assists), fg3: num(g.threesMade) };
+  });
+}
+
 export function historyFromSeasonSummary(summary) {
   return {
     gamesPlayed: summary.games,
@@ -357,6 +367,7 @@ async function main() {
 
   const errors = [];
   const cachedHistory = cachedHistoryByPlayer();
+  const cachedSeasonGames = new Map((readJSON(OUT, { players: [] }).players || []).filter(p => Array.isArray(p.seasonGames)).map(p => [String(p.playerId), p.seasonGames]));
   let leagueGames = [];
   if (players.length && !forceEspn) {
     try {
@@ -410,9 +421,8 @@ async function main() {
   }
 
   const rows = players.map(player => {
-    let history = splitHistory(
-      gamesByPlayer.get(String(player.playerId)) || gamesByName.get(safeName(player.player).toLowerCase()) || []
-    );
+    const games = gamesByPlayer.get(String(player.playerId)) || gamesByName.get(safeName(player.player).toLowerCase()) || [];
+    let history = splitHistory(games);
     const espnSummary = espnSummaryByPlayer.get(String(player.playerId));
     if (history.gamesPlayed === 0 && espnSummary) {
       history = historyFromSeasonSummary(espnSummary);
@@ -429,7 +439,8 @@ async function main() {
       season,
       recentFormAvailable: history.recentGames.length > 0,
       sourceKind: history.sourceKind || "game_logs",
-      ...history
+      ...history,
+      seasonGames: games.length ? seasonGameLog(games) : (cachedSeasonGames.get(String(player.playerId)) || [])
     };
   });
   const retainedHistoryCount = rows.filter(player => /history_cache/.test(String(player.sourceKind))).length;

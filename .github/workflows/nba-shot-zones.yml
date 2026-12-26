@@ -1,0 +1,37 @@
+name: The Slip Lab NBA Shot Zones
+# Places every shot from finished NBA games into a zone (rim, paint,
+# mid-range, corner 3, above the break 3) from ESPN's play-by-play, for the
+# player scouting cards. Saves data/nba/shot_zones.json (public box-score
+# data). The first runs backfill the season; after that it adds new games.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 10 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: nba-shot-zones
+  cancel-in-progress: false
+jobs:
+  zones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the zone math
+        run: node --test tests/nba-cards.test.mjs
+      - name: Add finished games
+        env:
+          NBA_SHOT_GAMES: "320"
+        run: node scripts/nba/shot_zones.mjs
+      - name: Commit shot zones
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/nba/shot_zones.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record data samples"
+          node scripts/publish-refresh.mjs
