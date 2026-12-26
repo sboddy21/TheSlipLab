@@ -101,5 +101,5 @@ test('cards: one per player, tabs for his props, the right chart', () => {
   assert.equal(c.markets.receivingYards.chance, 63);
   assert.equal(chartFor('receivingYards', { pass: {}, run: null }), 'pass');
   assert.equal(chartFor('rushingYards', { pass: {}, run: null }), null);
-  assert.deepEqual(cardTiles(c.markets.receivingYards, c).slice(0, 3), [['Projection', '61.0'], ['Line', '52.5'], ['Model', 'Over 63%']]);
+  assert.deepEqual(cardTiles(c.markets.receivingYards, c), [['Projection', '61.0'], ['Line', '52.5'], ['Model', 'Over 63%'], ['Target share', `${c.usage.last3}%`]]);
 });

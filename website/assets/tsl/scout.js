@@ -37,7 +37,7 @@ export const caseBox = (side, label, facts) => el('div', { class: 'tsl-case' }, 
     : [el('p', { class: 'tsl-case__text', text: 'Nothing strong in the numbers.' })])
 ]);
 
-export const zoneLegend = () => el('div', { class: 'tsl-legend' }, ['soft', 'average', 'tough'].map(k => el('span', {}, [el('span', { class: `tsl-dot tsl-dot--${k}` }), k])));
+export const zoneLegend = () => el('div', { class: 'tsl-legend' }, ['soft', 'average', 'tough'].map(k => el('span', {}, [el('span', { class: `tsl-zone-dot tsl-zone-dot--${k}` }), k])));
 
 // The dialog frame: header, stat tabs, body.
 export function cardFrame({ title, meta, tabs, active, body, onClose }) {

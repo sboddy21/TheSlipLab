@@ -124,7 +124,7 @@ export const chartFor = (market, card) => (market === 'rushingYards' ? (card.run
 export function cardTiles(m, card) {
   const out = [['Projection', one(m.projection)], ['Line', m.line == null ? 'None yet' : String(m.line)]];
   out.push(['Model', m.pick && m.chance ? `${m.pick === 'over' ? 'Over' : 'Under'} ${m.chance}%` : m.line != null && m.projection != null ? (m.projection > m.line ? 'Lean over' : 'Lean under') : '—']);
-  if (card.usage) out.push([`${card.usage.label}, last 3`, `${card.usage.last3}%`]);
+  if (card.usage) out.push([card.usage.label, `${card.usage.last3}%`]);
   return out;
 }
 
@@ -181,8 +181,9 @@ function openCard(playerId, market = state.cardMarket) {
     section('This game', el('div', { class: 'tsl-tiles' }, cardTiles(m, card).map(([k, v]) => tile(k, v))),
       card.usage ? el('p', { class: 'tsl-meta', text: `${card.usage.label}: ${card.usage.last3}% of the team's ${card.usage.label === 'Carry share' ? 'carries' : 'targets'} over his last 3 games, ${card.usage.season}% on the season.` }) : null),
     m.last10.length ? section(`Last ${m.last10.length} games`,
-      el('p', { class: 'tsl-text', text: m.line == null ? `${CARD_MARKETS[market]} in his last ${m.last10.length} games.` : `Over ${m.line} in ${m.last10Over} of his last ${m.last10.length}.${m.seasonOver ? ` ${m.seasonOver.over} of ${m.seasonOver.games} this season.` : ''}` }),
-      lastTenChart(m.last10, m.line, card.name)) : null,
+      el('p', { class: 'tsl-text', text: m.line == null ? `Over our projection of ${one(m.projection)} in ${m.last10.filter(g => g.v > m.projection).length} of his last ${m.last10.length}.` : `Over ${m.line} in ${m.last10Over} of his last ${m.last10.length}.${m.seasonOver ? ` ${m.seasonOver.over} of ${m.seasonOver.games} this season.` : ''}` }),
+      lastTenChart(m.last10, m.line ?? m.projection, card.name),
+      m.line == null ? el('p', { class: 'tsl-fine', text: 'No sportsbook line yet, so the dashed line is our projection.' }) : null) : null,
     chart === 'pass' ? section(card.pass.kind === 'throws' ? 'Where he throws' : 'Where he gets targets',
       el('p', { class: 'tsl-text', text: `Share of his ${card.pass.kind === 'throws' ? 'passes' : 'targets'} in each area this season. Color and rank show the yards per target ${card.opponent} allows there: 1st allows the most.` }),
       passChart(card), zoneLegend(), el('p', { class: 'tsl-fine', text: `From ${card.pass.total} ${card.pass.kind === 'throws' ? 'passes' : 'targets'} this season, placed by ESPN's play-by-play.` })) : null,
