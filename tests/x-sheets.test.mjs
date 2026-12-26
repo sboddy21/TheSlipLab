@@ -145,14 +145,14 @@ test('NHL top goal guys: 15 best chances on tonight\'s board', () => {
   assert.equal(post.image.sections[0].lines.length, 15);
 });
 
-test('runner: extras go to X only, soonest window first, and leave room for the picks posts', () => {
+test('runner: extras go to X and Discord, soonest window first, and leave room for the picks posts on X', () => {
   const data = { nbaPage: page, nbaCards: cards, nbaLines: lines };
   const now = at('2026-12-20T16:00:00Z');
   const post = choosePost({ ledger: { posts: [] }, data, now });
   assert.equal(post.id, `nba-defense:${DATE}`, 'the defense sheet closes soonest of those open at 11 AM ET');
   const next = choosePost({ ledger: { posts: [{ ...post, postedAt: new Date(now).toISOString() }] }, data, now });
   assert.equal(next.id, `nba-last10:${DATE}`);
-  assert.equal(choosePost({ ledger: { posts: [] }, data, now, channel: 'Discord' }), null);
+  assert.equal(choosePost({ ledger: { posts: [] }, data, now, channel: 'Discord' }).id, `nba-defense:${DATE}`, 'Discord gets them too');
   assert.equal(DAILY_LIMIT, 16);
   const busy = { posts: Array.from({ length: EXTRA_LIMIT }, (_, i) => ({ id: `x${i}`, postedAt: new Date(now).toISOString() })) };
   assert.equal(choosePost({ ledger: busy, data, now }), null, 'extras stop at 13 a day');
@@ -186,4 +186,61 @@ test('if he sits: teammates playing tonight, 5+ games each way, most minutes fir
   assert.deepEqual(row.rows[0].points, [13, 19]);
   assert.equal(row.rows[0].gamesWithout, 8);
   assert.deepEqual(sitsImpact({ availability: { players: [{ playerId: 'star', player: 'Star', team: 'WAS', availabilityStatus: 'ROSTER_ACTIVE' }] }, logs, players }), []);
+});
+
+// Three players our numbers love: 80% rebounds sides with a reason on the card.
+function standoutCards(pct = 80, reasons = [{ title: 'Over in 8 of his last 10', text: "He's cleared it in 8 of his last 10 games." }]) {
+  const picked = new Set(['p000', 'p100', 'p200', 'p010', 'p110', 'p210', 'p300']);
+  return { ...cards, players: cards.players.map(p => !picked.has(p.id) ? p : { ...p, stats: { ...p.stats, rebounds: { ...p.stats.rebounds, chance: { side: 'over', pct }, case: { over: reasons, under: [] } } } }) };
+}
+
+test('standout plays: 74%+ with a reason and a fair price, best first, 5 NBA a day, Discord only', () => {
+  const now = at('2026-12-20T17:00:00Z');
+  const plays = S.standouts({ cards: standoutCards(), page, lines, ledger: { posts: [] }, now });
+  assert.equal(plays.length, 5, 'capped at 5 a day');
+  for (const p of plays) { check(p); assert.equal(p.kind, 'standout'); assert.match(p.text, /^⭐ Standout play\n\n.+ Over \d+\.5 rebounds \(BetMGM -100\)\nOur chance: 80%\n\nWhy: He's cleared it/); }
+  assert.equal(S.standouts({ cards: standoutCards(73), page, lines, ledger: { posts: [] }, now }).length, 0, 'under 74%');
+  assert.equal(S.standouts({ cards: standoutCards(80, []), page, lines, ledger: { posts: [] }, now }).length, 0, 'no reason on the card');
+  const short = { ...lines, lines: lines.lines.map(l => ({ ...l, overOdds: -250, overDecimalOdds: 1.4 })) };
+  assert.equal(S.standouts({ cards: standoutCards(), page, lines: short, ledger: { posts: [] }, now }).length, 0, 'price shorter than -200');
+  const two = { posts: plays.slice(0, 2).map(p => ({ ...p, image: undefined, postedAt: new Date(now).toISOString() })) };
+  assert.equal(S.standouts({ cards: standoutCards(), page, lines, ledger: two, now }).length, 3, 'the day\'s posted ones count');
+  const late = S.standouts({ cards: standoutCards(), page, lines, ledger: { posts: [] }, now: at('2026-12-20T19:45:00Z') });
+  assert.ok(late.every(p => !p.id.includes(':p0')), 'not within 30 minutes of its game');
+  const data = { nbaPage: page, nbaCards: standoutCards(), nbaLines: lines };
+  const busyX = { posts: ['defense', 'last10', 'cheat', 'sits', 'bites', 'first-basket'].map(k => `nba-${k}:${DATE}`).concat(`nba-parlay:${DATE}:1`, `nba-parlay:${DATE}:2`).map(id => ({ id, postedAt: new Date(now).toISOString() })) };
+  assert.ok(!String(choosePost({ ledger: busyX, data, now })?.id).startsWith('standout'), 'never on X');
+  assert.match(choosePost({ ledger: busyX, data, now, channel: 'Discord' }).id, /^standout:NBA:/);
+});
+
+test('standout plays: NHL 45%+ goal chances, and a morning recap that waits for every result', () => {
+  const board = { sport: 'NHL', date: DATE, generatedAt: '2026-12-20T20:00:00Z', games: [{ gameId: 9, state: 'FUT', startTimeUTC: '2026-12-21T00:00:00Z' }],
+    players: [50, 47, 46, 30].map((g, i) => ({ playerId: i, playerName: `Skater ${i}`, team: 'MIN', opponent: 'WPG', gameId: 9, goalProbability: g, shotsProjection: 3.4, season: { goals: 20, games: 35 } })) };
+  const nhl = S.standouts({ board, ledger: { posts: [] }, now: at('2026-12-20T21:00:00Z') });
+  assert.deepEqual(nhl.map(p => p.pick.name), ['Skater 0', 'Skater 1'], 'two a day, best first');
+  nhl.forEach(check);
+  const nba = S.standouts({ cards: standoutCards(), page, lines, ledger: { posts: [] }, now: at('2026-12-20T17:00:00Z') }).slice(0, 2);
+  const posted = [...nba, ...nhl];
+  const snaps = { snapshots: [{ date: DATE, playerId: nba[0].pick.playerId, status: 'graded', actual: { rebounds: 9 } }, { date: DATE, playerId: nba[1].pick.playerId, status: 'dnp' }] };
+  const results = { snapshots: [{ gameId: '9', playerId: '0', status: 'graded', actual: { scored: 1 } }] };
+  assert.equal(S.standoutRecap(posted, snaps, results), null, 'Skater 1 not graded yet');
+  results.snapshots.push({ gameId: '9', playerId: '1', status: 'graded', actual: { scored: 0 } });
+  const recap = S.standoutRecap(posted, snaps, results);
+  assert.match(recap.text, /^Yesterday's standout plays: 2-1\n\n✅ .+\n➖ .+\n✅ Skater 0 to score\n❌ Skater 1 to score/);
+  assert.match(cardSvg(recap.image), /MISS/);
+});
+
+test('Discord: up to 3 posts a run, every image attached', async () => {
+  const { runChannels, sendDiscord } = await import('../scripts/x/run.mjs');
+  const now = at('2026-12-20T17:00:00Z');
+  const data = { nbaPage: page, nbaCards: standoutCards(), nbaLines: lines };
+  const ledgers = { Discord: { posts: [] } };
+  let sent = 0;
+  await runChannels({ channels: [{ name: 'Discord', key: 'discordId', send: async () => `d${++sent}` }], ledgers, data, now, render: async () => [Buffer.from('a')], log: () => {} });
+  assert.equal(ledgers.Discord.posts.length, 3);
+  let form;
+  const defense = S.nbaDefenseSheet(cards, page, at('2026-12-20T13:00:00Z'));
+  await sendDiscord(defense, [Buffer.from('1'), Buffer.from('2')], { DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/abc' }, async (u, init) => { form = init.body; return { ok: true, json: async () => ({ id: 'm' }) }; });
+  assert.ok(form.get('files[0]') && form.get('files[1]'));
+  assert.equal(JSON.parse(form.get('payload_json')).attachments.length, 2);
 });

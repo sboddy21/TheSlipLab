@@ -86,7 +86,7 @@ export function sheetSvg(image) {
       const size = l.big ? 32 : 26, max = inner - (l.right ? 150 : 0);
       const rows = wrap(l.text, size, max, 3);
       rows.forEach((row, k) => body.push(text(P + 32 + (k ? 24 : 0), y + k * (size + 10), row, { size, fill: l.dim ? C.ink3 : C.ink })));
-      if (l.right) body.push(text(SW - P - 32, y, l.right, { size: size + 2, weight: 700, fill: C.good, anchor: 'end' }));
+      if (l.right) body.push(text(SW - P - 32, y, l.right, { size: size + 2, weight: 700, fill: l.tone === 'bad' ? C.bad : l.tone === 'dim' ? C.ink3 : C.good, anchor: 'end' }));
       y += rows.length * (size + 10) + (l.big ? 18 : 12);
     }
     y += 22;

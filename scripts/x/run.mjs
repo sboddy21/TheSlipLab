@@ -12,20 +12,24 @@ import * as P from './posts.mjs';
 import * as S from './sheets.mjs';
 import { altText, renderImages } from './render.mjs';
 
-// 16 a day (owner, Dec 26 2026). The sheets, tickets and other extras stop at
-// 13 so the pregame picks posts always have room.
+// X: 16 a day (owner, Dec 26 2026). The sheets, tickets and other extras stop
+// at 13 so the pregame picks posts always have room. Discord has no X-style
+// cost, so it gets everything X gets plus the standout plays, up to 30 a day
+// and 3 a run (owner: "post more in Discord, even single plays").
 export const DAILY_LIMIT = 16, EXTRA_LIMIT = 13;
+export const LIMITS = { X: { daily: DAILY_LIMIT, extras: EXTRA_LIMIT, perRun: 1 }, Discord: { daily: 30, extras: 30, perRun: 3 } };
 const RECAP_DAYS = 3;
 const root = new URL('../../', import.meta.url);
 const readJson = async (path, fallback = null) => { try { return JSON.parse(await fs.readFile(new URL(path, root), 'utf8')); } catch { return fallback; } };
 
 // Picks the one post that is due now, or null. Pure: tested without the network.
-// The extras (cheat sheets, defense sheet, tickets, first basket...) go to X only.
+// Standout plays go to Discord only; everything else goes to both.
 export function choosePost({ ledger, data, now, channel = 'X' }) {
+  const limit = LIMITS[channel] || LIMITS.X;
   const posted = new Set(ledger.posts.map(p => p.id));
   const today = P.easternDate(now);
   const postedToday = ledger.posts.filter(p => P.easternDate(Date.parse(p.postedAt)) === today).length;
-  if (postedToday >= DAILY_LIMIT) return null;
+  if (postedToday >= limit.daily) return null;
   const fresh = post => (post && !posted.has(post.id) ? post : null);
   const { minutes } = P.easternParts(now);
   const candidates = [];
@@ -44,12 +48,18 @@ export function choosePost({ ledger, data, now, channel = 'X' }) {
       const recap = S.nbaParlayRecap(tickets.filter(t => t.date === date).sort((a, b) => a.number - b.number), data.nbaHistory);
       if (fresh(recap)) candidates.push(recap);
     }
+    const plays = ledger.posts.filter(p => p.kind === 'standout' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
+    for (const date of new Set(plays.map(t => t.date))) {
+      const recap = S.standoutRecap(plays.filter(t => t.date === date), data.nbaHistory, data.nhlResults);
+      if (fresh(recap)) candidates.push(recap);
+    }
   }
   candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));
-  if (channel === 'X' && postedToday < EXTRA_LIMIT) {
+  if (postedToday < limit.extras) {
     const extras = [S.nbaDefenseSheet(data.nbaCards, data.nbaPage, now), S.nbaLastTen(data.nbaCards, data.nbaPage, now), S.nbaCheatSheet(data.nbaCards, data.nbaPage, data.nbaLines, now),
       S.nbaSits(data.nbaCards, data.nbaPage, now), S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now), ...S.nbaParlays(data.nbaCards, data.nbaPage, data.nbaLines, ledger, now),
-      S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlTopGoals(data.nhlBoard, now)].filter(fresh);
+      S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlTopGoals(data.nhlBoard, now),
+      ...(channel === 'Discord' ? S.standouts({ cards: data.nbaCards, page: data.nbaPage, lines: data.nbaLines, board: data.nhlBoard, ledger, now }) : [])].filter(fresh);
     // The one closing soonest goes first, so every window gets its turn.
     candidates.push(...extras.sort((a, b) => a.closesAt - b.closesAt));
   }
@@ -114,11 +124,12 @@ export function discordText(post) {
 }
 
 export async function sendDiscord(post, png, env = process.env, fetcher = fetch) {
+  const pngs = (Array.isArray(png) ? png : [png]).slice(0, 4), images = Array.isArray(post.image) ? post.image : [post.image];
   const url = String(env.DISCORD_WEBHOOK_URL || '');
   if (!/^https:\/\/(discord|discordapp)\.com\/api\/webhooks\//.test(url)) throw new Error('DISCORD_WEBHOOK_URL is not a Discord webhook URL');
   const form = new FormData();
-  form.append('payload_json', JSON.stringify({ content: discordText(post), allowed_mentions: { parse: [] }, attachments: [{ id: 0, filename: 'the-slip-lab.png', description: post.image.title }] }));
-  form.append('files[0]', new Blob([png], { type: 'image/png' }), 'the-slip-lab.png');
+  form.append('payload_json', JSON.stringify({ content: discordText(post), allowed_mentions: { parse: [] }, attachments: pngs.map((_, i) => ({ id: i, filename: `the-slip-lab-${i + 1}.png`, description: String(images[i]?.title || '').slice(0, 200) })) }));
+  pngs.forEach((b, i) => form.append(`files[${i}]`, new Blob([b], { type: 'image/png' }), `the-slip-lab-${i + 1}.png`));
   const response = await fetcher(`${url}${url.includes('?') ? '&' : '?'}wait=true`, { method: 'POST', body: form });
   if (!response.ok) throw new Error(`Discord answered ${response.status}`);
   return (await response.json()).id;
@@ -142,25 +153,29 @@ async function sendX(post, png) {
 // of credits, Discord still gets the post, and the other way round.
 export const CHANNELS = [
   { name: 'X', key: 'tweetId', ledger: 'data/x/ledger.json', enabled: env => ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_SECRET'].every(k => env[k]), send: (post, png) => sendX(post, png) },
-  { name: 'Discord', key: 'discordId', ledger: 'data/x/discord-ledger.json', enabled: env => Boolean(env.DISCORD_WEBHOOK_URL), send: (post, png) => sendDiscord(post, Array.isArray(png) ? png[0] : png) }
+  { name: 'Discord', key: 'discordId', ledger: 'data/x/discord-ledger.json', enabled: env => Boolean(env.DISCORD_WEBHOOK_URL), send: (post, png) => sendDiscord(post, png) }
 ];
 
 export async function runChannels({ channels, ledgers, data, now, render, log = console.log }) {
   const failures = [], changed = [];
   for (const channel of channels) {
     const ledger = ledgers[channel.name];
+    // X: one post a run. Discord: up to 3, so standouts don't queue for hours.
+    for (let n = 0; n < (LIMITS[channel.name]?.perRun || 1); n++) {
     const post = choosePost({ ledger, data, now, channel: channel.name });
-    if (!post) { log(`${channel.name}: nothing due`); continue; }
+    if (!post) { if (!n) log(`${channel.name}: nothing due`); break; }
     try {
       const png = await render(post.image);
       const id = await channel.send(channel.name === 'X' ? post : { ...post, quote: undefined }, png);
       const { image, quote, ...rest } = post;
       ledger.posts.push({ ...rest, ...(channel.name === 'X' && quote ? { quote } : {}), [channel.key]: id, postedAt: new Date(now).toISOString() });
-      changed.push(channel.name);
+      if (!changed.includes(channel.name)) changed.push(channel.name);
       log(`${channel.name}: posted ${post.id}`);
     } catch (error) {
       failures.push(`${channel.name}: ${error.message}`);
       log(`${channel.name}: failed ${post.id}: ${error.message}`);
+      break;
+    }
     }
   }
   return { changed, failures };

@@ -6,7 +6,7 @@
 // fine; no "edge", "value" or "beats the price" wording. Chances are our
 // model's; lines and prices are the books' (PropLine). Lotto tickets say they
 // are long shots and are graded the next morning like everything else.
-import { easternDate, inPregameWindow, shortDate, xLength } from './posts.mjs';
+import { easternDate, easternParts, inPregameWindow, shortDate, xLength } from './posts.mjs';
 import { posGroup } from '../nba/shot_zones.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN;
@@ -358,5 +358,98 @@ export function nhlTopGoals(board, now) {
     image: { kind: 'sheet', title: `Top Goal Guys · ${longDate(board.date)}`, subtitle: `NHL · ${weekday(board.date)}`,
       sections: [{ heading: 'Anytime goal', lines: rows.map(p => ({ text: `${name(p)} · ${p.team} vs ${p.opponent}`, right: `${Math.round(p.goalProbability)}%` })) }],
       footer: '% = our chance he scores a goal tonight.' }
+  };
+}
+
+// ------------------------------------------------------------- Standout plays
+
+// Single plays that stand out on tonight's board (owner, Dec 26 2026: "if the
+// bot sees something that looks really good, post it"), sent to Discord as
+// they show up. A standout is a side our numbers rate unusually high:
+//   NBA rebounds, assists, threes: our chance 74%+ at a book price no shorter
+//   than -200, with at least one reason on the scouting card for that side.
+//   NHL: a 45%+ chance to score a goal.
+// At most 5 NBA and 2 NHL a day, best first, each until 30 minutes before its
+// game. Every one is graded the next morning, misses included.
+export const STANDOUT = { pct: 74, minDecimal: 1.5, nba: 5, nhl: 2, goal: 45, open: 360 * MIN, close: 30 * MIN };
+const reasonsFor = (cards, r) => cards.players.find(p => p.id === r.player.id)?.stats?.[r.stat]?.case?.[r.side] || [];
+export function standouts({ cards, page, lines, board, ledger, now }) {
+  const out = [];
+  const postedToday = date => (ledger?.posts || []).filter(p => p.kind === 'standout' && p.date === date);
+  const live = start => { const t = Date.parse(start) - now; return t <= STANDOUT.open && t >= STANDOUT.close && easternParts(now).minutes >= 7.5 * 60; };
+  if (page?.date) {
+    const rows = nbaRows(cards, page, lines, now).filter(r => r.pct !== null && r.pct >= STANDOUT.pct && r.best.decimal >= STANDOUT.minDecimal && live(r.start))
+      .map(r => ({ ...r, reasons: reasonsFor(cards, r) })).filter(r => r.reasons.length)
+      .sort((a, b) => b.pct - a.pct);
+    const room = STANDOUT.nba - postedToday(page.date).filter(p => p.sport === 'NBA').length;
+    const seen = new Set();
+    for (const r of rows) {
+      if (out.length >= room || seen.has(r.player.id)) continue;
+      seen.add(r.player.id);
+      const pick = `${sideText(r.side, r.line)} ${STAT_LABEL[r.stat].toLowerCase()}`;
+      out.push({
+        id: `standout:NBA:${page.date}:${r.player.id}:${r.stat}`, sport: 'NBA', kind: 'standout', date: page.date, closesAt: Date.parse(r.start) - STANDOUT.close,
+        pick: { playerId: r.player.id, gameId: r.player.gameId, name: r.player.name, stat: r.stat, side: r.side, line: r.line, book: r.best.book, price: r.best.price, pct: r.pct },
+        text: `⭐ Standout play\n\n${r.player.name} ${pick} (${r.best.book} ${americanText(r.best.price)})\nOur chance: ${r.pct}%\n\nWhy: ${r.reasons[0].text}\n\n${r.player.team} vs ${r.player.opponent}, ${timeET(r.start)}. Graded tomorrow.\n\n#NBA`,
+        image: { kind: 'sheet', title: `Standout: ${r.player.name}`, subtitle: `NBA · ${r.player.team} vs ${r.player.opponent} · ${timeET(r.start)}`,
+          sections: [{ heading: pick, lines: [{ text: `Best price: ${r.best.book} ${americanText(r.best.price)}`, right: `${r.pct}%`, big: true }, { text: `Our projection ${f1(r.projection)} · last 10: ${r.last10 ?? '—'} of 10 over ${r.line}`, dim: true }] },
+            { heading: 'Why it stands out', lines: r.reasons.map(x => ({ text: `${x.title}: ${x.text}` })) }],
+          footer: '% = our chance it hits. Every standout is graded the next morning, misses included.' }
+      });
+    }
+  }
+  if (board?.sport === 'NHL' && board.date === easternDate(now) && now - Date.parse(board.generatedAt) <= 3 * HOUR) {
+    const games = new Map((board.games || []).filter(g => g.state === 'FUT' && live(g.startTimeUTC)).map(g => [String(g.gameId), g]));
+    const room = STANDOUT.nhl - postedToday(board.date).filter(p => p.sport === 'NHL').length;
+    const rows = (board.players || []).filter(p => games.has(String(p.gameId)) && Number(p.goalProbability) >= STANDOUT.goal).sort((a, b) => b.goalProbability - a.goalProbability).slice(0, Math.max(0, room));
+    for (const p of rows) {
+      const g = games.get(String(p.gameId)), name = p.playerName || p.name, pct = Math.round(p.goalProbability);
+      const facts = [p.season?.goals != null && `${p.season.goals} goals in ${p.season.games} games this season`, p.shotsProjection != null && `${f1(p.shotsProjection)} projected shots on goal tonight`].filter(Boolean);
+      out.push({
+        id: `standout:NHL:${board.date}:${p.playerId}`, sport: 'NHL', kind: 'standout', date: board.date, closesAt: Date.parse(g.startTimeUTC) - STANDOUT.close,
+        pick: { playerId: String(p.playerId), gameId: String(p.gameId), name, stat: 'goal', side: 'over', line: 0.5, pct },
+        text: `⭐ Standout play\n\n${name} to score a goal\nOur chance: ${pct}%\n\n${facts.join('. ')}.\n\n${p.team} vs ${p.opponent}, ${timeET(g.startTimeUTC)}. Graded tomorrow.\n\n#NHL`,
+        image: { kind: 'sheet', title: `Standout: ${name}`, subtitle: `NHL · ${p.team} vs ${p.opponent} · ${timeET(g.startTimeUTC)}`,
+          sections: [{ heading: 'Anytime goal', lines: [{ text: `${name} to score a goal`, right: `${pct}%`, big: true }, ...facts.map(t => ({ text: t, dim: true }))] }],
+          footer: '% = our chance he scores. Every standout is graded the next morning, misses included.' }
+      });
+    }
+  }
+  return out;
+}
+
+// One morning post grading the day's standouts. Waits until all are settled.
+export function standoutRecap(posted, nbaHistory, nhlResults) {
+  if (!posted?.length) return null;
+  const date = posted[0].date, rank = { graded: 3, dnp: 2, pending: 1 }, nba = new Map();
+  for (const r of nbaHistory?.snapshots || []) {
+    if (r.date !== date) continue;
+    const had = nba.get(String(r.playerId));
+    if (!had || (rank[r.status] || 0) > (rank[had.status] || 0)) nba.set(String(r.playerId), r);
+  }
+  const nhl = new Map((nhlResults?.snapshots || []).map(r => [`${r.gameId}:${r.playerId}`, r]));
+  const rows = posted.map(p => {
+    const k = p.pick;
+    if (p.sport === 'NHL') {
+      const r = nhl.get(`${k.gameId}:${k.playerId}`);
+      if (!r || (r.status !== 'graded' && r.status !== 'void')) return { ...k, result: undefined };
+      return { ...k, result: r.status === 'void' ? null : r.actual?.scored === 1, actual: r.actual?.scored === 1 ? 'Scored' : 'No goal' };
+    }
+    const r = nba.get(String(k.playerId));
+    if (!r || r.status === 'pending') return { ...k, result: undefined };
+    if (r.status === 'dnp') return { ...k, result: null, actual: 'Did not play' };
+    const v = Number(r.actual?.[k.stat]);
+    return { ...k, result: k.side === 'over' ? v > k.line : v < k.line, actual: `Finished with ${v}` };
+  });
+  if (rows.some(r => r.result === undefined)) return null;
+  const done = rows.filter(r => r.result !== null), hits = done.filter(r => r.result).length;
+  if (!done.length) return null;
+  const label = r => (r.stat === 'goal' ? `${r.name} to score` : `${r.name} ${sideText(r.side, r.line)} ${STAT_SHORT[r.stat]}`);
+  return {
+    id: `standout-recap:${date}`, sport: 'ALL', kind: 'recap', date,
+    text: `Yesterday's standout plays: ${hits}-${done.length - hits}\n\n${rows.map(r => `${r.result === null ? '➖' : r.result ? '✅' : '❌'} ${label(r)}`).join('\n')}\n\nEvery standout gets graded, misses included.`,
+    image: { kind: 'sheet', title: `Standout plays, graded: ${hits}-${done.length - hits}`, subtitle: shortDate(date),
+      sections: [{ heading: 'Yesterday', lines: rows.map(r => ({ text: `${label(r)} · ${r.actual}`, right: r.result === null ? 'void' : r.result ? 'HIT' : 'MISS', tone: r.result === null ? 'dim' : r.result ? undefined : 'bad' })) }],
+      footer: 'Every standout is graded the next morning, misses included.' }
   };
 }
