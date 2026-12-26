@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { homeWinChance, updatePicks, buildCfbPage, backtestSummary, MARGIN_SD } from '../scripts/cfb/build_cfb_page.mjs';
-import { boardIsCurrent, gameView, filterGames, gameState } from '../website/assets/tsl/cfb.js';
+import { boardIsCurrent, gameView, filterGames, gameState, gameDetails, testText } from '../website/assets/tsl/cfb.js';
+import { sideRecord } from '../scripts/cfb/build_cfb_page.mjs';
+import { createCfbAnalysisHandler, matchupFacts } from '../website/api/cfb-ai-analysis.mjs';
 
 const NOW = Date.parse('2026-12-21T15:00:00Z');
 const team = (id, name, short, extra = {}) => ({ id, name, short, rank: null, record: '9-3', score: null, ...extra });
@@ -29,7 +31,7 @@ test('picks freeze before kickoff, skip TBD teams, then grade from final scores'
 
 test('2025 test summary compares the model with the closing line', () => {
   const row = (predictedMargin, actualMargin, homeSpread) => ({ season: 2025, predictedMargin, actualMargin, market: { homeSpread } });
-  assert.deepEqual(backtestSummary([row(5, 7, -3), row(-2, 3, -1), row(1, 0, -2), row(4, -6, 2)]), { season: 2025, games: 3, modelWinnerRate: 33.3, lineWinnerRate: 100 });
+  assert.deepEqual(backtestSummary([row(5, 7, -3), row(-2, 3, -1), row(1, 0, -2), row(4, -6, 2)]), { season: 2025, games: 3, modelWinnerRate: 33.3, lineWinnerRate: 100, spread: { wins: 2, losses: 2, rate: 50 } });
 });
 
 test('page file: no sportsbook quotes or betting fields, real teams only', () => {
@@ -64,4 +66,68 @@ test('the college football page is on the shared design', async () => {
   const html = await readFile(new URL('../website/cfb.html', import.meta.url), 'utf8');
   assert.match(html, /assets\/tsl\/cfb\.js/);
   assert.doesNotMatch(html, /assets\/cfb\.js|nba-lab|college-board|sports-notebook|site-header/);
+});
+
+test('model side against the closing spread and total, skipping pushes', () => {
+  const r = (pm, am, hs, pt, at, t) => ({ predictedMargin: pm, actualMargin: am, predictedTotal: pt, actualTotal: at, market: { homeSpread: hs, total: t } });
+  assert.deepEqual(sideRecord([r(5, 7, -3, 50, 55, 48), r(-2, 3, -1, 40, 45, 44), r(1, 2, -2, 60, 60, 60)], 'spread'), { wins: 1, losses: 1, rate: 50 });
+  assert.deepEqual(sideRecord([r(5, 7, -3, 50, 55, 48), r(-2, 3, -1, 40, 45, 44), r(1, 2, -2, 60, 60, 60)], 'total'), { wins: 1, losses: 1, rate: 50 });
+  assert.equal(sideRecord([], 'total'), null);
+});
+
+// Dec 26 2026, Virginia vs Northwestern at Yankee Stadium (NU -3, O/U 43.5).
+const uva = { id: '501', kickoff: '2026-12-26T17:00:00Z', state: 'pre', neutral: true, venue: 'Yankee Stadium',
+  away: team('77', 'Virginia Cavaliers', 'UVA'), home: team('78', 'Northwestern Wildcats', 'NU'),
+  projection: { homeScore: 23.2, awayScore: 24.1, margin: -0.9, total: 47.3, homeWinChance: homeWinChance(-0.9), limited: false,
+    ratings: { home: { offense: -1.4, defense: 2.2, games: 12 }, away: { offense: 1.8, defense: 0.6, games: 12 } } },
+  line: { homeSpread: -3, total: 43.5, lineSeenAt: new Date(NOW - 60_000).toISOString() } };
+
+test('details: model moneyline, spread and total next to the line, and why', () => {
+  const now = Date.parse('2026-12-26T12:00:00Z');
+  const game = { ...uva, line: { ...uva.line, lineSeenAt: new Date(now - 60_000).toISOString() } };
+  const d = gameDetails(game, gameView(game, now));
+  assert.equal(d.moneyline.text, 'UVA 52% to win');
+  assert.match(d.moneyline.odds, /^Model odds: UVA −\d+ · NU \+\d+$/);
+  assert.equal(d.spread.model, 'UVA −0.9');
+  assert.equal(d.spread.line, 'NU −3');
+  assert.equal(d.spread.side, 'Model side: UVA +3 (by 3.9)');
+  assert.equal(d.total.model, '47.3');
+  assert.equal(d.total.side, 'Model side: Over 43.5 (by 3.8)');
+  assert.equal(d.why[0], 'Projected UVA 24, NU 23 on a neutral field.');
+  assert.match(d.why.join(' '), /Northwestern Wildcats: offense −1\.4, defense \+2\.2/);
+  assert.match(d.why.join(' '), /disagree on who should win/);
+  assert.equal(gameDetails(game, { ...gameView(game, now), state: 'post' }), null);
+  const noLine = gameDetails({ ...game, line: null }, gameView({ ...game, line: null }, now));
+  assert.equal(noLine.spread.line, null);
+  assert.equal(noLine.total.side, null);
+});
+
+test('accuracy card adds the spread and total records honestly', () => {
+  const text = testText({ season: 2025, games: 811, modelWinnerRate: 71.9, lineWinnerRate: 73.7, spread: { wins: 395, losses: 402, rate: 49.6 }, total: { wins: 410, losses: 392, rate: 51.1 } });
+  assert.match(text, /Against the spread, the model's side went 395–402 \(49\.6%\)\. On totals, the model's side went 410–392 \(51\.1%\)\. Close to a coin flip/);
+  assert.doesNotMatch(text, /\b(edge|value bet|lock|guaranteed)\b/i);
+});
+
+const reply = () => { const r = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; return r; };
+test('AI read: members only, server-side facts, current pregame games only', async () => {
+  const now = Date.parse('2026-12-26T12:00:00Z');
+  const page = { sport: 'NCAAF', generatedAt: new Date(now - 5 * 60_000).toISOString(), test: { modelWinnerRate: 71.9, lineWinnerRate: 73.7, spread: { rate: 49.6 }, total: { rate: 51.1 } }, games: [uva] };
+  const seen = [];
+  const read = { headline: 'h', overview: 'o', moneyline: 'm', spread: 's', total: 't', risks: ['r'] };
+  const make = access => createCfbAnalysisHandler({ checkAccess: async () => access, readPage: async () => page, writeRead: async facts => { seen.push(facts); return read; }, apiKey: () => 'k', now: () => now });
+  let res = reply(); await make({ allowed: false, status: 401 })({ method: 'POST', body: { gameId: '501' } }, res);
+  assert.equal(res.code, 401);
+  res = reply(); await make({ allowed: false, status: 403 })({ method: 'POST', body: { gameId: '501' } }, res);
+  assert.equal(res.code, 403);
+  res = reply(); await make({ allowed: true })({ method: 'POST', body: { gameId: '501', games: [{ projection: { homeScore: 99 } }] } }, res);
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.body, { ...read, gameId: '501' });
+  assert.deepEqual(seen[0].projectedScore, { away: 24, home: 23 }, 'facts come from the page, not the request');
+  assert.equal(seen[0].modelTest2025.spreadSideRate, 49.6);
+  res = reply(); await make({ allowed: true })({ method: 'POST', body: { gameId: '999' } }, res);
+  assert.equal(res.code, 409);
+  const stale = createCfbAnalysisHandler({ checkAccess: async () => ({ allowed: true }), readPage: async () => ({ ...page, generatedAt: new Date(now - 2 * 3600_000).toISOString() }), writeRead: async () => read, apiKey: () => 'k', now: () => now });
+  res = reply(); await stale({ method: 'POST', body: { gameId: '501' } }, res);
+  assert.equal(res.code, 503);
+  assert.equal(matchupFacts(uva, null).modelTest2025, null);
 });

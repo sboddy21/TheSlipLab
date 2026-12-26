@@ -47,13 +47,32 @@ export function updatePicks(previous, boardGames, historyGames, now = Date.now()
   return { schemaVersion: 1, sport: 'NCAAF', generatedAt: new Date(now).toISOString(), picks: [...picks.values()].sort((a, b) => b.kickoff.localeCompare(a.kickoff)) };
 }
 
+// The model's side against the closing spread and total in the 2025 test
+// (Dec 26 2026). Shown next to the model's own spread and total so members can
+// judge them; the frozen 2024 calibration found the model's spread gaps didn't
+// predict covers, so no cover chance is shown.
+export function sideRecord(rows, kind) {
+  let wins = 0, losses = 0;
+  for (const r of rows || []) {
+    const line = kind === 'spread' ? Number(r.market?.homeSpread) : Number(r.market?.total);
+    if (!Number.isFinite(line) || r.market?.[kind === 'spread' ? 'homeSpread' : 'total'] == null) continue;
+    const gap = kind === 'spread' ? r.predictedMargin + line : r.predictedTotal - line;
+    const actual = kind === 'spread' ? r.actualMargin + line : r.actualTotal - line;
+    if (!Number.isFinite(gap) || !Number.isFinite(actual) || gap === 0 || actual === 0) continue;
+    if (Math.sign(gap) === Math.sign(actual)) wins++; else losses++;
+  }
+  return wins + losses ? { wins, losses, rate: round1(wins / (wins + losses) * 100) } : null;
+}
+
 // The 2025 walk-forward test: how often the model and the closing line picked the winner.
 export function backtestSummary(rows) {
   const decided = (rows || []).filter(row => row.actualMargin !== 0 && Number.isFinite(row.predictedMargin) && Number(row.market?.homeSpread));
   if (!decided.length) return null;
   const model = decided.filter(row => (row.predictedMargin > 0) === (row.actualMargin > 0)).length;
   const line = decided.filter(row => (row.market.homeSpread < 0) === (row.actualMargin > 0)).length;
-  return { season: decided[0].season, games: decided.length, modelWinnerRate: round1(model / decided.length * 100), lineWinnerRate: round1(line / decided.length * 100) };
+  const out = { season: decided[0].season, games: decided.length, modelWinnerRate: round1(model / decided.length * 100), lineWinnerRate: round1(line / decided.length * 100) };
+  const spread = sideRecord(rows, 'spread'), total = sideRecord(rows, 'total');
+  return { ...out, ...(spread ? { spread } : {}), ...(total ? { total } : {}) };
 }
 
 export function buildCfbPage({ board, picks, backtest, now = Date.now() }) {
@@ -71,7 +90,8 @@ export function buildCfbPage({ board, picks, backtest, now = Date.now() }) {
         id: String(game.id), kickoff: game.date, state: game.state, status: game.status, completed: Boolean(game.completed),
         neutral: Boolean(game.neutral), venue: game.venue || '', broadcast: game.broadcast || '',
         away: team('away'), home: team('home'),
-        projection: p ? { homeScore: round1(p.homeScore), awayScore: round1(p.awayScore), margin: round1(p.margin), total: round1(p.total), homeWinChance: home, limited: p.dataQuality !== 'full' } : null,
+        projection: p ? { homeScore: round1(p.homeScore), awayScore: round1(p.awayScore), margin: round1(p.margin), total: round1(p.total), homeWinChance: home, limited: p.dataQuality !== 'full',
+          ratings: p.home && p.away ? { home: { offense: round1(p.home.offense), defense: round1(p.home.defense), games: p.home.games ?? null }, away: { offense: round1(p.away.offense), defense: round1(p.away.defense), games: p.away.games ?? null } } : null } : null,
         line: market && (Number.isFinite(market.homeSpread) || Number.isFinite(market.total))
           ? { homeSpread: market.homeSpread ?? null, total: market.total ?? null, source: market.source || market.provider || '', lineSeenAt: game.oddsRetrievedAt || null } : null
       };

@@ -1,26 +1,109 @@
-const MODEL="gpt-5.6-sol",cache=new Map();
-const json=(r,s,p)=>{r.setHeader("Cache-Control","private, no-store, max-age=0");return r.status(s).json(p)};
-const token=req=>String(req.headers.authorization||"").match(/^Bearer\s+(.+)$/i)?.[1]||"";
-async function user(req){const t=token(req),url=process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SERVICE_KEY;if(!t||!url||!key)return null;const r=await fetch(`${url.replace(/\/+$/,"")}/auth/v1/user`,{headers:{apikey:key,authorization:`Bearer ${t}`}});return r.ok?r.json():null}
-const n=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null,s=(v,l=100)=>String(v||"").slice(0,l);
-function clean(g){return {gameId:s(g.gameId,40),kickoff:s(g.kickoff,40),away:s(g.away,80),home:s(g.home,80),venue:s(g.venue,120),neutral:Boolean(g.neutral),dataQuality:s(g.dataQuality,30),projection:{awayScore:n(g.projection?.awayScore)===null?null:Math.round(n(g.projection.awayScore)),homeScore:n(g.projection?.homeScore)===null?null:Math.round(n(g.projection.homeScore)),homeMargin:n(g.projection?.homeMargin),total:n(g.projection?.total),awayWinProbability:n(g.projection?.awayWinProbability),homeWinProbability:n(g.projection?.homeWinProbability),awayOffense:n(g.projection?.awayOffense),awayDefense:n(g.projection?.awayDefense),homeOffense:n(g.projection?.homeOffense),homeDefense:n(g.projection?.homeDefense)},market:g.market?{homeSpread:n(g.market.homeSpread),total:n(g.market.total),homeMoneyline:n(g.market.homeMoneyline),awayMoneyline:n(g.market.awayMoneyline),provider:s(g.market.provider,50)}:null}}
-const schema={type:"object",additionalProperties:false,required:["games"],properties:{games:{type:"array",minItems:1,maxItems:10,items:{type:"object",additionalProperties:false,required:["gameId","headline","overview","moneyline","spread","total","risks"],properties:{gameId:{type:"string"},headline:{type:"string"},overview:{type:"string"},moneyline:{type:"string"},spread:{type:"string"},total:{type:"string"},risks:{type:"array",minItems:1,maxItems:3,items:{type:"string"}}}}}}};
-const slateSchema={type:"object",additionalProperties:false,required:["overview","takeaways"],properties:{overview:{type:"string"},takeaways:{type:"array",minItems:3,maxItems:5,items:{type:"object",additionalProperties:false,required:["label","detail","gameId"],properties:{label:{type:"string"},detail:{type:"string"},gameId:{type:"string"}}}}}};
-function output(p){if(typeof p?.output_text==="string")return p.output_text;return (p?.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text||"").join("")}
-export default async function handler(req,res){
- if(req.method==="GET")return json(res,200,{configured:Boolean(process.env.OPENAI_API_KEY),model:MODEL});
- if(req.method!=="POST")return json(res,405,{error:"Method not allowed"});
- try{
-  if(!process.env.OPENAI_API_KEY)return json(res,503,{error:"AI analysis is not configured"});
-  if(!(await user(req))?.id)return json(res,401,{error:"Sign in to use NCAAF AI Says"});
-  const slateMode=req.body?.mode==="slate";
-  const games=(Array.isArray(req.body?.games)?req.body.games:[]).slice(0,10).map(clean).filter(g=>g.gameId&&g.home&&g.away);
-  if(!games.length)return json(res,400,{error:"No NCAAF games supplied"});
-  const key=`${slateMode?'slate':'games'}:`+games.map(g=>`${g.gameId}:${JSON.stringify(g.projection)}:${JSON.stringify(g.market)}`).join("|");if(cache.has(key))return json(res,200,cache.get(key));
-  const prompt=slateMode?"You are the senior NCAAF market analyst for The Slip Lab. Synthesize these highest-signal matchups into a concise weekly overview. Identify the most meaningful projection-versus-market disagreements across spreads, totals, and moneylines. Use only supplied data. Never invent news, injuries, weather, lines, prices, or edges. Clearly distinguish a model disagreement from a qualified bet. Every takeaway must reference a supplied gameId. Express projected team scores only as whole-number points, such as 33–26. Spreads, totals, margins and probabilities may retain decimals.":"You are the NCAAF analyst for The Slip Lab. Analyze every supplied game and return exactly one entry for each gameId. Use only supplied opponent-adjusted projections and verified market fields. Express projected team scores only as whole-number points, such as 33–26. Spreads, totals, margins and probabilities may retain decimals. Explain the moneyline, spread, and total with a specific reason tied to the supplied ratings, projected score, probability, or market gap. If a sportsbook field is null, explicitly call it a model-only view and never invent a line, price, injury, weather, roster fact, or news. Treat limited-history and national-prior inputs as materially lower confidence. Do not guarantee wins or describe a model-only number as a bet or market edge.";
-  const selectedSchema=slateMode?slateSchema:schema;
-  const r=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,reasoning:{effort:"low"},input:[{role:"developer",content:[{type:"input_text",text:prompt}]},{role:"user",content:[{type:"input_text",text:JSON.stringify({sport:"NCAAF",games})}]}],text:{verbosity:"medium",format:{type:"json_schema",name:slateMode?"cfb_slate_analysis":"cfb_game_analysis",strict:true,schema:selectedSchema}},max_output_tokens:slateMode?2200:7000}),signal:AbortSignal.timeout(55000)});
-  const payload=await r.json().catch(()=>({}));if(!r.ok)throw Error(payload?.error?.message||"OpenAI analysis failed");const parsed=JSON.parse(output(payload));
-  const result={source:"openai",model:MODEL,generatedAt:new Date().toISOString(),...(slateMode?parsed:{games:parsed.games})};cache.set(key,result);if(cache.size>20)cache.delete(cache.keys().next().value);return json(res,200,result);
- }catch(e){return json(res,502,{error:e?.name==="TimeoutError"?"OpenAI analysis took too long":e.message||"NCAAF AI analysis failed"})}
+// AI matchup read for one college football game (Dec 26 2026). Mirrors the
+// college basketball read: members only, facts read on the server from the
+// published cfb_page.json (never from the browser), one cached read per game.
+import { authorize } from './member-data.mjs';
+import { json } from '../lib/account-server.mjs';
+import { readFile } from 'node:fs/promises';
+import { createPublishedDataReaderWithLocalLoader } from '../lib/published-data-core.mjs';
+
+const cache = new Map();
+const PAGE_MAX_AGE_MS = 60 * 60_000;
+const BANNED = /\b(edge|edges|\+ev|positive ev|value bet|best value|lock|locks|guaranteed|hammer|smash)\b/i;
+
+const schema = {
+  type: 'object', additionalProperties: false,
+  required: ['headline', 'overview', 'moneyline', 'spread', 'total', 'risks'],
+  properties: {
+    headline: { type: 'string' }, overview: { type: 'string' },
+    moneyline: { type: 'string' }, spread: { type: 'string' }, total: { type: 'string' },
+    risks: { type: 'array', minItems: 1, maxItems: 3, items: { type: 'string' } }
+  }
+};
+
+async function loadPage() {
+  const read = createPublishedDataReaderWithLocalLoader({ async loadLocal() {
+    try { return JSON.parse(await readFile(new URL('../data/cfb_page.json', import.meta.url), 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  } });
+  return read('cfb_page.json');
 }
+
+export function matchupFacts(game, test) {
+  const p = game.projection, line = game.line;
+  const side = (key) => ({ name: game[key].name, record: game[key].record || null, rank: game[key].rank ?? null,
+    offenseRating: p.ratings?.[key]?.offense ?? null, defenseRating: p.ratings?.[key]?.defense ?? null });
+  return {
+    gameId: game.id, kickoff: game.kickoff, neutralSite: game.neutral, venue: game.venue || null,
+    away: side('away'), home: side('home'),
+    projectedScore: { away: Math.round(p.awayScore), home: Math.round(p.homeScore) },
+    projectedHomeMargin: p.margin, projectedTotal: p.total, homeWinChance: p.homeWinChance,
+    limitedData: Boolean(p.limited),
+    line: line ? { homeSpread: line.homeSpread, total: line.total } : null,
+    modelTest2025: test ? { winnerPickRate: test.modelWinnerRate, lineWinnerPickRate: test.lineWinnerRate,
+      spreadSideRate: test.spread?.rate ?? null, totalSideRate: test.total?.rate ?? null } : null
+  };
+}
+
+const PROMPT = 'Write a short pregame college football read for The Slip Lab using only the supplied facts. '
+  + 'Ratings are points per game against an average opponent: offense above zero scores more, defense above zero allows less. '
+  + 'headline: one short line. overview: two or three sentences on how the ratings produce the projected score. '
+  + 'moneyline: who the model favors and how strongly, using homeWinChance. '
+  + 'spread and total: compare the model number with the line when a line is supplied, and say plainly that in the 2025 test the model\'s side against the spread and total hit about the rates given (close to a coin flip). If no line is supplied, call it a model-only view. '
+  + 'risks: one to three specific things the model cannot see, such as bowl opt-outs, coaching changes, long layoffs, weather, or limited data when limitedData is true. '
+  + 'Never invent injuries, news, weather, lines, odds or statistics. Never call anything a bet, lock, edge or value, and never guarantee a result. Write projected scores as whole numbers.';
+
+async function generate(facts, model, key) {
+  const response = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(30_000),
+    body: JSON.stringify({ model, store: false, reasoning: { effort: 'low' },
+      input: [{ role: 'developer', content: PROMPT }, { role: 'user', content: JSON.stringify(facts) }],
+      text: { format: { type: 'json_schema', name: 'cfb_matchup_read', strict: true, schema } }, max_output_tokens: 1400 })
+  });
+  if (!response.ok) { console.error('CFB analysis provider status', response.status); throw new Error('AI provider unavailable'); }
+  const payload = await response.json();
+  const output = payload.output?.flatMap(item => item.content || []).find(item => item.type === 'output_text')?.text;
+  const read = JSON.parse(output || '{}');
+  for (const field of ['headline', 'overview', 'moneyline', 'spread', 'total']) {
+    if (typeof read[field] !== 'string' || !read[field].trim()) throw new Error('Incomplete AI read');
+  }
+  if (!Array.isArray(read.risks) || !read.risks.length) throw new Error('Incomplete AI read');
+  if (BANNED.test(JSON.stringify(read))) throw new Error('AI read used banned wording');
+  return { headline: read.headline, overview: read.overview, moneyline: read.moneyline, spread: read.spread, total: read.total, risks: read.risks.slice(0, 3) };
+}
+
+export function createCfbAnalysisHandler({ checkAccess = authorize, readPage = loadPage, writeRead = generate,
+  apiKey = () => process.env.OPENAI_API_KEY, now = () => Date.now() } = {}) {
+  return async function handler(request, response) {
+    if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); return json(response, 405, { error: 'Method not allowed' }); }
+    try {
+      const access = await checkAccess(request);
+      if (!access.allowed) return json(response, access.status, { error: access.status === 401 ? 'Sign in to use the AI read.' : 'Member access is required.' });
+      const gameId = request.body?.gameId;
+      if (typeof gameId !== 'string' || !/^\d{1,20}$/.test(gameId)) return json(response, 400, { error: 'Choose a game from this week’s slate.' });
+      const key = apiKey();
+      if (!key) return json(response, 503, { error: 'AI reads are temporarily unavailable.' });
+      const page = await readPage();
+      const age = now() - Date.parse(page?.generatedAt);
+      if (page?.sport !== 'NCAAF' || !(age >= -60_000 && age <= PAGE_MAX_AGE_MS)) return json(response, 503, { error: 'The current slate could not be verified. Refresh and try again.' });
+      const game = (page.games || []).find(g => g.id === gameId);
+      if (!game?.projection || game.state !== 'pre' || !(Date.parse(game.kickoff) > now())) return json(response, 409, { error: 'This game has no current pregame projection.' });
+      const facts = matchupFacts(game, page.test);
+      const model = process.env.CFB_AI_MODEL || process.env.NCAAM_AI_MODEL || 'gpt-5.6-sol';
+      const cacheKey = JSON.stringify([model, facts]);
+      let read = cache.get(cacheKey);
+      if (!read) {
+        read = Promise.resolve().then(() => writeRead(facts, model, key));
+        cache.set(cacheKey, read);
+        read.catch(() => { if (cache.get(cacheKey) === read) cache.delete(cacheKey); });
+        if (cache.size > 96) cache.delete(cache.keys().next().value);
+      }
+      return json(response, 200, { ...(await read), gameId });
+    } catch (error) {
+      console.error('CFB AI read failed', error.name);
+      return json(response, 502, { error: 'The AI read is temporarily unavailable. Try again shortly.' });
+    }
+  };
+}
+
+export default createCfbAnalysisHandler();
