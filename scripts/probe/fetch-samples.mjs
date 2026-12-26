@@ -19,9 +19,9 @@ export function trim(value, keep = 4, depth = 0) {
   return value;
 }
 
-async function get(url) {
+async function get(url, headers = {}) {
   try {
-    const r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'TheSlipLab/1.0' }, signal: AbortSignal.timeout(20000) });
+    const r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'TheSlipLab/1.0', ...headers }, signal: AbortSignal.timeout(20000) });
     const text = await r.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* not JSON */ }
@@ -40,7 +40,7 @@ async function sport(name, steps) {
   for (const step of steps) {
     const urls = [].concat(typeof step.url === 'function' ? step.url(ctx) : step.url).filter(Boolean);
     for (const url of urls) {
-      const res = await get(url);
+      const res = await get(url, step.headers);
       if (step.save) step.save(ctx, res.json);
       results.push({ label: step.label, url, status: res.status, bytes: res.bytes, error: res.error, sample: trim(res.json, step.keep || 4) });
     }
@@ -103,4 +103,24 @@ if (!process.env.PROBE_ONLY || process.env.PROBE_ONLY === 'nflactive') await spo
   { label: 'upcoming game summary', url: c => c.nextId && `${SITE}/football/nfl/summary?event=${c.nextId}`, keep: 40 },
   { label: 'upcoming game competitor roster (core)', url: c => (c.nextTeams || []).slice(0, 1).map(id => `${NFL_CORE}/events/${c.nextId}/competitions/${c.nextId}/competitors/${id}/roster?limit=100`), keep: 80 },
   { label: 'team injuries (core)', url: c => (c.nextTeams || []).slice(0, 1).map(id => `${NFL_CORE}/teams/${id}/injuries?limit=100`), keep: 30 }
+]);
+
+// Player scouting cards, Dec 2026: which feeds give shot locations from
+// GitHub's servers. stats.nba.com often refuses cloud IPs; cdn.nba.com
+// play-by-play and the NHL's play-by-play carry shot coordinates too.
+const NBA_STATS_HEADERS = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+  Referer: 'https://www.nba.com/', Origin: 'https://www.nba.com', Accept: 'application/json, text/plain, */*', 'x-nba-stats-origin': 'stats', 'x-nba-stats-token': 'true' };
+const shotParams = measure => new URLSearchParams({ College: '', Conference: '', Country: '', DateFrom: '', DateTo: '', DistanceRange: 'By Zone', Division: '', DraftPick: '', DraftYear: '', GameScope: '', GameSegment: '', Height: '', LastNGames: '0', LeagueID: '00', Location: '', MeasureType: measure, Month: '0', OpponentTeamID: '0', Outcome: '', PORound: '0', PaceAdjust: 'N', PerMode: 'PerGame', Period: '0', PlayerExperience: '', PlayerPosition: '', PlusMinus: 'N', Rank: 'N', Season: '2026-27', SeasonSegment: '', SeasonType: 'Regular Season', ShotClockRange: '', StarterBench: '', TeamID: '0', VsConference: '', VsDivision: '', Weight: '' });
+if (!process.env.PROBE_ONLY || process.env.PROBE_ONLY === 'shots') await sport('shots', [
+  { label: 'stats.nba.com team opponent shot zones', url: `https://stats.nba.com/stats/leaguedashteamshotlocations?${shotParams('Opponent')}`, headers: NBA_STATS_HEADERS, keep: 6 },
+  { label: 'stats.nba.com player shot zones', url: `https://stats.nba.com/stats/leaguedashplayershotlocations?${shotParams('Base')}`, headers: NBA_STATS_HEADERS, keep: 4 },
+  { label: 'cdn.nba.com season schedule', url: 'https://cdn.nba.com/static/json/staticData/scheduleLeagueV2.json', keep: 2, save: (c, j) => {
+    const games = (j?.leagueSchedule?.gameDates || []).flatMap(d => d.games || []).filter(g => g.gameStatus === 3);
+    c.nbaGame = games.at(-1)?.gameId; c.nbaFinals = games.length;
+  } },
+  { label: 'cdn.nba.com play-by-play (finished game)', url: c => c.nbaGame && `https://cdn.nba.com/static/json/liveData/playbyplay/playbyplay_${c.nbaGame}.json`, keep: 40 },
+  { label: 'ESPN NBA scoreboard Dec 25', url: `${SITE}/basketball/nba/scoreboard?dates=20261225`, keep: 2, save: (c, j) => { c.espnNba = firstEvent(j)?.id; } },
+  { label: 'ESPN NBA summary plays', url: c => c.espnNba && `${SITE}/basketball/nba/summary?event=${c.espnNba}`, keep: 30 },
+  { label: 'NHL scores Dec 23', url: 'https://api-web.nhle.com/v1/score/2026-12-23', keep: 2, save: (c, j) => { c.nhlGame = (j?.games || []).find(g => ['OFF', 'FINAL'].includes(g.gameState))?.id; } },
+  { label: 'NHL play-by-play', url: c => c.nhlGame && `https://api-web.nhle.com/v1/gamecenter/${c.nhlGame}/play-by-play`, keep: 40 }
 ]);
