@@ -3,6 +3,7 @@
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import * as shared from './board.js';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem } from './board.js';
+import { svg, tile, section, lastTenChart, caseBox, zoneLegend, cardFrame, ordinal as nth } from './scout.js';
 
 export const BOARD_MAX_AGE_MS = 75 * 60_000; // hourly refresh, plus scheduling delay
 export const MIN_GAMES = 5;                   // too little to go on below this
@@ -93,7 +94,7 @@ const COLUMNS = {
 };
 const POS = { C: 'C', L: 'LW', R: 'RW', D: 'D' };
 
-const state = { board: null, report: null, record: null, view: 'goals', gameId: 'all', query: '', showAll: false, loading: false };
+const state = { board: null, report: null, record: null, view: 'goals', gameId: 'all', query: '', showAll: false, loading: false, cards: null, cardStat: 'goals', cardId: null };
 
 function playerTable(rows) {
   const columns = COLUMNS[state.view];
@@ -101,7 +102,7 @@ function playerTable(rows) {
   return el('div', { class: 'tsl-table-wrap' }, el('table', { class: 'tsl-table' }, [
     el('thead', {}, el('tr', {}, [el('th', { scope: 'col', text: 'Skater' }), ...columns.map(([label]) => el('th', { scope: 'col', class: 'tsl-cell-num', text: label }))])),
     el('tbody', {}, shown.map(p => el('tr', {}, [
-      el('th', { scope: 'row' }, [p.playerName, el('br'), el('span', { class: 'tsl-meta', text: `${p.team} ${p.home ? 'vs' : 'at'} ${p.opponent} · ${POS[p.position] || p.position} · ${timeET(p.start)}` })]),
+      el('th', { scope: 'row' }, [el('button', { class: 'tsl-linkbtn', type: 'button', 'data-player': String(p.playerId), text: p.playerName }), el('br'), el('span', { class: 'tsl-meta', text: `${p.team} ${p.home ? 'vs' : 'at'} ${p.opponent} · ${POS[p.position] || p.position} · ${timeET(p.start)}` })]),
       ...columns.map(([, value]) => el('td', { class: 'tsl-cell-num', text: value(p) }))
     ])))
   ]));
@@ -161,6 +162,79 @@ function render() {
   $('calibrationList').replaceChildren(...record.calibration.map(row => el('div', {}, [el('dt', { text: row.label }), el('dd', { text: row.value })])));
 }
 
+// ------------------------------------------------------- scouting card
+
+export const CARD_TABS = { goals: 'Goals', shots: 'Shots', points: 'Points' };
+export const RINK_ZONES = { crease: 'Net front', slot: 'Slot', wide: 'Sharp angle', point: 'Point' };
+
+// Labels for the case boxes and the summary line on each tab.
+export function cardLabels(stat, mark) {
+  if (stat === 'goals') return { over: 'Case for a goal', under: 'Case against', hit: 'Scored' };
+  if (stat === 'points') return { over: 'Case for a point', under: 'Case against', hit: 'A point' };
+  return { over: `Case for ${Math.ceil(mark)}+ shots`, under: `Case for ${Math.floor(mark)} or fewer`, hit: `${Math.ceil(mark)}+ shots` };
+}
+
+export function cardTiles(stat, c) {
+  const two = v => (v == null ? '—' : Number(v).toFixed(2));
+  if (stat === 'goals') return [['Goal chance', c.chance == null ? '—' : `${c.chance}%`], ['Goals a game', two(c.avg.season)], ['Last 5', two(c.avg.last5)], [c.avg.venueLabel, two(c.avg.venue)]];
+  if (stat === 'points') return [['Projection', two(c.projection)], ['Points a game', two(c.avg.season)], ['Last 5', two(c.avg.last5)], [c.avg.venueLabel, two(c.avg.venue)]];
+  return [['Projection', c.projection == null ? '—' : Number(c.projection).toFixed(1)], ['Shots a game', two(c.avg.season)], ['Last 5', two(c.avg.last5)], [c.avg.venueLabel, two(c.avg.venue)]];
+}
+
+// The offensive zone, net at the top: where he shoots from, colored by how
+// tonight's opponent allows goals from there.
+function rinkChart(card) {
+  const z = card.zones, level = k => (z[k]?.level || 'none');
+  const label = (k, x, y, title = RINK_ZONES[k]) => [
+    svg('text', { class: 'tsl-court__label', x, y }, title),
+    svg('text', { class: 'tsl-court__value', x, y: y + 27 }, `${Math.round(z[k].share)}%`),
+    z[k].rank ? svg('text', { class: `tsl-court__rank tsl-court__rank--${level(k)}`, x, y: y + 47 }, nth(z[k].rank)) : null
+  ];
+  return svg('svg', { class: 'tsl-court', viewBox: '0 0 500 440', role: 'img',
+    'aria-label': `Shot zones for ${card.name} against ${card.opponent}: ${Object.keys(RINK_ZONES).map(k => `${RINK_ZONES[k]} ${Math.round(z[k].share)}% of shots${z[k].rank ? `, ${nth(z[k].rank)} softest defense` : ''}`).join('; ')}` }, [
+    svg('rect', { class: `tsl-court__zone tsl-court__zone--${level('point')}`, x: 1, y: 1, width: 498, height: 438, rx: 70 }),
+    svg('rect', { class: `tsl-court__zone tsl-court__zone--${level('wide')}`, x: 1, y: 1, width: 498, height: 264, rx: 70 }),
+    svg('rect', { class: `tsl-court__zone tsl-court__zone--${level('slot')}`, x: 132, y: 66, width: 236, height: 199 }),
+    svg('circle', { class: `tsl-court__zone tsl-court__zone--${level('crease')}`, cx: 250, cy: 66, r: 60 }),
+    svg('rect', { class: 'tsl-court__zone tsl-court__zone--none', x: 232, y: 52, width: 36, height: 14, rx: 3 }),
+    ...label('crease', 250, 86), ...label('slot', 250, 180), ...label('wide', 66, 150), ...label('wide', 434, 150), ...label('point', 250, 340)
+  ]);
+}
+
+function openCard(playerId, stat = state.cardStat) {
+  const board = state.board, p = (board?.players || []).find(x => String(x.playerId) === String(playerId));
+  if (!p) return;
+  state.cardId = String(playerId); state.cardStat = stat;
+  const game = (board.games || []).find(g => String(g.gameId) === String(p.gameId));
+  const home = game?.home.abbreviation === p.team;
+  const card = state.cards?.players?.find(x => x.id === String(playerId)), c = card?.stats?.[stat];
+  const labels = cardLabels(stat, c?.mark ?? 0.5);
+  const body = !state.cards ? [el('p', { class: 'tsl-meta', text: 'Loading the scouting report…' })] : !c ? [el('p', { class: 'tsl-meta', text: 'No scouting report for this skater yet.' })] : [
+    section('This game', el('div', { class: 'tsl-tiles' }, cardTiles(stat, c).map(([k, v]) => tile(k, v))),
+      card.toi?.season != null ? el('p', { class: 'tsl-meta', text: `Ice time: ${card.toi.last5?.toFixed(1)} minutes a game over his last 5, ${card.toi.season.toFixed(1)} on the season.` }) : null),
+    c.last10.length ? section(`Last ${c.last10.length} games`,
+      el('p', { class: 'tsl-text', text: `${labels.hit} in ${c.last10Over} of his last ${c.last10.length}.${c.seasonOver ? ` ${c.seasonOver.over} of ${c.seasonOver.games} this season.` : ''}` }),
+      lastTenChart(c.last10, c.mark, p.playerName),
+      stat === 'shots' ? el('p', { class: 'tsl-fine', text: `The dashed line is ${c.mark} shots, the half-number closest to our projection. There's no sportsbook line on the board for NHL shots.` }) : null) : null,
+    card.zones && stat !== 'points' ? section('Where he shoots from',
+      el('p', { class: 'tsl-text', text: `Share of his unblocked shots from each area this season. Color and rank show how often ${p.opponent} gives up a goal on shots from there: 1st allows the most.` }),
+      rinkChart({ ...card, name: p.playerName }), zoneLegend(),
+      el('p', { class: 'tsl-fine', text: `From ${card.zoneShots} shots this season, placed by the NHL's shot locations.` })) : null,
+    el('div', { class: 'tsl-case-pair' }, [caseBox('over', labels.over, c.case.over), caseBox('under', labels.under, c.case.under)]),
+    el('p', { class: 'tsl-fine', text: 'Built from his game logs, NHL shot locations and our projection. Research, not betting advice. 21+' })
+  ];
+  const dialog = $('playerCard');
+  dialog.replaceChildren(...cardFrame({ title: p.playerName, meta: `${p.team} ${home ? 'vs' : 'at'} ${p.opponent} · ${POS[p.position] || p.position || ''}${game ? ` · ${timeET(game.startTimeUTC)}` : ''}`,
+    tabs: Object.entries(CARD_TABS), active: stat, body }));
+  $('closeCard').addEventListener('click', () => dialog.close());
+  if (!dialog.open) dialog.showModal();
+  if (!state.cards) loadCards().then(() => { if (dialog.open && state.cardId === String(playerId)) openCard(playerId, state.cardStat); });
+}
+
+async function loadCards() {
+  try { state.cards = await getJson('nhl_cards.json'); } catch { state.cards = { players: [] }; }
+}
+
 const empty = (title, text) => el('div', { class: 'tsl-card tsl-empty' }, [el('h3', { class: 'tsl-h3', text: title }), el('p', { class: 'tsl-meta', text })]);
 
 async function load() {
@@ -168,6 +242,7 @@ async function load() {
   state.loading = true;
   try {
     state.board = await getJson('nhl_board.json');
+    if (state.cards) loadCards();
     $('boardSkeleton').hidden = true;
     render();
     const [report, record] = await Promise.all([getJson('quality_report.json').catch(() => null), getJson('nhl_record.json').catch(() => null)]);
@@ -185,7 +260,12 @@ function start() {
   }
   $('gameFilter').addEventListener('change', event => { state.gameId = event.target.value; state.showAll = false; render(); });
   $('search').addEventListener('input', event => { state.query = event.target.value; render(); });
-  $('boardList').addEventListener('click', event => { if (event.target.id === 'showAll') { state.showAll = true; render(); } });
+  $('boardList').addEventListener('click', event => {
+    if (event.target.id === 'showAll') { state.showAll = true; render(); }
+    const id = event.target.closest('[data-player]')?.dataset.player;
+    if (id) openCard(id, state.view === 'shots' || state.view === 'points' ? state.view : 'goals');
+  });
+  $('playerCard').addEventListener('click', event => { const k = event.target.closest('[data-card-stat]')?.dataset.cardStat; if (k) openCard(state.cardId, k); });
   $('refresh').addEventListener('click', load);
   load();
   setInterval(load, 60_000);

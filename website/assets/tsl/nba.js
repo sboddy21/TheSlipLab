@@ -3,6 +3,8 @@
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import * as shared from './board.js';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
+import { ordinal, svg, tile, section, barsView, lastTenChart, caseBox, zoneLegend, cardFrame } from './scout.js';
+export { barsView, ordinal };
 
 export const PROJECTIONS_MAX_AGE_MS = 75 * 60_000; // NBA refresh runs every 30 minutes
 export const LINES_MAX_AGE_MS = 30 * 60_000;        // odds refresh runs every 15 minutes
@@ -91,35 +93,6 @@ function table(rows) {
 // ------------------------------------------------------- scouting card
 
 export const ZONE_LABELS = { rim: 'At the rim', paint: 'Paint', mid: 'Mid-range', corner3: 'Corner 3', above3: 'Above the break 3' };
-export const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`; };
-const SVG = 'http://www.w3.org/2000/svg';
-const svg = (tag, attrs = {}, children = []) => {
-  const node = document.createElementNS(SVG, tag);
-  for (const [key, value] of Object.entries(attrs)) if (value != null) node.setAttribute(key, String(value));
-  for (const child of [children].flat()) if (child) node.append(child);
-  return node;
-};
-const tile = (label, value) => el('div', { class: 'tsl-tile' }, [el('p', { class: 'tsl-tile__label', text: label }), el('p', { class: 'tsl-tile__value', text: value })]);
-const section = (title, ...children) => el('section', { class: 'tsl-card tsl-stack' }, [el('h3', { class: 'tsl-h3', text: title }), ...children.flat()]);
-
-// Bar heights for the last-10 chart: each game against the line.
-export function barsView(games, line) {
-  const values = games.map(g => g.v);
-  const top = Math.max(1, ...values, line ?? 0) * 1.15;
-  return games.map((g, i) => ({ ...g, x: 8 + i * 39, h: Math.max(2, (g.v / top) * 120), over: line != null && g.v > line })).concat(line != null ? [{ lineY: 130 - (line / top) * 120 }] : []);
-}
-
-function lastTenChart(stat, name) {
-  const bars = barsView(stat.last10, stat.line), lineY = bars.find(b => b.lineY != null)?.lineY;
-  const games = bars.filter(b => b.lineY == null);
-  return svg('svg', { class: 'tsl-bars', viewBox: '0 0 400 172', role: 'img', 'aria-label': `${name}, last ${games.length} games: ${games.map(g => `${g.v} vs ${g.opp}`).join(', ')}` }, [
-    ...games.map(g => svg('rect', { class: `tsl-bars__bar--${g.over ? 'over' : 'under'}`, x: g.x, y: 130 - g.h, width: 30, height: g.h, rx: 4 })),
-    lineY != null ? svg('line', { class: 'tsl-bars__line', x1: 0, x2: 400, y1: lineY, y2: lineY }) : null,
-    ...games.map(g => svg('text', { class: 'tsl-bars__value', x: g.x + 15, y: 148 }, g.v)),
-    ...games.map(g => svg('text', { class: 'tsl-bars__label', x: g.x + 15, y: 166 }, g.opp))
-  ]);
-}
-
 // A stylized half court: where he shoots from, colored by how this defense
 // allows shots there (soft, average, tough).
 function courtChart(card) {
@@ -142,12 +115,6 @@ function courtChart(card) {
   ]);
 }
 
-const caseBox = (side, facts) => el('div', { class: 'tsl-case' }, [
-  el('p', { class: `tsl-case__side tsl-case__side--${side}`, text: `Case for the ${side}` }),
-  ...(facts.length ? facts.flatMap(f => [el('p', { class: 'tsl-case__title', text: f.title }), el('p', { class: 'tsl-case__text', text: f.text })])
-    : [el('p', { class: 'tsl-case__text', text: 'Nothing strong in the numbers.' })])
-]);
-
 export function cardSummary(stat) {
   if (!stat) return [];
   const out = [['Projection', fixed(stat.projection)], ['Line', stat.line == null ? 'None yet' : String(stat.line)]];
@@ -165,35 +132,23 @@ function openCard(playerId, stat = state.cardStat) {
   state.cardStat = stat;
   const c = card?.stats?.[stat], name = p.name;
   const dialog = $('playerCard');
-  const tabs = el('div', { class: 'tsl-row', role: 'group', 'aria-label': 'Stat' }, Object.keys(STATS).filter(k => p.stats[k]).map(k =>
-    el('button', { class: 'tsl-pill', type: 'button', 'data-card-stat': k, 'aria-pressed': String(k === stat), text: STATS[k] })));
   const body = !state.cards ? [el('p', { class: 'tsl-meta', text: 'Loading the scouting report…' })] : !c ? [el('p', { class: 'tsl-meta', text: 'No scouting report for this player yet.' })] : [
     section('This game', el('div', { class: 'tsl-tiles' }, cardSummary(c).map(([k, v]) => tile(k, v))),
       card.out?.length ? el('p', { class: 'tsl-meta', text: `Out for ${p.team}: ${card.out.join(', ')}.` }) : null),
     c.last10.length ? section(`Last ${c.last10.length} games`,
       el('p', { class: 'tsl-text', text: c.line == null ? `${STATS[stat]} in his last ${c.last10.length} games.` : `Over ${c.line} in ${c.last10Over} of his last ${c.last10.length}.${c.seasonOver ? ` ${c.seasonOver.over} of ${c.seasonOver.games} this season.` : ''}` }),
-      lastTenChart(c, name)) : null,
+      lastTenChart(c.last10, c.line, name)) : null,
     card.zones && (stat === 'points' || stat === 'threes') ? section('Where he shoots from',
       el('p', { class: 'tsl-text', text: `Share of his shots from each zone this season. Color and rank show how teams shoot against ${p.opponent} from there: 1st is the softest defense.` }),
       courtChart({ ...card, name }),
-      el('div', { class: 'tsl-legend' }, ['soft', 'average', 'tough'].map(k => el('span', {}, [el('span', { class: `tsl-dot tsl-dot--${k}` }), k]))),
+      zoneLegend(),
       el('p', { class: 'tsl-fine', text: `From ${card.zoneShots} shots this season, placed by ESPN's shot locations.` })) : null,
-    el('div', { class: 'tsl-case-pair' }, [caseBox('over', c.case.over), caseBox('under', c.case.under)]),
+    el('div', { class: 'tsl-case-pair' }, [caseBox('over', 'Case for the over', c.case.over), caseBox('under', 'Case for the under', c.case.under)]),
     section(`${STATS[stat]} a game`, el('div', { class: 'tsl-tiles' }, [tile('Season', fixed(c.avg.season)), tile('Last 5', fixed(c.avg.last5)), tile(c.avg.venueLabel, fixed(c.avg.venue))])),
     el('p', { class: 'tsl-fine', text: 'Built from his game logs, ESPN shot locations and our projection. Research, not betting advice. 21+' })
   ];
-  dialog.replaceChildren(
-    el('div', { class: 'tsl-dialog__head' }, [
-      el('div', {}, [
-        el('p', { class: 'tsl-label', text: 'Scouting report' }),
-        el('h2', { class: 'tsl-h2', id: 'playerCardTitle', text: name }),
-        el('p', { class: 'tsl-meta', text: `${p.team} ${p.home ? 'vs' : 'at'} ${p.opponent} · ${timeET(p.start)}${p.position ? ` · ${p.position}` : ''}${p.injury ? ` · ${p.injury}` : ''}` })
-      ]),
-      el('button', { class: 'tsl-btn', type: 'button', id: 'closeCard', text: 'Close' })
-    ]),
-    el('div', { class: 'tsl-jump' }, tabs),
-    el('div', { class: 'tsl-dialog__body' }, body)
-  );
+  dialog.replaceChildren(...cardFrame({ title: name, meta: `${p.team} ${p.home ? 'vs' : 'at'} ${p.opponent} · ${timeET(p.start)}${p.position ? ` · ${p.position}` : ''}${p.injury ? ` · ${p.injury}` : ''}`,
+    tabs: Object.keys(STATS).filter(k => p.stats[k]).map(k => [k, STATS[k]]), active: stat, body }));
   $('closeCard').addEventListener('click', () => dialog.close());
   if (!dialog.open) dialog.showModal();
   if (!state.cards) loadCards().then(() => { if (dialog.open && state.cardId === playerId) openCard(playerId, state.cardStat); });
