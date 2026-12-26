@@ -2,6 +2,7 @@
 // /data/nhl_record.json (graded track record), /data/quality_report.json.
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import * as shared from './board.js';
+import { half } from '../../lib/player-number.mjs';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem } from './board.js';
 import { svg, tile, section, lastTenChart, caseBox, zoneLegend, cardFrame, ordinal as nth } from './scout.js';
 
@@ -66,7 +67,7 @@ export function gameCards(board, now) {
       matchup: `${game.away.name} at ${game.home.name}`,
       status: gameStatus(game, now),
       shots: Number.isFinite(game.awayProjectedShots) && Number.isFinite(game.homeProjectedShots)
-        ? `${game.away.abbreviation} ${game.awayProjectedShots.toFixed(1)} · ${game.home.abbreviation} ${game.homeProjectedShots.toFixed(1)}` : null,
+        ? `${game.away.abbreviation} ${half(game.awayProjectedShots)} · ${game.home.abbreviation} ${half(game.homeProjectedShots)}` : null,
       likeliest: [game.away.abbreviation, game.home.abbreviation].flatMap(likeliest),
       goals: state === 'pre' ? [] : goals.filter(goal => String(goal.gameId) === String(game.gameId))
         .sort((a, b) => a.eventId - b.eventId)
@@ -88,8 +89,8 @@ export function recordView(record) {
 const fixed = (n, d) => (Number.isFinite(Number(n)) ? Number(n).toFixed(d) : '—');
 const percent = n => `${Math.round(Number(n))}%`;
 const COLUMNS = {
-  goals: [['Goal %', p => percent(p.goalProbability)], ['Shots', p => fixed(p.shotsProjection, 1)], ['Season', p => `${p.season.goals} G in ${p.season.games}`]],
-  shots: [['Shots', p => fixed(p.shotsProjection, 1)], ['Avg', p => fixed(p.season.shotsPerGame, 1)], ['Ice time', p => `${fixed(p.season.toi, 1)}m`]],
+  goals: [['Goal %', p => percent(p.goalProbability)], ['Shots', p => half(p.shotsProjection)], ['Season', p => `${p.season.goals} G in ${p.season.games}`]],
+  shots: [['Shots', p => half(p.shotsProjection)], ['Avg', p => half(p.season.shotsPerGame)], ['Ice time', p => `${fixed(p.season.toi, 1)}m`]],
   points: [['Points', p => fixed(p.pointsProjection, 2)], ['Assists', p => fixed(p.assistsProjection, 2)], ['Season', p => `${p.season.points} P in ${p.season.games}`]]
 };
 const POS = { C: 'C', L: 'LW', R: 'RW', D: 'D' };
@@ -178,7 +179,7 @@ export function cardTiles(stat, c) {
   const two = v => (v == null ? '—' : Number(v).toFixed(2));
   if (stat === 'goals') return [['Goal chance', c.chance == null ? '—' : `${c.chance}%`], ['Goals a game', two(c.avg.season)], ['Last 5', two(c.avg.last5)], [c.avg.venueLabel, two(c.avg.venue)]];
   if (stat === 'points') return [['Projection', two(c.projection)], ['Points a game', two(c.avg.season)], ['Last 5', two(c.avg.last5)], [c.avg.venueLabel, two(c.avg.venue)]];
-  return [['Projection', c.projection == null ? '—' : Number(c.projection).toFixed(1)], ['Shots a game', two(c.avg.season)], ['Last 5', two(c.avg.last5)], [c.avg.venueLabel, two(c.avg.venue)]];
+  return [['Projection', half(c.projection)], ['Shots a game', half(c.avg.season)], ['Last 5', half(c.avg.last5)], [c.avg.venueLabel, half(c.avg.venue)]];
 }
 
 // The offensive zone, net at the top: where he shoots from, colored by how

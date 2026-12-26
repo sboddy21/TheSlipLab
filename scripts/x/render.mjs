@@ -2,6 +2,7 @@
 // written as SVG and turned into PNG by sharp. Fonts come from the runner
 // (DejaVu Sans ships with ubuntu-latest).
 import sharp from 'sharp';
+import { half } from '../../website/lib/player-number.mjs';
 
 const W = 1600, H = 900, PAD = 80;
 const C = { bg: '#151A26', panel: '#1E2534', line: '#2C3447', ink: '#FFFFFF', ink2: '#C9D0DF', ink3: '#A9B3C9', accent: '#2348C7', link: '#AFC1FF', good: '#6FD39B', bad: '#FF8A7A' };
@@ -53,8 +54,8 @@ export function arrowsSvg(image) {
     parts.push(`<rect x="${Math.min(a, b + 18 * (up ? 0 : 1))}" y="${mid - 4}" width="${Math.max(0, Math.abs(b - a) - 18)}" height="8" rx="4" fill="${col}"/>`);
     parts.push(`<path d="M${b} ${mid} L${b - 22 * dir} ${mid - 13} L${b - 22 * dir} ${mid + 13} Z" fill="${col}"/>`);
     parts.push(`<circle cx="${a}" cy="${mid}" r="10" fill="${C.bg}" stroke="${col}" stroke-width="4"/>`);
-    parts.push(text(a, mid - 22, Number(r.from).toFixed(1), { size: 22, fill: C.ink3, anchor: 'middle' }));
-    parts.push(text(up ? Math.max(b - 10, a + 70) : Math.min(b + 10, a - 70), mid - 22, Number(r.to).toFixed(1), { size: 32, weight: 700, anchor: 'middle' }));
+    parts.push(text(a, mid - 22, half(r.from), { size: 22, fill: C.ink3, anchor: 'middle' }));
+    parts.push(text(up ? Math.max(b - 10, a + 70) : Math.min(b + 10, a - 70), mid - 22, half(r.to), { size: 32, weight: 700, anchor: 'middle' }));
     parts.push(text(W - PAD - 40, mid - 2, r.values?.[0] || '', { size: 26, weight: 700, fill: C.ink2, anchor: 'end' }));
     if (r.values?.[1]) parts.push(text(W - PAD - 40, mid + 28, r.values[1], { size: 20, fill: C.ink3, anchor: 'end' }));
   });

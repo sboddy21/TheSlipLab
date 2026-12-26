@@ -2,6 +2,8 @@
 // for today's games that haven't started, taken straight from the member
 // boards. Used by /api/free-picks (the Free picks page) and the opt-in daily
 // email. Nothing here is computed differently from the paid pages.
+import { half } from './player-number.mjs';
+
 export const SITE = 'https://www.thesliplab.com';
 const HOUR = 3600e3;
 const num = value => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
@@ -25,8 +27,8 @@ export function nbaPick(page, now) {
     sport: 'NBA', page: '/nba.html', start: open.get(String(best.gameId)).start,
     track: { kind: 'nba_stat', gameId: String(best.gameId), playerId: String(best.id), stat: 'points', line, side: line !== null ? 'over' : null },
     headline: best.name, matchup: `${best.team} vs ${best.opponent}`,
-    stat: `${best.stats.points.projection.toFixed(1)} points`, statLabel: 'Projected',
-    detail: [line !== null ? `Sportsbook line ${line}` : null, season !== null ? `Season average ${season.toFixed(1)}` : null].filter(Boolean).join(' · ')
+    stat: `${half(best.stats.points.projection)} points`, statLabel: 'Projected',
+    detail: [line !== null ? `Sportsbook line ${line}` : null, season !== null ? `Season average ${half(season)}` : null].filter(Boolean).join(' · ')
   };
 }
 

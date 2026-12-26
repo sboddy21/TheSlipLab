@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { aggregate, positionDefense, ZONES, ZONE_NAMES } from './shot_zones.mjs';
 import { chanceOver } from '../../website/lib/nba-prop-chance.mjs';
+import { half } from '../../website/lib/player-number.mjs';
 
 export const STAT_FIELD = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'fg3' };
 const STAT_WORD = { points: 'points', rebounds: 'rebounds', assists: 'assists', threes: 'threes' };
@@ -69,18 +70,18 @@ export function caseFacts({ name, stat, projection, line, games, home, opponent,
   }
   if (games.length >= 10 && season > 0) {
     const change = (last5 - season) / season;
-    if (change >= 0.15) add('over', change * 10, 'Hot stretch', `${f1(last5)} a game over his last 5, up from ${f1(season)} on the season.`);
-    if (change <= -0.15) add('under', -change * 10, 'Cooling off', `${f1(last5)} a game over his last 5, down from ${f1(season)} on the season.`);
+    if (change >= 0.15) add('over', change * 10, 'Hot stretch', `${half(last5)} a game over his last 5, up from ${half(season)} on the season.`);
+    if (change <= -0.15) add('under', -change * 10, 'Cooling off', `${half(last5)} a game over his last 5, down from ${half(season)} on the season.`);
     const venue = games.filter(g => g.home === home);
     const v = avg(venue, f);
     if (venue.length >= 5 && v != null && Math.abs(v - season) / season >= 0.1) {
       const better = v > season, where = home ? 'at home' : 'on the road';
-      add(better ? 'over' : 'under', Math.abs(v - season) / season * 6, better ? `Better ${where}` : `Quieter ${where}`, `${f1(v)} a game ${where} this season, versus ${f1(season)} overall.`);
+      add(better ? 'over' : 'under', Math.abs(v - season) / season * 6, better ? `Better ${where}` : `Quieter ${where}`, `${half(v)} a game ${where} this season, versus ${half(season)} overall.`);
     }
     const vs = games.filter(g => g.opp === opponent);
     const va = avg(vs, f);
     if (vs.length && va != null && Math.abs(va - season) / season >= 0.15) add(va > season ? 'over' : 'under', Math.min(2, vs.length) * Math.abs(va - season) / season * 4,
-      va > season ? `Good history with ${opponent}` : `${opponent} has kept him quiet`, `${f1(va)} a game in ${vs.length} game${vs.length > 1 ? 's' : ''} against ${opponent} this season.`);
+      va > season ? `Good history with ${opponent}` : `${opponent} has kept him quiet`, `${half(va)} a game in ${vs.length} game${vs.length > 1 ? 's' : ''} against ${opponent} this season.`);
   }
   for (const group of outGroups(games, out, history)) {
     const w = avg(group.games, f);
@@ -88,7 +89,7 @@ export function caseFacts({ name, stat, projection, line, games, home, opponent,
       const names = group.mates.map(m => m.name), lasts = group.mates.map(m => lastName(m.name));
       const joined = list => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
       add(w > season ? 'over' : 'under', 2 + Math.abs(w - season) / season * 10, `${joined(names)} ${names.length > 1 ? 'are' : 'is'} out`,
-        `He averages ${f1(w)} ${word} in ${group.games.length} games without ${names.length > 1 ? `${names.length === 2 ? 'both' : 'all of them'}` : lasts[0]} this season, versus ${f1(season)} overall.`);
+        `He averages ${half(w)} ${word} in ${group.games.length} games without ${names.length > 1 ? `${names.length === 2 ? 'both' : 'all of them'}` : lasts[0]} this season, versus ${half(season)} overall.`);
     }
   }
   if (zones && oppZones && (stat === 'points' || stat === 'threes')) {
@@ -101,7 +102,7 @@ export function caseFacts({ name, stat, projection, line, games, home, opponent,
     }
   }
   if (line != null && projection != null && Math.abs(projection - line) >= 0.3) {
-    add(projection > line ? 'over' : 'under', 0.5, projection > line ? 'Our projection is over' : 'Our projection is under', `We project ${f1(projection)} against a line of ${line}.`);
+    add(projection > line ? 'over' : 'under', 0.5, projection > line ? 'Our projection is over' : 'Our projection is under', `We project ${half(projection)} against a line of ${line}.`);
   }
   const pick = side => facts.filter(x => x.side === side).sort((a, b) => b.weight - a.weight).slice(0, 3).map(({ title, text }) => ({ title, text }));
   return { over: pick('over'), under: pick('under') };

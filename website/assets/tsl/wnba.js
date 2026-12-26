@@ -3,6 +3,7 @@
 // Same layout as the NBA page.
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import * as shared from './board.js';
+import { half } from '../../lib/player-number.mjs';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
 
 // The WNBA refresh is scheduled every 15 minutes in season, but GitHub often
@@ -67,7 +68,7 @@ export function accuracyNote(page) {
 
 // --------------------------------------------------------------- rendering
 
-const fixed = value => (value == null ? '—' : Number(value).toFixed(1));
+const fixed = value => half(value);
 const state = { page: null, report: null, stat: 'points', gameId: 'all', query: '', showAll: false, loading: false };
 
 function table(rows) {
@@ -80,7 +81,7 @@ function table(rows) {
         p.name, el('br'),
         el('span', { class: 'tsl-meta', text: `${p.team} ${p.home ? 'vs' : 'at'} ${p.opponent} · ${timeET(p.start)}` }),
         p.injury ? [el('br'), el('span', { class: 'tsl-badge tsl-badge--warn', text: p.injury })] : null,
-        p.gap != null ? [el('br'), el('span', { class: 'tsl-badge', text: `${Math.abs(p.gap).toFixed(1)} ${p.gap > 0 ? 'over' : 'under'} line · check news` })] : null
+        p.gap != null ? [el('br'), el('span', { class: 'tsl-badge', text: `${half(Math.abs(p.gap))} ${p.gap > 0 ? 'over' : 'under'} line · check news` })] : null
       ].flat()),
       el('td', { class: 'tsl-cell-num', text: fixed(p.value.projection) }),
       el('td', { class: 'tsl-cell-num', text: fixed(p.value.line) }),

@@ -2,6 +2,7 @@
 // /data/nfl_workspace.json (live scoreboard, read from ESPN by the server) and
 // /data/quality_report.json. Pure helpers are exported for tests.
 import * as shared from './board.js';
+import { half } from '../../lib/player-number.mjs';
 import { $, el, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
 import { svg, tile, section, lastTenChart, caseBox, zoneLegend, cardFrame, ordinal } from './scout.js';
 
@@ -59,14 +60,15 @@ export function rankRows(rows, games, { gameId = 'all', query = '', now }) {
 
 // --------------------------------------------------------------- rendering
 
-const fixed = (value, digits = 1) => (value == null ? '—' : Number(value).toFixed(digits));
+const fixed = (value, digits = 1) => (value == null ? '—' : digits === 1 ? half(value) : Number(value).toFixed(digits));
+const dec = v => (v == null ? '—' : Number(v).toFixed(1));
 // "62% over" or "58% under": the model's side and how sure it is.
 export const chanceText = r => (r.overChance == null ? '—' : r.overChance >= 0.5 ? `${Math.round(r.overChance * 100)}% over` : `${Math.round((1 - r.overChance) * 100)}% under`);
 function propColumns(digits) {
   return [['Proj', r => fixed(r.projection, digits)], ['Line', r => fixed(r.line)], ['Chance', r => chanceText(r)], ['Last 3', r => fixed(r.last3Avg, digits)]];
 }
 const COLUMNS = {
-  touchdowns: [['TD chance', r => `${Math.round(r.chance)}%`], ['TDs/game', r => fixed(r.tdPerGame)], ['Games', r => r.games ?? '—']],
+  touchdowns: [['TD chance', r => `${Math.round(r.chance)}%`], ['TDs/game', r => dec(r.tdPerGame)], ['Games', r => r.games ?? '—']],
   receiving: [['Proj yds', r => fixed(r.projection)], ['Line', r => fixed(r.line)], ['Over', r => chanceText(r)], ['Range', r => (r.low != null && r.high != null ? `${r.low}–${r.high}` : '—')]],
   passingYards: propColumns(1), rushingYards: propColumns(1), receptions: propColumns(1), passingTds: propColumns(2)
 };
@@ -116,7 +118,7 @@ function gameCard(game, now) {
 export const CARD_MARKETS = { passingYards: 'Passing yards', passingTds: 'Passing TDs', rushingYards: 'Rushing yards', receptions: 'Receptions', receivingYards: 'Receiving yards' };
 const ZONE_LABEL = { shortLeft: 'Short left', shortMiddle: 'Short middle', shortRight: 'Short right', deepLeft: 'Deep left', deepMiddle: 'Deep middle', deepRight: 'Deep right' };
 const GAP_LABEL = { leftEnd: 'L end', leftTackle: 'L tackle', leftGuard: 'L guard', middle: 'Middle', rightGuard: 'R guard', rightTackle: 'R tackle', rightEnd: 'R end' };
-const one = v => (v == null ? '—' : Number(v).toFixed(1));
+const one = v => half(v);
 
 // Which field chart a tab shows: rushing -> run gaps, otherwise the pass map.
 export const chartFor = (market, card) => (market === 'rushingYards' ? (card.run ? 'run' : null) : card.pass ? 'pass' : null);
@@ -138,7 +140,7 @@ function passChart(card) {
       svg('text', { class: 'tsl-court__label', x: x + w / 2, y: y + 30 }, ZONE_LABEL[z]),
       svg('text', { class: 'tsl-court__value', x: x + w / 2, y: y + 60 }, `${Math.round(d.share)}%`),
       d.rank ? svg('text', { class: `tsl-court__rank tsl-court__rank--${lv}`, x: x + w / 2, y: y + 82 }, ordinal(d.rank)) : null,
-      d.perTarget != null ? svg('text', { class: 'tsl-court__label', x: x + w / 2, y: y + 104 }, `${one(d.perTarget)} yds per ${p.kind === 'throws' ? 'throw' : 'target'}`) : null];
+      d.perTarget != null ? svg('text', { class: 'tsl-court__label', x: x + w / 2, y: y + 104 }, `${dec(d.perTarget)} yds per ${p.kind === 'throws' ? 'throw' : 'target'}`) : null];
   };
   return svg('svg', { class: 'tsl-court', viewBox: '0 0 500 344', role: 'img',
     'aria-label': `${card.name} ${p.kind === 'throws' ? 'passing' : 'target'} map against ${card.opponent}: ${Object.keys(ZONE_LABEL).map(z => `${ZONE_LABEL[z]} ${Math.round(p.zones[z].share)}%${p.zones[z].rank ? `, ${ordinal(p.zones[z].rank)} softest defense` : ''}`).join('; ')}` }, [
@@ -160,7 +162,7 @@ function runChart(card) {
         svg('text', { class: 'tsl-court__label', x: x + w / 2, y: 68 }, GAP_LABEL[g]),
         svg('text', { class: 'tsl-court__value', x: x + w / 2, y: 118 }, `${Math.round(d.share)}%`),
         d.rank ? svg('text', { class: `tsl-court__rank tsl-court__rank--${lv}`, x: x + w / 2, y: 145 }, ordinal(d.rank)) : null,
-        d.perCarry != null ? svg('text', { class: 'tsl-court__label', x: x + w / 2, y: 190 }, `${one(d.perCarry)} ypc`) : null];
+        d.perCarry != null ? svg('text', { class: 'tsl-court__label', x: x + w / 2, y: 190 }, `${dec(d.perCarry)} ypc`) : null];
     }),
     ...[1, 2, 3, 4, 5, 6].map(i => svg('rect', { class: 'tsl-court__zone tsl-court__zone--none', x: i * (w + 4) - 2 - 9, y: 10, width: 22, height: 22, rx: 4 }))
   ]);

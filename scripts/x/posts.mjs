@@ -7,6 +7,7 @@
 // Monday scoreboard from the track record.
 
 import { topScorers } from '../nfl/build_nfl_touchdown_ai.mjs';
+import { half } from '../../website/lib/player-number.mjs';
 
 // Post text never contains a link: X charges about 13x more for a post with a
 // URL and shows it to fewer people. The site link lives in the bio and in the image.
@@ -66,7 +67,7 @@ export function nbaWhosOut(cards, page, now) {
   const rows = (cards.outImpact?.points || []).filter(r => playing.has(String(r.player.id))).slice(0, 5);
   if (rows.length < 3) return null;
   const last = name => String(name).split(' ').slice(1).join(' ') || name;
-  const lines = rows.slice(0, 3).map(r => `${last(r.out.name)} out: ${r.player.name} ${f1(r.with)} → ${f1(r.without)}`);
+  const lines = rows.slice(0, 3).map(r => `${last(r.out.name)} out: ${r.player.name} ${half(r.with)} → ${half(r.without)}`);
   return {
     id: `nba-whos-out:${cards.date}`, sport: 'NBA', kind: 'context', date: cards.date,
     text: `🏀 He's out. Who gets the points?\n\n${lines.join('\n')}\n\nPoints a game with him playing, then without him. Small samples, so it's context, not picks.\n\n#NBA`,
@@ -91,12 +92,12 @@ export function nbaTonight(page, now) {
     .map(p => ({ playerId: String(p.id), gameId: String(p.gameId), name: p.name, team: p.team, opponent: p.opponent, projection: p.stats.points.projection, line: num(p.stats.points.line), season: num(p.stats.points.season) }));
   if (picks.length < 3) return null;
   const anyLine = picks.some(p => p.line !== null);
-  const lines = picks.slice(0, 3).map(p => `${p.name} (${p.team}) ${f1(p.projection)}${p.line !== null ? ` · line ${p.line}` : ''}`);
+  const lines = picks.slice(0, 3).map(p => `${p.name} (${p.team}) ${half(p.projection)}${p.line !== null ? ` · line ${p.line}` : ''}`);
   return {
     id: `nba-tonight:${page.date}`, sport: 'NBA', kind: 'tonight', date: page.date, picks,
     text: `🏀 Tonight's top NBA scoring projections\n\n${lines.join('\n')}\n\nTop 5 in the image. Every projection is saved before tip-off and graded tomorrow morning.\n\n#NBA`,
     image: { title: "Tonight's top scoring projections", subtitle: `NBA · ${shortDate(page.date)}`, columns: anyLine ? ['Projection', 'Line', 'Season avg'] : ['Projection', 'Season avg'],
-      rows: picks.map(p => ({ name: p.name, meta: `${p.team} vs ${p.opponent}`, values: [f1(p.projection), ...(anyLine ? [p.line ?? '—'] : []), p.season !== null ? f1(p.season) : '—'] })),
+      rows: picks.map(p => ({ name: p.name, meta: `${p.team} vs ${p.opponent}`, values: [half(p.projection), ...(anyLine ? [p.line ?? '—'] : []), p.season !== null ? half(p.season) : '—'] })),
       footer: 'Projections saved before tip-off, graded against the box score.' }
   };
 }
@@ -118,12 +119,12 @@ export function nbaRecap(posted, history) {
   const done = rows.filter(r => r.actual !== null);
   if (done.length < 3) return null;
   const miss = done.reduce((sum, r) => sum + Math.abs(r.projection - r.actual), 0) / done.length;
-  const line = r => (r.actual === null ? `${r.name}: did not play` : `${r.name}: ${f1(r.projection)} → ${r.actual}`);
+  const line = r => (r.actual === null ? `${r.name}: did not play` : `${r.name}: ${half(r.projection)} → ${r.actual}`);
   return {
     id: `nba-recap:${posted.date}`, sport: 'NBA', kind: 'recap', date: posted.date,
     text: `🏀 Last night's top projections, graded\n\n${rows.map(line).join('\n')}\n\nAverage miss: ${f1(miss)} points. Every projection is graded, misses included.\n\n#NBA`,
     image: { title: 'Last night, graded', subtitle: `NBA scoring projections · ${shortDate(posted.date)}`, columns: ['Projection', 'Actual', 'Miss'],
-      rows: rows.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: r.actual === null ? [f1(r.projection), 'DNP', '—'] : [f1(r.projection), String(r.actual), f1(Math.abs(r.projection - r.actual))] })),
+      rows: rows.map(r => ({ name: r.name, meta: `${r.team} vs ${r.opponent}`, values: r.actual === null ? [half(r.projection), 'DNP', '—'] : [half(r.projection), String(r.actual), half(Math.abs(r.projection - r.actual))] })),
       footer: `Average miss ${f1(miss)} points. Misses are posted too.` }
   };
 }

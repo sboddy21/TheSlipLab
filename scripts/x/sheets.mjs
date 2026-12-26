@@ -8,6 +8,7 @@
 // are long shots and are graded the next morning like everything else.
 import { easternDate, easternParts, inPregameWindow, shortDate, xLength } from './posts.mjs';
 import { posGroup } from '../nba/shot_zones.mjs';
+import { half } from '../../website/lib/player-number.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const f1 = v => Number(v).toFixed(1);
@@ -97,7 +98,7 @@ export function nbaCheatSheet(cards, page, lines, now) {
     id: `nba-cheat:${page.date}`, sport: 'NBA', kind: 'sheet', date: page.date, closesAt: slate.first - CHEAT_CLOSE,
     text: `${longDate(page.date)} NBA Cheat Sheet 🏀\n\n${top.map(r => `${r.player.name} ${tag(r)} (${r.pct}%)`).join('\n')}\n\n${total} rows in the image, each with the book pricing it best.\n\n#NBA`,
     image: { kind: 'sheet', title: `${longDate(page.date)} NBA Cheat Sheet`, subtitle: 'NBA',
-      sections: sections.map(s => ({ heading: STAT_LABEL[s.stat], lines: s.picks.map(r => ({ text: `${r.player.name} (${sideText(r.side, r.line)} · ${r.best.book} ${americanText(r.best.price)})`, right: r.pct !== null ? `${r.pct}%` : `our ${f1(r.projection)}` })) })),
+      sections: sections.map(s => ({ heading: STAT_LABEL[s.stat], lines: s.picks.map(r => ({ text: `${r.player.name} (${sideText(r.side, r.line)} · ${r.best.book} ${americanText(r.best.price)})`, right: r.pct !== null ? `${r.pct}%` : `our ${half(r.projection)}` })) })),
       footer: '% = our chance it hits. Points show our projection. Book = best price we found. Lines move.' }
   };
 }
@@ -116,7 +117,7 @@ export function nbaBoardBites(cards, page, lines, now) {
   const rows = nbaRows(cards, page, lines, now).filter(r => r.stat === stat && early.has(String(r.player.gameId)) && r.gap >= BITE_GAP[stat])
     .sort((a, b) => b.gap - a.gap).slice(0, 4);
   if (rows.length < 3) return null;
-  const line = r => `${r.player.name} (${r.player.team}) ${sideText(r.side, r.line)} · our ${f1(r.projection)}`;
+  const line = r => `${r.player.name} (${r.player.team}) ${sideText(r.side, r.line)} · our ${half(r.projection)}`;
   return {
     id: `nba-bites:${page.date}`, sport: 'NBA', kind: 'sheet', date: page.date, closesAt: slate.first - BITES_CLOSE,
     text: `Board Bites · NBA ${STAT_LABEL[stat]}, early games (${longDate(page.date)})\n\n${rows.length} rows from today's NBA sheet, our number next to each line. First tip ${timeET(new Date(slate.first).toISOString())}.\n\n#NBA`,
@@ -202,12 +203,12 @@ export function nbaSits(cards, page, now) {
   const out = pick.player.status === 'out', name = pick.player.name;
   const title = out ? `${name} is out: ${teamName} without him` : `What if ${name} sits?`;
   const lead = out ? `${name} is OUT. ${teamName} without him this season:` : `${name} is listed day-to-day. ${teamName} without him this season:`;
-  const lines = pick.rows.slice(0, 2).map(r => `${r.name} averages ${f1(r.points[1])} points in ${r.gamesWithout} games without him, ${f1(r.points[0])} in ${r.gamesWith} with.`);
+  const lines = pick.rows.slice(0, 2).map(r => `${r.name} averages ${half(r.points[1])} points in ${r.gamesWithout} games without him, ${half(r.points[0])} in ${r.gamesWith} with.`);
   return {
     id: `nba-sits:${page.date}`, sport: 'NBA', kind: 'context', date: page.date, closesAt: slate.first - SITS_CLOSE,
     text: `${lead}\n\n${lines.join('\n')}\n\nContext, not picks. #NBA`,
     image: { kind: 'arrows', title, subtitle: `NBA · ${shortDate(page.date)}`,
-      rows: pick.rows.map(r => ({ name: r.name, meta: `REB ${f1(r.rebounds[0])}→${f1(r.rebounds[1])} · AST ${f1(r.assists[0])}→${f1(r.assists[1])}`, from: r.points[0], to: r.points[1], values: [`${r.gamesWithout} games`, 'without'] })),
+      rows: pick.rows.map(r => ({ name: r.name, meta: `REB ${half(r.rebounds[0])}→${half(r.rebounds[1])} · AST ${half(r.assists[0])}→${half(r.assists[1])}`, from: r.points[0], to: r.points[1], values: [`${r.gamesWithout} games`, 'without'] })),
       footer: 'Points a game with him, then without him, this season. Small samples: context, not picks.' }
   };
 }
@@ -392,7 +393,7 @@ export function standouts({ cards, page, lines, board, ledger, now }) {
         pick: { playerId: r.player.id, gameId: r.player.gameId, name: r.player.name, stat: r.stat, side: r.side, line: r.line, book: r.best.book, price: r.best.price, pct: r.pct },
         text: `⭐ Standout play\n\n${r.player.name} ${pick} (${r.best.book} ${americanText(r.best.price)})\nOur chance: ${r.pct}%\n\nWhy: ${r.reasons[0].text}\n\n${r.player.team} vs ${r.player.opponent}, ${timeET(r.start)}. Graded tomorrow.\n\n#NBA`,
         image: { kind: 'sheet', title: `Standout: ${r.player.name}`, subtitle: `NBA · ${r.player.team} vs ${r.player.opponent} · ${timeET(r.start)}`,
-          sections: [{ heading: pick, lines: [{ text: `Best price: ${r.best.book} ${americanText(r.best.price)}`, right: `${r.pct}%`, big: true }, { text: `Our projection ${f1(r.projection)} · last 10: ${r.last10 ?? '—'} of 10 over ${r.line}`, dim: true }] },
+          sections: [{ heading: pick, lines: [{ text: `Best price: ${r.best.book} ${americanText(r.best.price)}`, right: `${r.pct}%`, big: true }, { text: `Our projection ${half(r.projection)} · last 10: ${r.last10 ?? '—'} of 10 over ${r.line}`, dim: true }] },
             { heading: 'Why it stands out', lines: r.reasons.map(x => ({ text: `${x.title}: ${x.text}` })) }],
           footer: '% = our chance it hits. Every standout is graded the next morning, misses included.' }
       });
@@ -404,7 +405,7 @@ export function standouts({ cards, page, lines, board, ledger, now }) {
     const rows = (board.players || []).filter(p => games.has(String(p.gameId)) && Number(p.goalProbability) >= STANDOUT.goal).sort((a, b) => b.goalProbability - a.goalProbability).slice(0, Math.max(0, room));
     for (const p of rows) {
       const g = games.get(String(p.gameId)), name = p.playerName || p.name, pct = Math.round(p.goalProbability);
-      const facts = [p.season?.goals != null && `${p.season.goals} goals in ${p.season.games} games this season`, p.shotsProjection != null && `${f1(p.shotsProjection)} projected shots on goal tonight`].filter(Boolean);
+      const facts = [p.season?.goals != null && `${p.season.goals} goals in ${p.season.games} games this season`, p.shotsProjection != null && `${half(p.shotsProjection)} projected shots on goal tonight`].filter(Boolean);
       out.push({
         id: `standout:NHL:${board.date}:${p.playerId}`, sport: 'NHL', kind: 'standout', date: board.date, closesAt: Date.parse(g.startTimeUTC) - STANDOUT.close,
         pick: { playerId: String(p.playerId), gameId: String(p.gameId), name, stat: 'goal', side: 'over', line: 0.5, pct },

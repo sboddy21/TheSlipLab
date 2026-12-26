@@ -10,6 +10,7 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { aggregate, PASS_ZONES, RUN_GAPS } from './play_zones.mjs';
+import { half } from '../../website/lib/player-number.mjs';
 
 export const MARKETS = { passingYards: 'Passing yards', passingTds: 'Passing TDs', rushingYards: 'Rushing yards', receptions: 'Receptions', receivingYards: 'Receiving yards' };
 export const ZONE_NAMES = { shortLeft: 'short left', shortMiddle: 'short middle', shortRight: 'short right', deepLeft: 'deep left', deepMiddle: 'deep middle', deepRight: 'deep right' };
@@ -78,7 +79,7 @@ export function caseFacts({ market, row, games, opponent, home, pass, run }) {
   if (games.length >= 6) {
     const season = avg(games, market), last3 = avg(games.slice(0, 3), market);
     if (season > 0 && Math.abs(last3 - season) / season >= 0.2) add(last3 > season ? 'over' : 'under', Math.abs(last3 - season) / season * 5,
-      last3 > season ? 'Trending up' : 'Trending down', `${f1(last3)} ${word} a game over his last 3, versus ${f1(season)} on the season.`);
+      last3 > season ? 'Trending up' : 'Trending down', `${half(last3)} ${word} a game over his last 3, versus ${half(season)} on the season.`);
     const share = market === 'rushingYards' ? 'carryShare' : ['receptions', 'receivingYards'].includes(market) ? 'targetShare' : null;
     if (share) {
       const s = avg(games, share), s3 = avg(games.slice(0, 3), share), what = share === 'carryShare' ? 'carries' : 'targets';
@@ -89,7 +90,7 @@ export function caseFacts({ market, row, games, opponent, home, pass, run }) {
     const v = avg(venue, market);
     if (home != null && venue.length >= 3 && season > 0 && Math.abs(v - season) / season >= 0.15) {
       const where = home ? 'at home' : 'on the road';
-      add(v > season ? 'over' : 'under', Math.abs(v - season) / season * 4, v > season ? `Better ${where}` : `Quieter ${where}`, `${f1(v)} ${word} a game ${where}, versus ${f1(season)} overall.`);
+      add(v > season ? 'over' : 'under', Math.abs(v - season) / season * 4, v > season ? `Better ${where}` : `Quieter ${where}`, `${half(v)} ${word} a game ${where}, versus ${half(season)} overall.`);
     }
   }
   const areas = ['receptions', 'receivingYards'].includes(market) || market.startsWith('passing')
@@ -102,7 +103,7 @@ export function caseFacts({ market, row, games, opponent, home, pass, run }) {
     add(soft ? 'over' : 'under', 1.5, soft ? 'His area is open tonight' : 'Tough area tonight',
       `${Math.round(top.share)}% of his ${verb} go ${top.name}. ${opponent} allows ${f1(top.oppRate)} ${top.unit} there, ${soft ? `${ordinal(top.rank)} most` : `${ordinal(top.of - top.rank + 1)} fewest`} in the league.`);
   }
-  if (row.pick && row.pickChance) add(row.pick, 0.5 + (row.pickChance - 0.5) * 4, `Model: ${row.pick} ${Math.round(row.pickChance * 100)}%`, `We project ${f1(row.projection)} against a line of ${line}, leaning halfway toward the line.`);
+  if (row.pick && row.pickChance) add(row.pick, 0.5 + (row.pickChance - 0.5) * 4, `Model: ${row.pick} ${Math.round(row.pickChance * 100)}%`, `We project ${half(row.projection)} against a line of ${line}, leaning halfway toward the line.`);
   const pick = side => facts.filter(x => x.side === side).sort((a, b) => b.weight - a.weight).slice(0, 3).map(({ title, text }) => ({ title, text }));
   return { over: pick('over'), under: pick('under') };
 }

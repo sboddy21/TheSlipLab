@@ -118,7 +118,7 @@ test('page helpers: bars against the line and the summary tiles', () => {
   assert.equal(bars[0].over, false);
   assert.equal(bars[1].over, true);
   assert.ok(bars.at(-1).lineY > 0 && bars.at(-1).lineY < 130);
-  assert.deepEqual(cardSummary({ projection: 29.3, line: 28.5, chance: null }), [['Projection', '29.3'], ['Line', '28.5'], ['Lean', 'Over']]);
+  assert.deepEqual(cardSummary({ projection: 29.3, line: 28.5, chance: null }), [['Projection', '29'], ['Line', '28.5'], ['Lean', 'Over']]);
   assert.deepEqual(cardSummary({ projection: 5.2, line: 7.5, chance: { side: 'under', pct: 80 } })[2], ['Model chance', 'Under 80%']);
 });
 

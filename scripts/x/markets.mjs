@@ -11,6 +11,7 @@
 //   - No pick without a model behind it: NBA and NFL game spreads/totals are
 //     posted as lines only, because there is no team-score model for them.
 import { easternDate, easternParts } from './posts.mjs';
+import { half } from '../../website/lib/player-number.mjs';
 
 export const SPORTS = {
   NBA: { label: 'NBA', emoji: '🏀', path: 'basketball/nba', query: 'limit=100' },
@@ -247,7 +248,7 @@ export function cfbPicks(board, games, now, limit = 6) {
 
 const fmt1 = n => (Math.round(n * 10) / 10).toFixed(1);
 export function describePick(p) {
-  if (p.market.startsWith('player_')) return `${p.side === 'over' ? 'Over' : 'Under'} ${p.line} ${p.stat}: ${p.player} (${p.team} vs ${p.opponent}). ${p.sport === 'NFL' ? 'Season avg' : 'Projects'} ${fmt1(p.projection)}${p.chance ? `, ${p.chance}% chance` : ''}`;
+  if (p.market.startsWith('player_')) return `${p.side === 'over' ? 'Over' : 'Under'} ${p.line} ${p.stat}: ${p.player} (${p.team} vs ${p.opponent}). ${p.sport === 'NFL' ? 'Season avg' : 'Projects'} ${half(p.projection)}${p.chance ? `, ${p.chance}% chance` : ''}`;
   const team = p.side === 'home' ? p.home : p.away;
   if (p.market === 'moneyline') return `${team} to win (${p.matchup})${p.price !== null && p.price !== undefined ? ` at ${price(p.price)}` : ''}. ${p.sport === 'NCAAM' ? `Model ${p.projection}%` : `Projected by ${fmt1(p.projection)}`}`;
   if (p.market === 'spread') return `${team} ${spreadText(p.line)} (${p.matchup}). Projected margin ${p.projection > 0 ? `${p.home} by ${fmt1(p.projection)}` : `${p.away} by ${fmt1(-p.projection)}`}`;

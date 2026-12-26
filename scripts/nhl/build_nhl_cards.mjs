@@ -9,6 +9,7 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { aggregate, gameLogs, ZONES, ZONE_NAMES } from './shot_zones.mjs';
+import { half } from '../../website/lib/player-number.mjs';
 
 export const STATS = { goals: 'g', shots: 'sog', points: 'pts' };
 const WORD = { goals: 'goals', shots: 'shots', points: 'points' };
@@ -42,8 +43,8 @@ export function caseFacts({ stat, mark, projection, games, home, opponent, zones
   }
   if (games.length >= 10) {
     const sog = avg(games, 'sog'), sog5 = avg(games.slice(0, 5), 'sog');
-    if (stat !== 'shots' && sog > 0 && Math.abs(sog5 - sog) / sog >= 0.2) add(sog5 > sog ? 'over' : 'under', Math.abs(sog5 - sog) / sog * 5, sog5 > sog ? 'Shooting more lately' : 'Shooting less lately', `${f1(sog5)} shots a game over his last 5, versus ${f1(sog)} on the season.`);
-    if (stat === 'shots' && sog > 0 && Math.abs(sog5 - sog) / sog >= 0.2) add(sog5 > sog ? 'over' : 'under', Math.abs(sog5 - sog) / sog * 6, sog5 > sog ? 'Hot stretch' : 'Cooling off', `${f1(sog5)} shots a game over his last 5, versus ${f1(sog)} on the season.`);
+    if (stat !== 'shots' && sog > 0 && Math.abs(sog5 - sog) / sog >= 0.2) add(sog5 > sog ? 'over' : 'under', Math.abs(sog5 - sog) / sog * 5, sog5 > sog ? 'Shooting more lately' : 'Shooting less lately', `${half(sog5)} shots a game over his last 5, versus ${half(sog)} on the season.`);
+    if (stat === 'shots' && sog > 0 && Math.abs(sog5 - sog) / sog >= 0.2) add(sog5 > sog ? 'over' : 'under', Math.abs(sog5 - sog) / sog * 6, sog5 > sog ? 'Hot stretch' : 'Cooling off', `${half(sog5)} shots a game over his last 5, versus ${half(sog)} on the season.`);
     const toi = avg(games, 'toi'), toi5 = avg(games.slice(0, 5), 'toi');
     if (Math.abs(toi5 - toi) >= 1.5) add(toi5 > toi ? 'over' : 'under', Math.abs(toi5 - toi) / 1.5, toi5 > toi ? 'More ice time lately' : 'Less ice time lately', `${f1(toi5)} minutes a game over his last 5, versus ${f1(toi)} on the season.`);
     const venue = games.filter(g => g.home === home);
@@ -63,7 +64,7 @@ export function caseFacts({ stat, mark, projection, games, home, opponent, zones
       if (level === 'tough') add('under', 1.5, 'Tough spot tonight', `${Math.round(top.share)}% of his shots come from the ${where}. ${opponent} allows a goal on only ${f1(top.opp.pct)}% of shots from there, ${ordinal(top.opp.of - top.opp.rank + 1)} fewest in the league.`);
     }
   }
-  if (stat === 'shots' && Number.isFinite(projection) && Math.abs(projection - mark) >= 0.3) add(projection > mark ? 'over' : 'under', 0.5, projection > mark ? 'Our projection is over' : 'Our projection is under', `We project ${f1(projection)} shots.`);
+  if (stat === 'shots' && Number.isFinite(projection) && Math.abs(projection - mark) >= 0.3) add(projection > mark ? 'over' : 'under', 0.5, projection > mark ? 'Our projection is over' : 'Our projection is under', `We project ${half(projection)} shots.`);
   const pick = side => facts.filter(x => x.side === side).sort((a, b) => b.weight - a.weight).slice(0, 3).map(({ title, text }) => ({ title, text }));
   return { over: pick('over'), under: pick('under') };
 }

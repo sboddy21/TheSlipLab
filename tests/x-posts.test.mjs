@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as P from '../scripts/x/posts.mjs';
 import { choosePost, DAILY_LIMIT } from '../scripts/x/run.mjs';
 import { cardSvg } from '../scripts/x/render.mjs';
+import { half } from '../website/lib/player-number.mjs';
 
 const fx = name => JSON.parse(fs.readFileSync(new URL(`./fixtures/x/${name}`, import.meta.url), 'utf8'));
 const nba = fx('nba_page.json'), nhl = fx('nhl_board.json'), td = fx('nfl_td_decision_center.json');
@@ -45,7 +46,7 @@ test('NBA recap waits for every pick, reports DNPs, and quotes real box-score po
   const recap = P.nbaRecap(posted, settled);
   checkPost(recap);
   assert.match(recap.text, new RegExp(`${posted.picks[4].name}: did not play`));
-  assert.match(recap.text, new RegExp(`${posted.picks[0].name}: ${posted.picks[0].projection.toFixed(1)} → 20`));
+  assert.match(recap.text, new RegExp(`${posted.picks[0].name}: ${half(posted.picks[0].projection)} → 20`));
   const miss = posted.picks.slice(0, 4).reduce((s, p, i) => s + Math.abs(p.projection - (20 + i)), 0) / 4;
   assert.match(recap.text, new RegExp(`Average miss: ${miss.toFixed(1)} points`));
 });
@@ -215,7 +216,7 @@ test("NBA he's-out post: its own window before the top-scorers post, context onl
   checkPost(post);
   assert.equal(post.id, 'nba-whos-out:2026-12-20');
   assert.equal(post.kind, 'context', 'never graded');
-  assert.match(post.text, /^🏀 He's out\. Who gets the points\?\n\nWagner out: .+ 9\.5 → 23\.3\n/);
+  assert.match(post.text, /^🏀 He's out\. Who gets the points\?\n\nWagner out: .+ 9\.5 → 23\n/);
   assert.match(post.text, /context, not picks/);
   assert.match(cardSvg(post.image), /He&#39;s out|He's out/);
   assert.equal(P.nbaWhosOut({ ...cards, outImpact: { points: ps.slice(0, 2).map(row) } }, nba, at('2026-12-20T16:00:00Z')), null, 'needs three rows');

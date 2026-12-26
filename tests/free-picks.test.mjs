@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { half } from '../website/lib/player-number.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildFreePicks, nbaPick, nhlPick, nflPick, ncaamPick } from '../website/lib/free-picks.mjs';
@@ -15,7 +16,7 @@ test('NBA and NHL free picks are the top pick for games that have not started', 
   const nba = fx('nba_page.json');
   const pick = nbaPick(nba, at('2026-12-20T19:30:00Z'));
   const best = Math.max(...nba.players.filter(p => !p.injury).map(p => p.stats.points.projection));
-  assert.equal(pick.stat, `${best.toFixed(1)} points`);
+  assert.equal(pick.stat, `${half(best)} points`);
   assert.equal(nbaPick(nba, at('2026-12-21T19:30:00Z')), null, "yesterday's board");
   const nhl = fx('nhl_board.json');
   const goal = nhlPick(nhl, at('2026-12-17T22:40:00Z'));

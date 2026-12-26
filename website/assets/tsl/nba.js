@@ -2,6 +2,7 @@
 // from the NBA refresh and the PropLine lines), /data/quality_report.json.
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import * as shared from './board.js';
+import { half } from '../../lib/player-number.mjs';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
 import { ordinal, svg, tile, section, barsView, lastTenChart, caseBox, zoneLegend, cardFrame } from './scout.js';
 export { barsView, ordinal };
@@ -67,7 +68,7 @@ export function accuracyNote(page) {
 
 // --------------------------------------------------------------- rendering
 
-const fixed = value => (value == null ? '—' : Number(value).toFixed(1));
+const fixed = value => half(value);
 const state = { page: null, report: null, stat: 'points', gameId: 'all', query: '', showAll: false, loading: false, cards: null, cardStat: 'points', cardId: null };
 
 function table(rows) {
@@ -80,7 +81,7 @@ function table(rows) {
         el('button', { class: 'tsl-linkbtn', type: 'button', 'data-player': p.id, text: p.name }), el('br'),
         el('span', { class: 'tsl-meta', text: `${p.team} ${p.home ? 'vs' : 'at'} ${p.opponent} · ${timeET(p.start)}` }),
         p.injury ? [el('br'), el('span', { class: 'tsl-badge tsl-badge--warn', text: p.injury })] : null,
-        p.gap != null ? [el('br'), el('span', { class: 'tsl-badge', text: `${Math.abs(p.gap).toFixed(1)} ${p.gap > 0 ? 'over' : 'under'} line · check news` })] : null
+        p.gap != null ? [el('br'), el('span', { class: 'tsl-badge', text: `${half(Math.abs(p.gap))} ${p.gap > 0 ? 'over' : 'under'} line · check news` })] : null
       ].flat()),
       el('td', { class: 'tsl-cell-num', text: fixed(p.value.projection) }),
       el('td', { class: 'tsl-cell-num', text: fixed(p.value.line) }),
@@ -171,8 +172,8 @@ function impactArrow(r, scale) {
     svg('line', { class: 'tsl-arrow__line', x1: from, x2: to - 10, y1: 34, y2: 34 }),
     svg('path', { class: 'tsl-arrow__head', d: `M${to} 34 L${to - 14} 26 L${to - 14} 42 Z` }),
     svg('circle', { class: 'tsl-arrow__dot', cx: from, cy: 34, r: 6 }),
-    svg('text', { class: 'tsl-arrow__from', x: from, y: 18 }, r.with.toFixed(1)),
-    svg('text', { class: 'tsl-arrow__to', x: Math.max(to - 7, from + 40), y: 18 }, r.without.toFixed(1))
+    svg('text', { class: 'tsl-arrow__from', x: from, y: 18 }, half(r.with)),
+    svg('text', { class: 'tsl-arrow__to', x: Math.max(to - 7, from + 40), y: 18 }, half(r.without))
   ]);
 }
 
