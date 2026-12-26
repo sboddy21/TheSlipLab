@@ -181,7 +181,7 @@ function renderImpact(now) {
   const rows = (state.cards?.outImpact?.[state.stat] || []).filter(r => {
     const game = (state.page?.games || []).find(g => g.id === state.page.players.find(p => p.id === r.player.id)?.gameId);
     return game && gameState(game, now) === 'pre';
-  });
+  }).slice(0, 5);
   box.hidden = !rows.length || !boardIsCurrent(state.page, now);
   if (box.hidden) return;
   const word = IMPACT_WORD[state.stat], scale = impactScale(rows);

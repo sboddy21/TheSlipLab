@@ -162,3 +162,18 @@ test('he is out: arrows share one scale', async () => {
   const a = scale({ with: 9.5, without: 23.3 }), b = scale({ with: 6.8, without: 14.1 });
   assert.ok(a.to > b.to && a.from > b.from && a.to <= 386);
 });
+
+test('he is out: one row per player, and at least 5 games each way', async () => {
+  const { outImpact } = await import('../scripts/nba/build_nba_cards.mjs');
+  const day = n => `2026-12-${String(n).padStart(2, '0')}`;
+  const log = (n, f) => Array.from({ length: n }, (_, i) => ({ d: day(20 - i), pts: f(i), reb: 4, ast: 3, fg3: 1 }));
+  // Gillespie missed the last 6, Brooks the last 7; Booker scored more in both stretches.
+  const gillespie = log(20, () => 10).slice(6), brooks = log(20, () => 12).slice(7);
+  const booker = log(20, i => (i < 6 ? 35 : 25)), bittle = log(20, i => (i < 3 ? 9 : 1));
+  const thin = log(20, () => 8).slice(3); // a teammate out for only 3 games
+  const logs = new Map([['g', gillespie], ['b', brooks], ['bk', booker], ['t', thin], ['bt', bittle]]);
+  const players = [{ id: 'bk', name: 'Devin Booker', team: 'PHX', stats: { points: {} } }, { id: 'bt', name: 'Nate Bittle', team: 'TOR', stats: { points: {} } }];
+  const out = outImpact({ outByTeam: new Map([['PHX', [{ id: 'g', name: 'Collin Gillespie' }, { id: 'b', name: 'Dillon Brooks' }]], ['TOR', [{ id: 't', name: 'Jakob Poeltl' }]]]), logs, players });
+  assert.equal(out.points.filter(r => r.player.id === 'bk').length, 1, 'Booker once');
+  assert.ok(!out.points.some(r => r.player.id === 'bt'), 'three games without is too few');
+});

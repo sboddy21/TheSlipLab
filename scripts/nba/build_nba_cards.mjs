@@ -114,6 +114,7 @@ export function caseFacts({ name, stat, projection, line, games, home, opponent,
 // as context only: our Dec 2026 test found that adding these splits to the
 // projections made them less accurate.
 export const IMPACT_MIN = { points: 2, rebounds: 1.2, assists: 1.2, threes: 0.6 };
+export const IMPACT_GAMES = 5; // games with him and without him; 3 let 1.3 -> 9.3 noise through
 export function outImpact({ outByTeam, logs, players, limit = 8 }) {
   const tonight = new Map();
   for (const p of players) (tonight.get(p.team) || tonight.set(p.team, []).get(p.team)).push(p);
@@ -130,7 +131,7 @@ export function outImpact({ outByTeam, logs, players, limit = 8 }) {
           if (p.id === m.id || !p.stats?.[stat]) continue;
           const games = logs.get(p.id) || [];
           const without = games.filter(g => g.d >= first && !played.has(g.d)), withHim = games.filter(g => played.has(g.d));
-          if (without.length < 3 || withHim.length < 3) continue;
+          if (without.length < IMPACT_GAMES || withHim.length < IMPACT_GAMES) continue;
           const a = avg(withHim, f), b = avg(without, f), gain = b - a;
           if (gain >= IMPACT_MIN[stat] && (!best || gain > best.gain)) best = { out: { id: m.id, name: m.name, team }, player: { id: p.id, name: p.name, team: p.team, opponent: p.opponent },
             with: r1(a), without: r1(b), gain: r1(gain), gamesWithout: without.length, gamesWith: withHim.length };
@@ -138,7 +139,10 @@ export function outImpact({ outByTeam, logs, players, limit = 8 }) {
         if (best) rows.push(best);
       }
     }
-    out[stat] = rows.sort((x, y) => y.gain - x.gain).slice(0, limit);
+    // One row per player: his biggest jump (Booker showed up twice when two
+    // Phoenix guards were out).
+    const seen = new Set();
+    out[stat] = rows.sort((x, y) => y.gain - x.gain).filter(r => !seen.has(r.player.id) && seen.add(r.player.id)).slice(0, limit);
   }
   return out;
 }
