@@ -17,7 +17,8 @@ const cache = fs.existsSync(cachePath) ? JSON.parse(fs.readFileSync(cachePath, "
 const byId = new Map((cache.games ?? []).map((game) => [String(game.gameId), game]));
 const missing = completed.filter((game) => {
   const cached = byId.get(String(game.gameId ?? game.id));
-  return !cached || !cached.gameDate || (cached.players ?? []).some((player) => !player.opponent);
+  // Games saved before pass attempts were read correctly (Dec 26 2026) are fetched again once.
+  return !cached || !cached.gameDate || (cached.players ?? []).some((player) => !player.opponent || (player.passingYards > 0 && !player.passAttempts));
 });
 
 async function fetchGame(game) {

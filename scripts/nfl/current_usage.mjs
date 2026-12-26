@@ -5,8 +5,17 @@ function numeric(value) {
   return match ? Number(match[0]) : 0;
 }
 
+// ESPN packs some stats into one field: "completions/passingAttempts" = "16/28".
+// Split those so each part is read (Dec 26 2026: pass attempts were all 0).
 function statMap(statistics = []) {
-  return Object.fromEntries(statistics.map((stat) => [stat.name, numeric(stat.displayValue ?? stat.value)]));
+  const out = {};
+  for (const stat of statistics) {
+    const names = String(stat.name ?? "").split("/");
+    const values = String(stat.displayValue ?? stat.value ?? "").split("/");
+    if (names.length > 1 && values.length === names.length) names.forEach((name, i) => { out[name] = numeric(values[i]); });
+    else out[stat.name] = numeric(stat.displayValue ?? stat.value);
+  }
+  return out;
 }
 
 export function parseNflUsageGame(summary, scheduleGame = {}) {
@@ -30,6 +39,7 @@ export function parseNflUsageGame(summary, scheduleGame = {}) {
             gameDate,
             opponent: "",
             passAttempts: 0,
+            completions: 0,
             passingYards: 0,
             passingTds: 0,
             carries: 0,
@@ -43,6 +53,7 @@ export function parseNflUsageGame(summary, scheduleGame = {}) {
           players.push(row);
         }
         row.passAttempts = Math.max(row.passAttempts, stats.passingAttempts ?? 0);
+        row.completions = Math.max(row.completions, stats.completions ?? 0);
         row.passingYards = Math.max(row.passingYards, stats.passingYards ?? 0);
         row.passingTds = Math.max(row.passingTds, stats.passingTouchdowns ?? 0);
         row.carries = Math.max(row.carries, stats.rushingAttempts ?? 0);

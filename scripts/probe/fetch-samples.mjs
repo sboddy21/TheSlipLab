@@ -125,3 +125,11 @@ if (!process.env.PROBE_ONLY || process.env.PROBE_ONLY === 'shots') await sport('
   { label: 'NHL play-by-play', url: c => c.nhlGame && `https://api-web.nhle.com/v1/gamecenter/${c.nhlGame}/play-by-play`, keep: 60 },
   { label: 'NHL player game log', url: 'https://api-web.nhle.com/v1/player/8478402/game-log/20262027/2', keep: 12 }
 ]);
+
+// NFL player cards, Dec 2026: does ESPN's play-by-play say where each pass
+// and run went ("pass short right", "left tackle")?
+if (!process.env.PROBE_ONLY || process.env.PROBE_ONLY === 'nflplays') await sport('nflplays', [
+  { label: 'NFL scoreboard Dec 21', url: `${SITE}/football/nfl/scoreboard?dates=20261221`, keep: 2, save: (c, j) => { c.nflGame = (j?.events || []).find(e => e.status?.type?.completed)?.id; } },
+  { label: 'NFL summary with drives', url: c => c.nflGame && `${SITE}/football/nfl/summary?event=${c.nflGame}`, keep: 40 },
+  { label: 'NFL play-by-play (core)', url: c => c.nflGame && `https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/${c.nflGame}/competitions/${c.nflGame}/plays?limit=40`, keep: 40 }
+]);
