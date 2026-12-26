@@ -155,6 +155,49 @@ function openCard(playerId, stat = state.cardStat) {
   if (!state.cards) loadCards().then(() => { if (dialog.open && state.cardId === playerId) openCard(playerId, state.cardStat); });
 }
 
+// ------------------------------------------------- he is out: who gains
+
+export const IMPACT_WORD = { points: 'points', rebounds: 'rebounds', assists: 'assists', threes: 'threes' };
+// Arrow positions on one scale shared by every row, so lengths compare.
+export function impactScale(rows) {
+  const top = Math.max(1, ...rows.map(r => r.without)) * 1.12;
+  return r => ({ from: 14 + (r.with / top) * 372, to: 14 + (r.without / top) * 372 });
+}
+
+function impactArrow(r, scale) {
+  const { from, to } = scale(r);
+  return svg('svg', { class: 'tsl-arrow', viewBox: '0 0 400 46', role: 'img', 'aria-label': `${r.player.name}: ${r.with} a game with ${r.out.name}, ${r.without} without him` }, [
+    svg('line', { class: 'tsl-arrow__track', x1: 4, x2: 396, y1: 34, y2: 34 }),
+    svg('line', { class: 'tsl-arrow__line', x1: from, x2: to - 10, y1: 34, y2: 34 }),
+    svg('path', { class: 'tsl-arrow__head', d: `M${to} 34 L${to - 14} 26 L${to - 14} 42 Z` }),
+    svg('circle', { class: 'tsl-arrow__dot', cx: from, cy: 34, r: 6 }),
+    svg('text', { class: 'tsl-arrow__from', x: from, y: 18 }, r.with.toFixed(1)),
+    svg('text', { class: 'tsl-arrow__to', x: Math.max(to - 7, from + 40), y: 18 }, r.without.toFixed(1))
+  ]);
+}
+
+function renderImpact(now) {
+  const box = $('outImpact');
+  const rows = (state.cards?.outImpact?.[state.stat] || []).filter(r => {
+    const game = (state.page?.games || []).find(g => g.id === state.page.players.find(p => p.id === r.player.id)?.gameId);
+    return game && gameState(game, now) === 'pre';
+  });
+  box.hidden = !rows.length || !boardIsCurrent(state.page, now);
+  if (box.hidden) return;
+  const word = IMPACT_WORD[state.stat], scale = impactScale(rows);
+  const at = state.cards.availabilityAt ? timeET(state.cards.availabilityAt) : null;
+  box.replaceChildren(
+    el('h2', { class: 'tsl-h2', id: 'outImpactTitle', text: `He's out. Who gets the ${word}?` }),
+    el('p', { class: 'tsl-meta', text: `${word[0].toUpperCase() + word.slice(1)} a game with him playing, then without him this season. Everyone shown plays tonight.` }),
+    el('div', {}, rows.map(r => el('div', { class: 'tsl-impact' }, [
+      el('div', {}, [el('p', { class: 'tsl-impact__out', text: r.out.name }), el('p', { class: 'tsl-meta', text: `${r.out.team}, out` })]),
+      el('div', {}, [el('button', { class: 'tsl-linkbtn', type: 'button', 'data-player': r.player.id, text: r.player.name }), impactArrow(r, scale)]),
+      el('p', { class: 'tsl-impact__games' }, [el('b', { text: `${r.gamesWithout} games` }), 'without'])
+    ]))),
+    el('p', { class: 'tsl-fine', text: `${at ? `Out as of the ${at} injury report. ` : ''}Small samples, and other players may have missed the same games. In our tests, adding these splits to the projections made them less accurate, so Proj doesn't use them. Context, not a pick.` })
+  );
+}
+
 async function loadCards() {
   try { state.cards = await getJson('nba_cards.json'); } catch { state.cards = { players: [] }; }
 }
@@ -190,6 +233,8 @@ function render() {
       : empty('Today’s games have all started', 'Projections are shown for games that haven’t tipped off.')]));
   }
 
+  renderImpact(now);
+
   const accuracy = accuracyView(page);
   $('accuracyCard').hidden = !accuracy.length;
   $('accuracyList').replaceChildren(...accuracy.map(row => el('div', {}, [el('dt', { text: row.label }), el('dd', { text: row.value })])));
@@ -201,7 +246,7 @@ async function load() {
   state.loading = true;
   try {
     state.page = await getJson('nba_page.json');
-    if (state.cards) loadCards();
+    loadCards().then(render);
     $('boardSkeleton').hidden = true;
     render();
     state.report = await getJson('quality_report.json').catch(() => null);
@@ -223,6 +268,7 @@ function start() {
     const id = event.target.closest('[data-player]')?.dataset.player;
     if (id) openCard(id, state.stat);
   });
+  $('outImpact').addEventListener('click', event => { const id = event.target.closest('[data-player]')?.dataset.player; if (id) openCard(id, state.stat); });
   $('playerCard').addEventListener('click', event => { const k = event.target.closest('[data-card-stat]')?.dataset.cardStat; if (k) openCard(state.cardId, k); });
   $('refresh').addEventListener('click', load);
   load();

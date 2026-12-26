@@ -431,3 +431,17 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-case__title { margin: 6px 0 0; font-weight: 700; }
 .tsl-case__text { margin: 2px 0 0; color: var(--tsl-ink-2); line-height: 1.5; }
 .tsl-case-pair { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+
+/* NBA "He is out. Who gets the points?" rows. */
+.tsl-impact { display: grid; grid-template-columns: minmax(120px, 170px) 1fr 84px; gap: 8px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--tsl-line); }
+.tsl-impact__out { margin: 0; font-weight: 600; color: var(--tsl-ink-3); text-decoration: line-through; text-decoration-color: var(--tsl-bad); text-decoration-thickness: 2px; }
+.tsl-impact__games { margin: 0; text-align: right; font-size: 13px; color: var(--tsl-ink-3); }
+.tsl-impact__games b { display: block; color: var(--tsl-ink); font-size: 15px; }
+.tsl-arrow { width: 100%; height: auto; display: block; }
+.tsl-arrow__track { stroke: var(--tsl-line); stroke-width: 2; }
+.tsl-arrow__line { stroke: var(--tsl-accent); stroke-width: 5; stroke-linecap: round; }
+.tsl-arrow__head { fill: var(--tsl-accent); }
+.tsl-arrow__dot { fill: var(--tsl-accent-soft); stroke: var(--tsl-accent); stroke-width: 3; }
+.tsl-arrow__from { font: 500 13px var(--tsl-font); fill: var(--tsl-ink-3); text-anchor: middle; }
+.tsl-arrow__to { font: 700 17px var(--tsl-font-display); fill: var(--tsl-ink); text-anchor: middle; }
+@media (max-width: 640px) { .tsl-impact { grid-template-columns: 1fr 84px; } .tsl-impact > div:nth-child(2) { grid-column: 1 / -1; grid-row: 2; } }

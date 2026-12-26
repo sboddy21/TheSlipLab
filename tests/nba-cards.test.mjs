@@ -139,3 +139,26 @@ test('teammates out for the same games make one reason, not two', () => {
   assert.ok(!titles.includes('Kyrie Irving is out') && !titles.includes('P.J. Washington is out'));
   assert.match(c.over.find(f => f.title.includes('Irving')).text, /in 7 games without both this season/);
 });
+
+test('he is out: the teammate who gained most, games both played versus games he missed', async () => {
+  const { outImpact } = await import('../scripts/nba/build_nba_cards.mjs');
+  const day = n => `2026-12-${String(n).padStart(2, '0')}`;
+  // Wagner played Dec 1-10 and has missed Dec 11-16; Suggs and Banchero played all 16.
+  const wagner = Array.from({ length: 10 }, (_, i) => ({ d: day(10 - i), pts: 22 })).map(g => ({ ...g, reb: 5, ast: 3, fg3: 2 }));
+  const suggs = Array.from({ length: 16 }, (_, i) => ({ d: day(16 - i), pts: i < 6 ? 23 : 10, reb: 4, ast: i < 6 ? 6 : 5, fg3: 1 }));
+  const banchero = Array.from({ length: 16 }, (_, i) => ({ d: day(16 - i), pts: 25, reb: 8, ast: 5, fg3: 1 }));
+  const logs = new Map([['w', wagner], ['s', suggs], ['b', banchero]]);
+  const players = [{ id: 's', name: 'Jalen Suggs', team: 'ORL', opponent: 'TOR', stats: { points: {}, assists: {} } }, { id: 'b', name: 'Paolo Banchero', team: 'ORL', opponent: 'TOR', stats: { points: {} } }];
+  const out = outImpact({ outByTeam: new Map([['ORL', [{ id: 'w', name: 'Franz Wagner' }]]]), logs, players });
+  assert.deepEqual(out.points, [{ out: { id: 'w', name: 'Franz Wagner', team: 'ORL' }, player: { id: 's', name: 'Jalen Suggs', team: 'ORL', opponent: 'TOR' },
+    with: 10, without: 23, gain: 13, gamesWithout: 6, gamesWith: 10 }]);
+  assert.deepEqual(out.assists, [], 'a one-assist bump is below the bar');
+  assert.deepEqual(out.rebounds, []);
+});
+
+test('he is out: arrows share one scale', async () => {
+  const { impactScale } = await import('../website/assets/tsl/nba.js');
+  const scale = impactScale([{ with: 9.5, without: 23.3 }, { with: 6.8, without: 14.1 }]);
+  const a = scale({ with: 9.5, without: 23.3 }), b = scale({ with: 6.8, without: 14.1 });
+  assert.ok(a.to > b.to && a.from > b.from && a.to <= 386);
+});

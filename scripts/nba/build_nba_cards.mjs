@@ -107,6 +107,42 @@ export function caseFacts({ name, stat, projection, line, games, home, opponent,
   return { over: pick('over'), under: pick('under') };
 }
 
+// "He is out. Who picks up the slack?" For each regular who is out tonight,
+// the teammate playing tonight whose average rose the most in games without
+// him: games both played versus games he missed (after his first game). Small
+// samples, and other players may have missed the same games, so this is shown
+// as context only: our Dec 2026 test found that adding these splits to the
+// projections made them less accurate.
+export const IMPACT_MIN = { points: 2, rebounds: 1.2, assists: 1.2, threes: 0.6 };
+export function outImpact({ outByTeam, logs, players, limit = 8 }) {
+  const tonight = new Map();
+  for (const p of players) (tonight.get(p.team) || tonight.set(p.team, []).get(p.team)).push(p);
+  const out = {};
+  for (const [stat, f] of Object.entries(STAT_FIELD)) {
+    const rows = [];
+    for (const [team, missing] of outByTeam) {
+      for (const m of missing) {
+        const mateGames = logs.get(m.id) || [];
+        if (!mateGames.length) continue;
+        const played = new Set(mateGames.map(g => g.d)), first = mateGames.at(-1).d;
+        let best = null;
+        for (const p of tonight.get(team) || []) {
+          if (p.id === m.id || !p.stats?.[stat]) continue;
+          const games = logs.get(p.id) || [];
+          const without = games.filter(g => g.d >= first && !played.has(g.d)), withHim = games.filter(g => played.has(g.d));
+          if (without.length < 3 || withHim.length < 3) continue;
+          const a = avg(withHim, f), b = avg(without, f), gain = b - a;
+          if (gain >= IMPACT_MIN[stat] && (!best || gain > best.gain)) best = { out: { id: m.id, name: m.name, team }, player: { id: p.id, name: p.name, team: p.team, opponent: p.opponent },
+            with: r1(a), without: r1(b), gain: r1(gain), gamesWithout: without.length, gamesWith: withHim.length };
+        }
+        if (best) rows.push(best);
+      }
+    }
+    out[stat] = rows.sort((x, y) => y.gain - x.gain).slice(0, limit);
+  }
+  return out;
+}
+
 export function buildCards({ page, history, availability, shots, now = Date.now() }) {
   const logs = new Map((history?.players || []).map(p => [String(p.playerId), p.seasonGames || []]));
   const outByTeam = new Map();
@@ -141,7 +177,8 @@ export function buildCards({ page, history, availability, shots, now = Date.now(
     return { id: p.id, name: p.name, team: p.team, opponent: p.opponent, home: p.home, start: p.start, gameId: p.gameId, position: p.position,
       injury: p.injury, minutes: p.minutes, out: out.slice(0, 4).map(m => m.name), zones, zoneShots: shooter?.shots || 0, stats };
   });
-  return { schemaVersion: 1, sport: 'NBA', date: page?.date, season: page?.season, generatedAt: new Date(now).toISOString(),
+  const impact = outImpact({ outByTeam, logs, players: page?.players || [] });
+  return { schemaVersion: 1, sport: 'NBA', date: page?.date, season: page?.season, generatedAt: new Date(now).toISOString(), outImpact: impact, availabilityAt: availability?.generatedAt || null,
     projectionsAt: page?.projectionsAt || null, shotGames: Object.keys(shots?.games || {}).length, players };
 }
 
