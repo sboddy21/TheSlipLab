@@ -35,7 +35,7 @@ export function choosePost({ ledger, data, now }) {
       if (fresh(recap)) candidates.push({ ...recap, quote: original.tweetId });
     }
   }
-  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));
+  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));
   return candidates[0] || null;
 }
 
@@ -63,7 +63,7 @@ export async function loadData(ledger = { posts: [] }, now = Date.now()) {
   return {
     ncaamBoard: await readJson('website/data/ncaam_board.json'), ncaamPicks: await readJson('website/data/ncaam_picks.json'),
     cfbBoard: await readJson('website/data/cfb_board.json'), cfbFinals: await cfbFinals(ledger, now),
-    nbaPage: await readJson('website/data/nba_page.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
+    nbaPage: await readJson('website/data/nba_page.json'), nbaCards: await readJson('website/data/nba_cards.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
     nhlBoard: await readJson('website/data/nhl_board.json'), nhlResults: await readJson('website/data/nhl_results.json'),
     nflTd: await readJson('website/data/nfl_td_decision_center.json'), nflHistory: await readJson('data/nfl/current_usage_games.json'),
     track: await readJson('website/data/track_record.json')

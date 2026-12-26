@@ -27,7 +27,42 @@ function wrap(s, size, max, lines) {
   return out.filter(Boolean);
 }
 
+// "He's out" card: one arrow per row from his average with the teammate to
+// his average without him, all rows on one scale.
+export function arrowsSvg(image) {
+  const rows = image.rows.slice(0, 5);
+  const top = 280, rowH = 104, x0 = 640, x1 = W - PAD - 220;
+  const max = Math.max(1, ...rows.map(r => r.to)) * 1.1, sx = v => x0 + (v / max) * (x1 - x0);
+  const parts = [
+    `<rect width="${W}" height="${H}" fill="${C.bg}"/>`,
+    `<rect x="${PAD}" y="${PAD - 10}" width="56" height="56" rx="16" fill="${C.accent}"/>`,
+    text(PAD + 28, PAD + 28, 'SL', { size: 24, weight: 700, anchor: 'middle' }),
+    text(PAD + 76, PAD + 28, 'The Slip Lab', { size: 30, weight: 700 }),
+    text(W - PAD, PAD + 28, image.subtitle, { size: 26, fill: C.ink3, anchor: 'end' }),
+    text(PAD, 210, fit(image.title, 64, W - 2 * PAD), { size: 64, weight: 700 }),
+    `<rect x="${PAD}" y="${top - 30}" width="${W - 2 * PAD}" height="${rows.length * rowH + 30}" rx="24" fill="${C.panel}"/>`
+  ];
+  rows.forEach((r, i) => {
+    const y = top + i * rowH, a = sx(r.from), b = sx(r.to), mid = y + 52;
+    if (i) parts.push(`<rect x="${PAD + 30}" y="${y - 4}" width="${W - 2 * PAD - 60}" height="1" fill="${C.line}"/>`);
+    parts.push(text(PAD + 40, y + 42, fit(r.name, 34, x0 - PAD - 100), { size: 34, weight: 700 }));
+    parts.push(text(PAD + 40, y + 76, fit(r.meta, 22, x0 - PAD - 100), { size: 22, fill: C.ink3 }));
+    parts.push(`<rect x="${x0}" y="${mid - 1}" width="${x1 - x0}" height="2" fill="${C.line}"/>`);
+    parts.push(`<rect x="${a}" y="${mid - 4}" width="${Math.max(0, b - a - 18)}" height="8" rx="4" fill="${C.link}"/>`);
+    parts.push(`<path d="M${b} ${mid} L${b - 22} ${mid - 13} L${b - 22} ${mid + 13} Z" fill="${C.link}"/>`);
+    parts.push(`<circle cx="${a}" cy="${mid}" r="10" fill="${C.bg}" stroke="${C.link}" stroke-width="4"/>`);
+    parts.push(text(a, mid - 22, Number(r.from).toFixed(1), { size: 22, fill: C.ink3, anchor: 'middle' }));
+    parts.push(text(Math.max(b - 10, a + 70), mid - 22, Number(r.to).toFixed(1), { size: 32, weight: 700, anchor: 'middle' }));
+    parts.push(text(W - PAD - 40, mid - 2, r.values?.[0] || '', { size: 26, weight: 700, fill: C.ink2, anchor: 'end' }));
+    if (r.values?.[1]) parts.push(text(W - PAD - 40, mid + 28, r.values[1], { size: 20, fill: C.ink3, anchor: 'end' }));
+  });
+  parts.push(text(PAD, H - PAD + 20, fit(image.footer, 24, W - 2 * PAD - 360), { size: 24, fill: C.ink3 }));
+  parts.push(text(W - PAD, H - PAD + 20, 'thesliplab.com', { size: 28, weight: 700, fill: C.link, anchor: 'end' }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>`;
+}
+
 export function cardSvg(image) {
+  if (image.kind === 'arrows') return arrowsSvg(image);
   const rows = image.rows.slice(0, 5), cols = image.columns || [];
   const colW = cols.length > 2 ? 230 : 260, colsX = cols.map((_, i) => W - PAD - 30 - colW / 2 - (cols.length - 1 - i) * colW);
   const nameMax = colsX[0] - colW / 2 - PAD - 60;

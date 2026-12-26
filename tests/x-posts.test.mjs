@@ -203,3 +203,22 @@ test('Discord webhook request carries the text, the image and no pings', async (
   assert.equal(form.get('files[0]').type, 'image/png');
   await assert.rejects(sendDiscord(post, Buffer.from('png'), { DISCORD_WEBHOOK_URL: 'https://evil.example/hook' }), /not a Discord webhook/);
 });
+
+test("NBA he's-out post: its own window before the top-scorers post, context only", () => {
+  const ps = nba.players.slice(0, 4);
+  const row = (p, i) => ({ out: { id: `o${i}`, name: ['Franz Wagner', 'Ty Jerome', 'Jalen Johnson', 'Scottie Barnes'][i], team: p.team }, player: { id: p.id, name: p.name, team: p.team }, with: 9.5 + i, without: 23.3 - i, gain: 13.8 - 2 * i, gamesWithout: 6 + i, gamesWith: 20 });
+  const cards = { sport: 'NBA', date: '2026-12-20', generatedAt: '2026-12-20T15:00:00Z', availabilityAt: '2026-12-20T14:30:00Z', outImpact: { points: ps.map(row) } };
+  // First tip 20:00Z: the window runs 15:30Z to 18:15Z.
+  assert.equal(P.nbaWhosOut(cards, nba, at('2026-12-20T15:10:00Z')), null, 'too early');
+  assert.equal(P.nbaWhosOut(cards, nba, at('2026-12-20T18:30:00Z')), null, 'that slot belongs to the top-scorers post');
+  const post = P.nbaWhosOut(cards, nba, at('2026-12-20T16:00:00Z'));
+  checkPost(post);
+  assert.equal(post.id, 'nba-whos-out:2026-12-20');
+  assert.equal(post.kind, 'context', 'never graded');
+  assert.match(post.text, /^🏀 He's out\. Who gets the points\?\n\nWagner out: .+ 9\.5 → 23\.3\n/);
+  assert.match(post.text, /context, not picks/);
+  assert.match(cardSvg(post.image), /He&#39;s out|He's out/);
+  assert.equal(P.nbaWhosOut({ ...cards, outImpact: { points: ps.slice(0, 2).map(row) } }, nba, at('2026-12-20T16:00:00Z')), null, 'needs three rows');
+  assert.equal(P.nbaWhosOut({ ...cards, generatedAt: '2026-12-20T11:00:00Z' }, nba, at('2026-12-20T16:00:00Z')), null, 'stale cards');
+  assert.equal(P.nbaWhosOut({ ...cards, date: '2026-12-19' }, nba, at('2026-12-20T16:00:00Z')), null, 'old slate');
+});

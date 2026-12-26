@@ -48,6 +48,35 @@ export function xLength(text) {
 
 // ------------------------------------------------------------------ NBA
 
+// "He's out. Who gets the points?" from the NBA scouting cards: for each
+// regular out tonight, the teammate whose scoring rose most in the games he
+// missed. Goes out 4 1/2 to 1 3/4 hours before the first tip, ahead of the
+// top-scorers post. Context, not picks: never graded, and the post says the
+// samples are small.
+export const WHOS_OUT_OPEN = 270 * MIN, WHOS_OUT_CLOSE = 105 * MIN;
+export function nbaWhosOut(cards, page, now) {
+  if (cards?.sport !== 'NBA' || cards.date !== easternDate(now) || page?.date !== cards.date) return null;
+  if (!(now - Date.parse(cards.generatedAt) <= 3 * HOUR)) return null;
+  if (cards.availabilityAt && !(now - Date.parse(cards.availabilityAt) <= 8 * HOUR)) return null;
+  const upcoming = (page.games || []).filter(g => Date.parse(g.start) > now && Number(g.status) !== 2 && Number(g.status) !== 3);
+  if (!upcoming.length) return null;
+  const first = Math.min(...upcoming.map(g => Date.parse(g.start)));
+  if (!inPregameWindow(first, now, WHOS_OUT_OPEN, WHOS_OUT_CLOSE)) return null;
+  const playing = new Set((page.players || []).filter(p => upcoming.some(g => String(g.id) === String(p.gameId))).map(p => String(p.id)));
+  const rows = (cards.outImpact?.points || []).filter(r => playing.has(String(r.player.id))).slice(0, 5);
+  if (rows.length < 3) return null;
+  const last = name => String(name).split(' ').slice(1).join(' ') || name;
+  const lines = rows.slice(0, 3).map(r => `${last(r.out.name)} out: ${r.player.name} ${f1(r.with)} → ${f1(r.without)}`);
+  return {
+    id: `nba-whos-out:${cards.date}`, sport: 'NBA', kind: 'context', date: cards.date,
+    text: `🏀 He's out. Who gets the points?\n\n${lines.join('\n')}\n\nPoints a game with him playing, then without him. Small samples, so it's context, not picks.\n\n#NBA`,
+    image: { kind: 'arrows', title: "He's out. Who gets the points?", subtitle: `NBA · ${shortDate(cards.date)}`,
+      rows: rows.map(r => ({ name: r.player.name, meta: `${r.out.name} out · ${r.out.team}`, from: r.with, to: r.without, values: [`${r.gamesWithout} games`, 'without'] })),
+      footer: 'Points a game with him playing, then without him. Small samples: context, not picks.' }
+  };
+}
+
+
 export function nbaTonight(page, now) {
   if (page?.sport !== 'NBA' || page.date !== easternDate(now)) return null;
   if (!(now - Date.parse(page.projectionsAt || page.generatedAt) <= 3 * HOUR)) return null;
