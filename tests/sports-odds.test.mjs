@@ -53,8 +53,8 @@ test('odds refresh asks PropLine only, even when no game events are known',async
  const {refreshSport}=await import('../scripts/odds/refresh.mjs');const calls=[];
  const props=async endpoint=>{calls.push(endpoint);return {data:[],quota:{remaining:900,limit:1000,used:100}};};
  const previous=process.env.PROPLINE_API_KEY;process.env.PROPLINE_API_KEY='test-key';
- try{const result=await refreshSport('NBA',{props,now});
-  assert.deepEqual(calls,['/sports/basketball_nba/events']);assert.equal(result.errors.length,0);assert.equal(result.quota.remaining,900);}
+ try{const result=await refreshSport('NBA',{props,now:Date.parse('2026-12-27T18:00:00Z')});
+  assert.equal(calls.length,1);assert.match(calls[0],/^\/sports\/basketball_nba\/odds\?markets=player_points/);assert.equal(result.errors.length,0);assert.equal(result.quota.remaining,900);}
  finally{if(previous===undefined)delete process.env.PROPLINE_API_KEY;else process.env.PROPLINE_API_KEY=previous;}
 });
 
@@ -83,4 +83,28 @@ test('scheduled CFB refresh takes ESPN lines with an honest time, and old lines 
  assert.equal(preserveLastCfbOdds(noLine,previous,t).market.homeSpread,-3);
  assert.equal(preserveLastCfbOdds(noLine,{...previous,oddsRetrievedAt:new Date(t-7*3600_000).toISOString()},t).market,null);
  assert.equal(preserveLastCfbOdds(noLine,{...previous,oddsRetrievedAt:null},t).market,null);
+});
+
+test('PropLine budget: no calls out of season, one bulk call when it carries props, paced per-game calls otherwise',async()=>{
+ const {refreshSport,paceAllows}=await import('../scripts/odds/refresh.mjs');
+ const previous=process.env.PROPLINE_API_KEY;process.env.PROPLINE_API_KEY='test-key';
+ const t=Date.now(),inSeasonSport=[5,6,7,8,9].includes(new Date(t).getUTCMonth()+1)?'WNBA':'NBA',start=new Date(t+2*3600000).toISOString(),upd=new Date(t-60000).toISOString();
+ const ev=(id,withProps)=>({id,commence_time:start,home_team:'H',away_team:'A',bookmakers:[{key:'draftkings',title:'DraftKings',markets:withProps?[{key:'player_points',last_update:upd,outcomes:[{name:'Over',description:'Some Guard',point:20.5,price:-110},{name:'Under',description:'Some Guard',point:20.5,price:-110}]}]:[{key:'h2h',last_update:upd,outcomes:[{name:'H',price:-150}]}]}]});
+ try{
+  let calls=[];const props=async endpoint=>{calls.push(endpoint);return {data:[],quota:{}};};
+  const off=await refreshSport('MLB',{props,now:Date.parse('2026-12-27T18:00:00Z')});
+  assert.equal(calls.length,0);assert.equal(off.status,'out_of_season');
+
+  calls=[];const bulk=async endpoint=>{calls.push(endpoint);return {data:[ev('1',true),ev('2',true)],quota:{limit:1000,used:10,remaining:990}};};
+  const b=await refreshSport(inSeasonSport,{props:bulk,now:t});
+  assert.equal(calls.length,1,'no per-game calls when the bulk call has props');assert.equal(b.propSource,'bulk');assert.equal(b.quotes.length,4);
+
+  calls=[];const lines=async endpoint=>{calls.push(endpoint);return endpoint.includes('/events/')?{data:ev(endpoint.split('/')[4],true),quota:{limit:1000,used:1000,remaining:60}}:{data:[ev('1',false),ev('2',false)],quota:{limit:1000,used:1000,remaining:60}};};
+  const paced=await refreshSport(inSeasonSport,{props:lines,now:t,pace:()=>false});
+  assert.equal(calls.length,1,'over the even pace: no per-game calls');assert.equal(paced.paced,true);
+  calls=[];const refuses=async endpoint=>{calls.push(endpoint);if(endpoint.includes('/odds?'))throw new Error('PropLine HTTP 422');return {data:[],quota:{}};};
+  await refreshSport(inSeasonSport,{props:refuses,now:t});
+  assert.deepEqual(calls.map(c=>c.split('?')[0].split('/').pop()),['odds','events'],'falls back to the event list');
+  const sixPm=Date.parse('2026-12-27T18:00:00Z');assert.equal(paceAllows({limit:1000,used:500},sixPm),true);assert.equal(paceAllows({limit:1000,used:900},sixPm),false);
+ }finally{if(previous===undefined)delete process.env.PROPLINE_API_KEY;else process.env.PROPLINE_API_KEY=previous;}
 });
