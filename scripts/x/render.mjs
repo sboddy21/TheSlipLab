@@ -22,8 +22,8 @@ if (!process.env.FONTCONFIG_FILE) {
 }
 const sharp = (await import('sharp')).default;
 
-const W = 1080, P = 56;
-const C = { navy: '#0B1230', navy2: '#141E48', ink: '#FFFFFF', ink2: '#C9D2EC', ink3: '#8E9AC0', gold: '#F2C14E', gold2: '#C9962B', good: '#4FD18B', bad: '#FF6B5E' };
+const W = 1080, P = 64;
+const C = { navy: '#1B1030', ink: '#FFFFFF', ink2: '#D2C6EE', ink3: '#A493CF', gold: 'url(#holoH)', good: '#4FD18B', bad: '#FF6B5E' };
 const TITLE = "'Bebas Neue', 'Anton', 'DejaVu Sans Condensed', sans-serif";
 const BODY = "'Barlow Condensed', 'DejaVu Sans Condensed', 'DejaVu Sans', sans-serif";
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -49,62 +49,61 @@ const up = s => String(s ?? '').toUpperCase();
 
 // ---------------------------------------------------------------- frame
 
+// Trading-card look (owner's pick, Dec 27 2026): a holographic foil border
+// around a dark card with a diagonal sheen, a foil banner with the brand and
+// date, a big foil title, rows outlined in foil, numbers in foil.
+const HOLO = ['#FF6AD5', '#C774E8', '#8795E8', '#94D0FF', '#FFE29A'];
 function frame(H, body) {
-  const beamH = Math.min(H, 900);
+  const stops = HOLO.map((c, i) => `<stop offset="${i / (HOLO.length - 1)}" stop-color="${c}"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.navy2}"/><stop offset="0.5" stop-color="${C.navy}"/><stop offset="1" stop-color="#090D20"/></linearGradient>
- <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.13"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
- <radialGradient id="glow" cx="0.5" cy="1" r="0.75"><stop offset="0" stop-color="${C.gold}" stop-opacity="0.38"/><stop offset="1" stop-color="${C.gold}" stop-opacity="0"/></radialGradient>
- <linearGradient id="goldText" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE29A"/><stop offset="1" stop-color="${C.gold2}"/></linearGradient>
- <linearGradient id="rowFill" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.09"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.03"/></linearGradient>
+ <linearGradient id="holo" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient>
+ <linearGradient id="holoH" x1="0" y1="0" x2="1" y2="0">${stops}</linearGradient>
+ <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B1030"/><stop offset="1" stop-color="#0A0614"/></linearGradient>
+ <pattern id="shine" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="16" height="40" fill="#FFFFFF" opacity="0.05"/></pattern>
+ <linearGradient id="rowFill" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.08"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.03"/></linearGradient>
 </defs>
-<rect width="${W}" height="${H}" fill="url(#bg)"/>
-<polygon points="120,0 300,0 620,${beamH} 120,${beamH}" fill="url(#beam)"/>
-<polygon points="${W - 300},0 ${W - 120},0 ${W - 120},${beamH} ${W - 620},${beamH}" fill="url(#beam)"/>
-<rect x="0" y="${H - 420}" width="${W}" height="420" fill="url(#glow)"/>
+<rect width="${W}" height="${H}" fill="#0A0614"/>
+<rect x="18" y="18" width="${W - 36}" height="${H - 36}" rx="40" fill="url(#holo)"/>
+<rect x="34" y="34" width="${W - 68}" height="${H - 68}" rx="28" fill="url(#card)"/>
+<rect x="34" y="34" width="${W - 68}" height="${H - 68}" rx="28" fill="url(#shine)"/>
 ${body}</svg>`;
 }
 
-// Flask mark + wordmark, centered.
-const brand = y => [
-  `<g transform="translate(${W / 2 - 150} ${y - 30})"><path d="M10 0 h16 v12 l12 22 a5 5 0 0 1 -4.5 7.5 h-31 a5 5 0 0 1 -4.5 -7.5 l12 -22 z" fill="none" stroke="${C.gold}" stroke-width="3.2" stroke-linejoin="round"/><path d="M4 30 h28" stroke="${C.gold}" stroke-width="3.2"/></g>`,
-  t(W / 2 + 22, y + 4, 'THE SLIP LAB', { size: 40, font: TITLE, weight: 400, anchor: 'middle', spacing: 6 })
-].join('');
-
-// Gold-outlined parallelogram pill with text.
-function pill(cx, y, label, size = 26) {
-  const w = Math.min(W - 2 * P, wBody(up(label), size) + 4 * up(label).length + 70), h = size + 26;
-  return `<polygon points="${cx - w / 2 + 12},${y} ${cx + w / 2 + 12},${y} ${cx + w / 2 - 12},${y + h} ${cx - w / 2 - 12},${y + h}" fill="#0B1230" stroke="${C.gold}" stroke-width="3"/>` +
-    t(cx, y + h / 2 + size * 0.36, up(label), { size, weight: 700, fill: C.gold, anchor: 'middle', spacing: 4 });
+// Foil banner: flask + THE SLIP LAB on the left, the date line on the right.
+function banner(y, right) {
+  const ink = '#1B1030';
+  return `<rect x="${P}" y="${y}" width="${W - 2 * P}" height="92" rx="18" fill="url(#holoH)"/>` +
+    `<g transform="translate(${P + 26} ${y + 24})"><path d="M10 0 h16 v12 l12 22 a5 5 0 0 1 -4.5 7.5 h-31 a5 5 0 0 1 -4.5 -7.5 l12 -22 z" fill="none" stroke="${ink}" stroke-width="3.6" stroke-linejoin="round"/><path d="M4 30 h28" stroke="${ink}" stroke-width="3.6"/></g>` +
+    t(P + 80, y + 62, 'THE SLIP LAB', { size: 46, font: TITLE, weight: 400, fill: ink, spacing: 5 }) +
+    (right ? t(W - P - 26, y + 60, fitW(up(right), 34, W - 2 * P - 400, wTitle), { size: 34, font: TITLE, weight: 400, fill: ink, anchor: 'end', spacing: 2 }) : '');
 }
 
-// Header: brand, big title (or a huge sport word with the title as a gold
-// banner under it), date pill. Returns the SVG and the next y.
+// Header: foil banner (date on it), big foil title (or a huge sport word with
+// the title under it as a caption). Returns the SVG and the next y.
 function header(image, { big } = {}) {
-  const parts = [brand(P + 34)];
-  let y = P + 70;
+  const parts = [banner(P, image.subtitle)];
+  let y = P + 92 + 20;
   if (big) {
-    parts.push(t(W / 2, y + 150, big, { size: 190, font: TITLE, weight: 400, fill: 'url(#goldText)', anchor: 'middle', spacing: 4 }));
-    y += 186;
-    parts.push(t(W / 2, y + 30, fitW(up(image.title), 34, W - 2 * P), { size: 34, weight: 800, fill: C.gold, anchor: 'middle', spacing: 9 }));
-    y += 56;
+    parts.push(t(W / 2, y + 160, big, { size: 190, font: TITLE, weight: 400, fill: 'url(#holoH)', anchor: 'middle', spacing: 4 }));
+    y += 190;
+    parts.push(t(W / 2, y + 30, fitW(up(image.title), 34, W - 2 * P), { size: 34, weight: 800, fill: C.ink2, anchor: 'middle', spacing: 8 }));
+    y += 50;
   } else {
-    for (const line of wrapW(up(image.title), 92, W - 2 * P, 2, wTitle)) { parts.push(t(W / 2, y + 92, line, { size: 92, font: TITLE, weight: 400, anchor: 'middle', spacing: 2 })); y += 92; }
-    y += 18;
+    for (const line of wrapW(up(image.title), 96, W - 2 * P, 2, wTitle)) { parts.push(t(W / 2, y + 96, line, { size: 96, font: TITLE, weight: 400, fill: 'url(#holoH)', anchor: 'middle', spacing: 3 })); y += 96; }
+    if (image.caption) { parts.push(t(W / 2, y + 40, fitW(up(image.caption), 24, W - 2 * P), { size: 24, weight: 700, fill: C.ink2, anchor: 'middle', spacing: 4 })); y += 44; }
+    y += 10;
   }
-  if (image.subtitle) { parts.push(pill(W / 2, y, image.subtitle)); y += 76; }
-  return { svg: parts.join(''), y: y + 18 };
+  return { svg: parts.join(''), y: y + 24 };
 }
 
 function footer(H, note) {
   const parts = [];
-  wrapW(note, 22, W - 2 * P, 2).forEach((line, i, all) => parts.push(t(W / 2, H - 64 - (all.length - i) * 28, line, { size: 22, weight: 500, fill: C.ink3, anchor: 'middle' })));
-  parts.push(`<rect x="${W / 2 - 150}" y="${H - 58}" width="300" height="2" fill="${C.gold}" opacity="0.6"/>`);
-  parts.push(t(W / 2, H - 24, 'thesliplab.com', { size: 26, weight: 700, fill: C.gold, anchor: 'middle', spacing: 5 }));
+  wrapW(note, 22, W - 2 * P, 2).forEach((line, i, all) => parts.push(t(W / 2, H - 78 - (all.length - i) * 28, line, { size: 22, weight: 500, fill: C.ink2, anchor: 'middle' })));
+  parts.push(t(W / 2, H - 50, 'thesliplab.com', { size: 38, font: TITLE, weight: 400, fill: 'url(#holoH)', anchor: 'middle', spacing: 6 }));
   return parts.join('');
 }
-const footerH = note => 70 + 28 * wrapW(note, 22, W - 2 * P, 2).length + 16;
+const footerH = note => 92 + 28 * wrapW(note, 22, W - 2 * P, 2).length + 16;
 
 // A team chip: rounded square in the team's color with its abbreviation.
 function chip(x, y, size, sport, team) {
@@ -123,15 +122,14 @@ function mark(cx, cy, result) {
 
 // One bar: [mark] [chip] NAME / meta ............ VALUE(S) / sub
 function bar(y, h, { name, meta, note, value, sub, values, team, sport, result, valueColor = C.gold }) {
-  const parts = [`<rect x="${P}" y="${y}" width="${W - 2 * P}" height="${h}" rx="18" fill="url(#rowFill)" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>`];
+  const parts = [`<rect x="${P}" y="${y}" width="${W - 2 * P}" height="${h}" rx="18" fill="url(#rowFill)" stroke="url(#holo)" stroke-width="2.5"/>`];
   const c = team && teamColor(sport, team);
-  parts.push(`<rect x="${P}" y="${y + 14}" width="6" height="${h - 28}" rx="3" fill="${c ? c.fill : C.gold}"/>`);
   let x = P + 26;
   if (result !== undefined) { parts.push(mark(x + 20, y + (note ? 48 : h / 2), result)); x += 56; }
-  if (c) { parts.push(chip(x, y + (note ? 16 : (h - 64) / 2), 64, sport, team)); x += 82; }
+  if (c) { parts.push(chip(x, y + (note ? 16 : (h - 72) / 2), 72, sport, team)); x += 92; }
   const cols = (values || (value !== undefined ? [value] : [])).map(v => String(v ?? '—'));
   const right = W - P - 28, colW = cols.length > 1 ? 150 : 0;
-  const valuesW = cols.length ? (cols.length - 1) * colW + wTitle(cols[0], 60) + 16 : 0;
+  const valuesW = cols.length ? (cols.length - 1) * colW + wTitle(cols[0], 72) + 16 : 0;
   const nameMax = right - x - valuesW - 10;
   const top = note ? y + 46 : y + h / 2 + (meta ? -2 : 13);
   parts.push(t(x, top, fitW(up(name), 38, nameMax), { size: 38, weight: 800 }));
@@ -139,7 +137,7 @@ function bar(y, h, { name, meta, note, value, sub, values, team, sport, result, 
   if (note) wrapW(note, 24, W - 2 * P - (x - P) - 30, 2).forEach((line, i) => parts.push(t(x, top + 70 + i * 30, line, { size: 24, weight: 500, fill: C.ink2 })));
   cols.forEach((v, i) => {
     const vx = right - (cols.length - 1 - i) * colW, first = i === 0;
-    parts.push(t(vx, note ? y + 64 : y + h / 2 + (sub ? 10 : 21), v, { size: first ? 60 : 46, font: TITLE, weight: 400, fill: first ? valueColor : C.ink, anchor: 'end', spacing: 1 }));
+    parts.push(t(vx, note ? y + 68 : y + h / 2 + (sub ? 12 : 25), v, { size: first ? 72 : 46, font: TITLE, weight: 400, fill: first ? valueColor : C.ink, anchor: 'end', spacing: 1 }));
   });
   if (sub) parts.push(t(right, y + h / 2 + 40, up(sub), { size: 20, weight: 700, fill: C.ink3, anchor: 'end', spacing: 1.5 }));
   return parts.join('');
@@ -243,12 +241,12 @@ export function ticketSvg(image) {
     y += 124;
   }
   y += 8;
-  parts.push(`<rect x="${P}" y="${y}" width="${W - 2 * P}" height="160" rx="18" fill="#1A1608" stroke="${C.gold}" stroke-width="3"/>`,
+  parts.push(`<rect x="${P}" y="${y}" width="${W - 2 * P}" height="160" rx="18" fill="#140C24" stroke="url(#holo)" stroke-width="3"/>`,
     t(P + 32, y + 44, `BEST BOOK · ${legs.length} LEGS`, { size: 22, weight: 700, fill: C.ink3, spacing: 3 }),
     t(P + 32, y + 100, fitW(up(image.book), 56, 460, wTitle), { size: 56, font: TITLE, weight: 400, spacing: 2 }),
     t(P + 32, y + 138, image.payout, { size: 30, weight: 700, fill: C.ink2 }),
     t(W - P - 32, y + 44, 'COMBINED ODDS', { size: 22, weight: 700, fill: C.ink3, anchor: 'end', spacing: 3 }),
-    t(W - P - 32, y + 132, image.odds, { size: 100, font: TITLE, weight: 400, fill: 'url(#goldText)', anchor: 'end', spacing: 2 }));
+    t(W - P - 32, y + 132, image.odds, { size: 100, font: TITLE, weight: 400, fill: 'url(#holoH)', anchor: 'end', spacing: 2 }));
   y += 184;
   if (image.legs.some(l => l.pct)) { parts.push(t(W / 2, y + 10, 'LONG SHOT, SMALL STAKE.', { size: 26, weight: 800, fill: C.ink2, anchor: 'middle', spacing: 4 })); y += 30; }
   const H = y + 10 + footerH(image.footer);
