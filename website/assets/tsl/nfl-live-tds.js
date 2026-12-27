@@ -77,7 +77,7 @@ function render() {
   $('feed').replaceChildren(...(list.length ? list.map(td => el('li', { class: 'tsl-ltd-item' }, [
     card(td, !firstLoad && !state.seen.has(td.id)),
     el('div', { class: 'tsl-ltd-actions' }, [
-      el('button', { class: 'tsl-btn tsl-btn--primary', type: 'button', 'data-focus': td.id, text: 'Screenshot' }),
+      el('button', { class: 'tsl-btn tsl-btn--primary', type: 'button', 'data-focus': td.id, text: 'Image' }),
       el('button', { class: 'tsl-btn', type: 'button', 'data-copy': td.id, text: 'Copy post text' })
     ])
   ])) : [el('li', { class: 'tsl-card' }, el('p', { class: 'tsl-text', text: feed.games.some(g => g.state !== 'pre') ? 'No touchdowns yet.' : 'No games have kicked off yet this week. Touchdowns show up here the moment they’re scored.' }))]));
@@ -103,17 +103,106 @@ async function load() {
   }
 }
 
+
+// ------------------------------------------------------------ savable image
+// The Screenshot button draws the card as a 1200×675 PNG (X's 16:9 size), so it
+// can be right-clicked and saved, or downloaded, instead of screenshotted.
+const W = 1200, H = 675;
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function fitText(ctx, text, maxWidth, size, weight, family) {
+  let s = size;
+  do { ctx.font = `${weight} ${s}px ${family}`; s -= 2; } while (ctx.measureText(text).width > maxWidth && s > 28);
+}
+export async function cardImage(td, doc = document) {
+  await doc.fonts?.ready;
+  const canvas = doc.createElement('canvas');
+  canvas.width = W * 2; canvas.height = H * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+  const team = td.color?.fill || '#151A26', teamInk = td.color?.ink || '#FFFFFF';
+  const DISPLAY = "'Space Grotesk', Inter, system-ui, sans-serif", BODY = "Inter, system-ui, sans-serif";
+  // background
+  const bg = ctx.createLinearGradient(0, 0, W * 0.4, H); bg.addColorStop(0, '#10141F'); bg.addColorStop(1, '#070A12');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W, 0, 0, W, 0, W * 0.75); glow.addColorStop(0, team); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.75; ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+  ctx.save(); ctx.globalAlpha = 0.035; ctx.fillStyle = '#FFFFFF';
+  for (let x = -H; x < W + H; x += 72) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + 36, H); ctx.lineTo(x + 36 + H * 0.7, 0); ctx.lineTo(x + H * 0.7, 0); ctx.fill(); }
+  ctx.restore();
+  ctx.fillStyle = team; ctx.fillRect(0, 0, 18, H);
+  const L = 70, R = W - 60;
+  // top row: team chip, TOUCHDOWN, quarter and clock
+  ctx.font = `700 30px ${DISPLAY}`; ctx.letterSpacing = '2px';
+  const chipW = ctx.measureText(td.team).width + 32;
+  roundRect(ctx, L, 46, chipW, 50, 10); ctx.fillStyle = team; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = teamInk; ctx.textBaseline = 'middle'; ctx.fillText(td.team, L + 16, 72);
+  ctx.letterSpacing = '6px'; ctx.fillStyle = '#FFE29A'; ctx.font = `700 30px ${DISPLAY}`;
+  ctx.fillText(td.tdInGame > 1 ? `TOUCHDOWN #${td.tdInGame}` : 'TOUCHDOWN', L + chipW + 22, 72);
+  ctx.letterSpacing = '2px'; ctx.fillStyle = '#C9D0DF'; ctx.textAlign = 'right'; ctx.font = `700 28px ${DISPLAY}`;
+  ctx.fillText(td.when, R, 72); ctx.textAlign = 'left';
+  // name and play
+  ctx.letterSpacing = '0px'; ctx.fillStyle = '#FFFFFF';
+  const name = td.scorer.name.toUpperCase();
+  fitText(ctx, name, R - L, 96, 700, DISPLAY); ctx.textBaseline = 'alphabetic'; ctx.fillText(name, L, 205);
+  ctx.font = `600 34px ${BODY}`; ctx.fillStyle = '#E6EAF3';
+  ctx.fillText(`${td.play[0].toUpperCase()}${td.play.slice(1)} · ${td.label}`, L, 258);
+  // score
+  const s = td.score, homeScored = td.team === s.home;
+  roundRect(ctx, L, 292, R - L, 116, 18); ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 34px ${DISPLAY}`; ctx.fillStyle = '#C9D0DF'; ctx.fillText(s.away, L + 30, 352);
+  const awayW = ctx.measureText(s.away).width;
+  ctx.font = `700 72px ${DISPLAY}`; ctx.fillStyle = homeScored ? '#FFFFFF' : '#FFE29A'; ctx.fillText(String(s.awayScore), L + 50 + awayW, 352);
+  ctx.textAlign = 'right';
+  ctx.font = `700 34px ${DISPLAY}`; ctx.fillStyle = '#C9D0DF'; ctx.fillText(s.home, R - 30, 352);
+  const homeW = ctx.measureText(s.home).width;
+  ctx.font = `700 72px ${DISPLAY}`; ctx.fillStyle = homeScored ? '#FFE29A' : '#FFFFFF'; ctx.fillText(String(s.homeScore), R - 50 - homeW, 352);
+  ctx.textAlign = 'center'; ctx.font = `700 40px ${DISPLAY}`; ctx.fillStyle = '#A9B3C9'; ctx.fillText('–', W / 2, 352); ctx.textAlign = 'left';
+  // facts
+  const facts = [['HIS GAME', td.gameLine], ['SEASON', td.seasonText], ['BEFORE KICKOFF', boardText(td)]].filter(([, v]) => v);
+  const gap = 16, fw = (R - L - gap * (facts.length - 1)) / Math.max(facts.length, 1);
+  facts.forEach(([label, value], i) => {
+    const x = L + i * (fw + gap);
+    roundRect(ctx, x, 432, fw, 112, 14); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
+    ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '3px'; ctx.font = `600 18px ${BODY}`; ctx.fillStyle = '#A9B3C9'; ctx.fillText(label, x + 20, 470);
+    ctx.letterSpacing = '0px'; ctx.fillStyle = label === 'BEFORE KICKOFF' ? '#FFE29A' : '#FFFFFF';
+    fitText(ctx, value, fw - 40, 32, 700, DISPLAY); ctx.fillText(value, x + 20, 516);
+  });
+  // footer
+  ctx.letterSpacing = '5px'; ctx.font = `700 24px ${DISPLAY}`; ctx.fillStyle = '#FFFFFF'; ctx.textBaseline = 'middle';
+  ctx.fillText('🧪 THE SLIP LAB', L, 610);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#A9B3C9'; ctx.fillText('THESLIPLAB.COM', R, 610); ctx.textAlign = 'left';
+  ctx.letterSpacing = '0px';
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+}
+export const imageName = td => `${td.scorer.name.replace(/[^A-Za-z0-9]+/g, '-')}-TD-${td.team}.png`;
+
 const findTd = id => state.feed?.touchdowns.find(t => t.id === id);
 async function copy(td, button) {
   try { await navigator.clipboard.writeText(xPostText(td)); if (button) { const t = button.textContent; button.textContent = 'Copied'; setTimeout(() => { button.textContent = t; }, 1500); } }
   catch { prompt('Copy the post text:', xPostText(td)); }
 }
-function openFocus(id) {
+async function openFocus(id) {
   const td = findTd(id); if (!td) return;
   state.focusId = id;
-  $('focusStage').replaceChildren(card(td, false));
+  $('focusStage').replaceChildren(el('p', { class: 'tsl-ltd-focus__hint', text: 'Drawing the image…' }));
   $('focus').hidden = false;
   $('focusClose').focus();
+  try {
+    const blob = await cardImage(td);
+    if (state.focusId !== id) return;
+    if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
+    state.imageUrl = URL.createObjectURL(blob);
+    $('focusStage').replaceChildren(
+      el('img', { class: 'tsl-ltd-focus__img', src: state.imageUrl, alt: `${td.scorer.name} touchdown card`, width: '1200', height: '675' }),
+      el('p', { class: 'tsl-ltd-focus__hint', text: 'Right-click the image and choose “Save Image As…”, or download it.' }));
+    const dl = $('focusDownload'); dl.href = state.imageUrl; dl.download = imageName(td); dl.hidden = false;
+  } catch {
+    $('focusStage').replaceChildren(card(td, false));
+    $('focusDownload').hidden = true;
+  }
 }
 function closeFocus() { $('focus').hidden = true; state.focusId = null; }
 
