@@ -41,6 +41,7 @@ test('live TD feed: play, score after it, his game so far, season count and our 
   assert.match(text, /TOUCHDOWN KC/);
   assert.match(text, /Travis Kelce: 38-yd catch from Patrick Mahomes \(TD #2 today\)/);
   assert.match(text, /We had him at 38% to score before kickoff/);
+  assert.match(text, /thesliplab\.com\/nfl\.html/);
   assert.ok([...text].length <= 280);
   assert.doesNotMatch(text, /\b(lock|edge|value|guarantee)/i);
   assert.equal(boardText(latest), '38% · No. 2 in game');
