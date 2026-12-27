@@ -6,7 +6,7 @@
 //
 // Everything here is pure (no network); /api/pickem does the reading and saving.
 import { easternDate, easternTime } from './free-picks.mjs';
-import { chanceOver } from './nba-prop-chance.mjs';
+import { chanceOver, calibratedOver, NBA_CHANCE_WEIGHT } from './nba-prop-chance.mjs';
 
 export const MAX_QUESTIONS = 5;
 export const PRIZE_CENTS = 500;
@@ -29,8 +29,8 @@ function nbaQuestions(page, now) {
     if (!open.has(String(p.gameId)) || p.injury) continue;
     for (const [stat, d] of Object.entries(NBA_DISPERSION)) {
       const line = num(p.stats?.[stat]?.line), proj = num(p.stats?.[stat]?.projection);
-      if (line === null || proj === null) continue;
-      const over = chanceOver(line, proj, d), side = over >= 0.5 ? 'over' : 'under', chance = side === 'over' ? over : 1 - over;
+      if (line === null || proj === null || NBA_CHANCE_WEIGHT[stat] === 0) continue;
+      const over = calibratedOver(stat, chanceOver(line, proj, d)), side = over >= 0.5 ? 'over' : 'under', chance = side === 'over' ? over : 1 - over;
       out.push({
         id: `nba:${page.date}:${p.id}:${stat}`, sport: 'NBA', kind: 'nba_prop', start: open.get(String(p.gameId)).start,
         prompt: `${p.name}: over or under ${line} ${STAT_WORD[stat]}?`, matchup: `${p.team} vs ${p.opponent}`,

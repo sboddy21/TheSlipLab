@@ -2,7 +2,7 @@
 // that all of them hit. Used by /api/slip-legs (which legs are on offer) and by
 // the page (the math), so both agree.
 import { easternDate, easternTime } from './free-picks.mjs';
-import { chanceOver } from './nba-prop-chance.mjs';
+import { chanceOver, calibratedOver, NBA_CHANCE_WEIGHT } from './nba-prop-chance.mjs';
 
 export const MAX_LEGS = 10;
 export const FREE_PER_SPORT = 3;
@@ -20,8 +20,8 @@ function nbaLegs(page, now) {
     if (!open.has(String(p.gameId)) || p.injury) continue;
     for (const [stat, d] of Object.entries(NBA_DISPERSION)) {
       const line = num(p.stats?.[stat]?.line), proj = num(p.stats?.[stat]?.projection);
-      if (line === null || proj === null) continue;
-      const over = chanceOver(line, proj, d);
+      if (line === null || proj === null || NBA_CHANCE_WEIGHT[stat] === 0) continue; // no skill yet: no leg
+      const over = calibratedOver(stat, chanceOver(line, proj, d)); // shown chances, pulled toward 50%
       out.push({ id: `nba:${p.id}:${stat}`, sport: 'NBA', title: `${p.name} ${stat}`, matchup: `${p.team} vs ${p.opponent}`, game: `nba:${p.gameId}`, start: open.get(String(p.gameId)).start,
         grade: { kind: 'nba_prop', date: page.date, gameId: String(p.gameId), playerId: String(p.id), stat, line },
         sides: [{ value: 'over', label: `Over ${line}`, chance: r3(over) }, { value: 'under', label: `Under ${line}`, chance: r3(1 - over) }] });

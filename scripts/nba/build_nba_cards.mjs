@@ -9,7 +9,7 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { aggregate, positionDefense, ZONES, ZONE_NAMES } from './shot_zones.mjs';
-import { chanceOver } from '../../website/lib/nba-prop-chance.mjs';
+import { chanceOver, calibratedOver, NBA_CHANCE_WEIGHT } from '../../website/lib/nba-prop-chance.mjs';
 import { half } from '../../website/lib/player-number.mjs';
 
 export const STAT_FIELD = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'fg3' };
@@ -198,7 +198,9 @@ export function buildCards({ page, history, availability, shots, now = Date.now(
       const f = STAT_FIELD[stat];
       const last10 = games.slice(0, 10).reverse().map(g => ({ d: g.d, opp: g.opp, home: g.home, v: g[f] }));
       const venue = games.filter(g => g.home === p.home);
-      const chance = s.line != null && DISPERSION[stat] && s.projection != null ? chanceOver(s.line, s.projection, DISPERSION[stat]) : null;
+      // Shown chance: pulled toward 50% by how well this stat's chances have held up
+      // (website/lib/nba-prop-chance.mjs). None for a stat with no skill yet.
+      const chance = s.line != null && DISPERSION[stat] && NBA_CHANCE_WEIGHT[stat] !== 0 && s.projection != null ? calibratedOver(stat, chanceOver(s.line, s.projection, DISPERSION[stat])) : null;
       stats[stat] = {
         projection: s.projection, line: s.line,
         chance: chance === null ? null : { side: chance >= 0.5 ? 'over' : 'under', pct: Math.round(Math.max(chance, 1 - chance) * 100) },

@@ -98,16 +98,18 @@ test('what if he sits: teammates with him and without him, context only', () => 
   assert.match(out.text, /^Anthony Davis is OUT\./);
 });
 
-test('lotto tickets: every leg at one book, combined odds multiplied, numbered, two a day', () => {
+test('lotto tickets: rebounds legs only (Dec 27), every leg at one book, combined odds multiplied, numbered', () => {
   const now = at('2026-12-20T17:00:00Z');
-  const [one, two] = S.nbaParlays(cards, page, lines, { posts: [{ id: 'old', kind: 'parlay', date: '2026-12-19' }] }, now);
-  check(one); check(two);
-  assert.equal(one.number, 2); assert.equal(two.number, 3);
+  const tickets = S.nbaParlays(cards, page, lines, { posts: [{ id: 'old', kind: 'parlay', date: '2026-12-19' }] }, now);
+  assert.equal(tickets.length, 1, 'no mixed ticket while only rebounds are posted');
+  const [one] = tickets;
+  check(one);
+  assert.equal(one.number, 2);
+  assert.ok(one.legs.every(l => l.stat === 'rebounds'));
   assert.ok(one.legs.length >= 4 && one.legs.length <= 6);
   const book = one.book, decimal = one.legs.reduce((d, l) => d * lineRows.find(r => r.playerId === l.playerId && r.market === l.stat && r.book === book)[`${l.side}DecimalOdds`], 1);
   assert.equal(one.american, Math.round((decimal - 1) * 100));
   assert.ok(new Set(one.legs.map(l => l.stat)).size === 1, 'ticket 1 is one stat');
-  assert.ok(!two.legs.some(l => one.legs.some(m => m.playerId === l.playerId)), 'ticket 2 uses other players');
   assert.match(one.text, /Best book: \w+\nOdds: \+\d+\n\$10 to \$[\d,]+\n\nLotto ticket #2\. Long shot, small stake\.$/);
   assert.deepEqual(S.nbaParlays(cards, page, lines, { posts: [] }, at('2026-12-20T19:50:00Z')), [], 'too close to tip');
 });
@@ -194,12 +196,12 @@ function standoutCards(pct = 80, reasons = [{ title: 'Over in 8 of his last 10',
   return { ...cards, players: cards.players.map(p => !picked.has(p.id) ? p : { ...p, stats: { ...p.stats, rebounds: { ...p.stats.rebounds, chance: { side: 'over', pct }, case: { over: reasons, under: [] } } } }) };
 }
 
-test('standout plays: 74%+ with a reason and a fair price, best first, 5 NBA a day, Discord only', () => {
+test('standout plays: 58%+ calibrated, rebounds only, with a reason and a fair price, best first, 5 NBA a day, Discord only', () => {
   const now = at('2026-12-20T17:00:00Z');
   const plays = S.standouts({ cards: standoutCards(), page, lines, ledger: { posts: [] }, now });
   assert.equal(plays.length, 5, 'capped at 5 a day');
   for (const p of plays) { check(p); assert.equal(p.kind, 'standout'); assert.match(p.text, /^⭐ Standout play\n\n.+ Over \d+\.5 rebounds \(BetMGM -100\)\nOur chance: 80%\n\nWhy: He's cleared it/); }
-  assert.equal(S.standouts({ cards: standoutCards(73), page, lines, ledger: { posts: [] }, now }).length, 0, 'under 74%');
+  assert.equal(S.standouts({ cards: standoutCards(57), page, lines, ledger: { posts: [] }, now }).length, 0, 'under 58%');
   assert.equal(S.standouts({ cards: standoutCards(80, []), page, lines, ledger: { posts: [] }, now }).length, 0, 'no reason on the card');
   const short = { ...lines, lines: lines.lines.map(l => ({ ...l, overOdds: -250, overDecimalOdds: 1.4 })) };
   assert.equal(S.standouts({ cards: standoutCards(), page, lines: short, ledger: { posts: [] }, now }).length, 0, 'price shorter than -200');

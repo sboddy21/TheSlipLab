@@ -58,7 +58,10 @@ test('NBA props: chance-based picks, no points props, labeled not yet proven', (
   for (const p of picks) {
     const over = M.chanceOver(p.line, p.projection, M.NBA_PROP_MODEL.dispersion[p.stat]);
     assert.equal(p.side, over >= 0.5 ? 'over' : 'under');
-    assert.ok(p.chance / 100 >= M.NBA_PROP_MODEL.threshold[p.stat] - 0.005);
+    assert.ok(Math.max(over, 1 - over) >= M.NBA_PROP_MODEL.threshold[p.stat] - 0.005, 'the bar is the raw chance');
+    assert.equal(p.stat, 'rebounds', 'assists and threes paused (Dec 27)');
+    const shown = 0.5 + 0.45 * (Math.max(over, 1 - over) - 0.5);
+    assert.equal(p.chance, Math.round(shown * 100), 'the posted chance is the calibrated one');
   }
   const post = M.picksPost('NBA', picks, at('2026-12-20T19:30:00Z'));
   assert.match(post.messages[0], /Not yet proven/);

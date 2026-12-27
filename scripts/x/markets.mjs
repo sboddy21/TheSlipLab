@@ -12,6 +12,7 @@
 //     posted as lines only, because there is no team-score model for them.
 import { easternDate, easternParts } from './posts.mjs';
 import { half } from '../../website/lib/player-number.mjs';
+import { calibratedOver, NBA_POSTING } from '../../website/lib/nba-prop-chance.mjs';
 
 export const SPORTS = {
   NBA: { label: 'NBA', emoji: '🏀', path: 'basketball/nba', query: 'limit=100' },
@@ -124,6 +125,9 @@ export function chanceOver(line, mean, d) {
   return Math.min(1, Math.max(0, 1 - cdf));
 }
 
+// Dec 27 2026: only stats in NBA_POSTING are picked (rebounds; assists and threes
+// paused), and the chance posted is the calibrated one. The bar is still the raw
+// chance above, as tested.
 export function nbaProps(page, now, limit = 10) {
   if (page?.sport !== 'NBA' || page.date !== easternDate(now) || !(now - Date.parse(page.projectionsAt || page.generatedAt) <= 3 * HOUR)) return [];
   const open = new Map((page.games || []).filter(g => Date.parse(g.start) > now).map(g => [String(g.id), g]));
@@ -131,12 +135,13 @@ export function nbaProps(page, now, limit = 10) {
   for (const p of page.players || []) {
     if (!open.has(String(p.gameId)) || p.injury) continue;
     for (const [stat, d] of Object.entries(NBA_PROP_MODEL.dispersion)) {
+      if (!NBA_POSTING[stat]) continue;
       const s = p.stats?.[stat], proj = num(s?.projection), line = num(s?.line);
       if (proj === null || line === null) continue;
       const over = chanceOver(line, proj, d), side = over >= 0.5 ? 'over' : 'under', chance = side === 'over' ? over : 1 - over;
       if (chance < NBA_PROP_MODEL.threshold[stat]) continue;
       picks.push({ sport: 'NBA', market: `player_${stat}`, stat, player: p.name, playerId: String(p.id), team: p.team, opponent: p.opponent, model: NBA_PROP_MODEL.version,
-        gameId: String(p.gameId), kickoff: open.get(String(p.gameId)).start, date: page.date, side, line, projection: proj, chance: Math.round(chance * 100), strength: chance });
+        gameId: String(p.gameId), kickoff: open.get(String(p.gameId)).start, date: page.date, side, line, projection: proj, chance: Math.round(Math.max(calibratedOver(stat, over), 1 - calibratedOver(stat, over)) * 100), strength: chance });
     }
   }
   return picks.sort((a, b) => b.strength - a.strength).slice(0, limit);

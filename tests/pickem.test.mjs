@@ -29,8 +29,8 @@ test('questions come from games that have not started, mixed across sports', () 
   assert.deepEqual([...new Set(list.map(q => q.sport))], ['NFL', 'NBA', 'NHL', 'College basketball']);
   assert.ok(!list.some(q => q.prompt.includes('Started Already')));
   const nba = list.find(q => q.sport === 'NBA');
-  assert.equal(nba.prompt, 'Jalen Brunson: over or under 6.5 assists?');
-  assert.equal(nba.model.pick, 'over');
+  assert.equal(nba.prompt, 'Jalen Brunson: over or under 3.5 rebounds?', 'assists have no skill yet (Dec 27): no question');
+  assert.equal(nba.model.pick, 'under');
   assert.equal(list.filter(q => q.sport === 'NHL').length, 1, 'one goal question per game');
   const ncaam = list.filter(q => q.sport === 'College basketball');
   assert.match(ncaam[0].prompt, /Kansas at UNC/, 'closer games first');
@@ -65,7 +65,7 @@ test('grading from the site\'s own results', () => {
   const list = P.buildCandidates({ nbaPage, nhlBoard, tdai, ncaamBoard, now });
   const q = kind => list.find(x => x.kind === kind);
   const sources = {
-    nbaHistory: { snapshots: [{ date: '2026-12-24', playerId: '11', status: 'graded', actual: { assists: 9 } }] },
+    nbaHistory: { snapshots: [{ date: '2026-12-24', playerId: '11', status: 'graded', actual: { assists: 9, rebounds: 5 } }] },
     nhlResults: { snapshots: [{ gameId: 900, playerId: 1, status: 'graded', actual: { scored: 0 } }] },
     nflResults: { games: [{ gameId: 'n1', completed: true }], playerResults: [{ gameId: 'n1', playerId: '77', anytimeTouchdown: true }] },
     ncaamFinals: parseFinals({ events: [{ id: '402', status: { type: { completed: true, name: 'STATUS_FINAL' } }, competitions: [{ competitors: [{ homeAway: 'home', score: '70' }, { homeAway: 'away', score: '75' }] }] }] })

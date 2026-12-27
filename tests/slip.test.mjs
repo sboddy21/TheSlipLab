@@ -10,7 +10,7 @@ const nhlBoard = { sport: 'NHL', date: '2026-12-24', generatedAt: later(-0.5), g
   players: [1, 2, 3, 4, 5].map(i => ({ playerId: i, playerName: `Skater ${i}`, team: 'COL', opponent: 'VGK', gameId: i === 5 ? 901 : 900, goalProbability: 10 * i }))
 };
 const nbaPage = { sport: 'NBA', date: '2026-12-24', projectionsAt: later(-1), games: [{ id: 'g1', start: later(3) }],
-  players: [{ id: '11', name: 'Jalen Brunson', team: 'NYK', opponent: 'SAS', gameId: 'g1', stats: { assists: { line: 6.5, projection: 8.4 } } }] };
+  players: [{ id: '11', name: 'Jalen Brunson', team: 'NYK', opponent: 'SAS', gameId: 'g1', stats: { assists: { line: 6.5, projection: 8.4 }, rebounds: { line: 3.5, projection: 5.6 } } }] };
 
 test('legs: open games only, most likely first, top few for non-members', () => {
   const free = buildLegs({ nhlBoard, nbaPage, now });

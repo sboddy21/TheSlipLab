@@ -9,6 +9,7 @@
 import { easternDate, easternParts, inPregameWindow, shortDate, xLength } from './posts.mjs';
 import { posGroup } from '../nba/shot_zones.mjs';
 import { half } from '../../website/lib/player-number.mjs';
+import { NBA_POSTING } from '../../website/lib/nba-prop-chance.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const f1 = v => Number(v).toFixed(1);
@@ -79,7 +80,8 @@ const sideText = (side, line) => `${side === 'over' ? 'Over' : 'Under'} ${line}`
 // Morning sheet by stat: the board's strongest sides with the best price.
 // Points has no calibrated chance, so it ranks by the gap to the line.
 export const CHEAT_OPEN = 330 * MIN, CHEAT_CLOSE = 120 * MIN;
-const MIN_PCT = 58, MIN_GAP = 2.5;
+// Chances are calibrated (pulled toward 50%) since Dec 27, so the bar is 55%.
+const MIN_PCT = 55, MIN_GAP = 2.5;
 export function nbaCheatSheet(cards, page, lines, now) {
   const slate = nbaSlate(page, now);
   if (!slate || !inPregameWindow(slate.first, now, CHEAT_OPEN, CHEAT_CLOSE)) return null;
@@ -220,7 +222,9 @@ export function nbaSits(cards, page, now) {
 // one book, the book with the most legs and then the best payout, so the
 // ticket can actually be placed there. Numbered; graded next morning.
 export const PARLAY_WINDOWS = [{ open: 240 * MIN, close: 45 * MIN }, { open: 200 * MIN, close: 30 * MIN }];
-const LEG_PCT = 62, MIN_LEGS = 4, MAX_LEGS = 6;
+// Legs only from stats the bot posts (NBA_POSTING: rebounds since Dec 27), at a
+// calibrated 55%+.
+const LEG_PCT = 55, MIN_LEGS = 4, MAX_LEGS = 6;
 export function buildTicket(rows) {
   // Every book that prices each leg at our line.
   const books = new Set(rows.flatMap(r => r.prices.map(q => q.book)));
@@ -239,7 +243,7 @@ export function nbaParlays(cards, page, lines, ledger, now) {
   const slate = nbaSlate(page, now);
   if (!slate) return [];
   const index = priceIndex(lines);
-  const pool = nbaRows(cards, page, lines, now).filter(r => r.pct !== null && r.pct >= LEG_PCT)
+  const pool = nbaRows(cards, page, lines, now).filter(r => NBA_POSTING[r.stat] && r.pct !== null && r.pct >= LEG_PCT)
     .map(r => ({ ...r, prices: index.get(`${r.player.gameId}:${r.player.id}:${r.stat}:${r.line}`)?.[r.side] || [] }));
   const count = (ledger?.posts || []).filter(p => p.kind === 'parlay').length;
   const out = [];
@@ -248,7 +252,8 @@ export function nbaParlays(cards, page, lines, ledger, now) {
   const oneEach = rows => { const seen = new Set(); return rows.sort((a, b) => b.pct - a.pct).filter(r => !seen.has(r.player.id) && seen.add(r.player.id)); };
   const t1 = buildTicket(oneEach(byStat[0]?.rows || []));
   const used = new Set((t1?.legs || []).map(l => l.player.id));
-  const t2 = buildTicket(oneEach(pool.filter(r => !used.has(r.player.id))));
+  // A mixed ticket needs two stats that the bot posts.
+  const t2 = new Set(pool.map(r => r.stat)).size >= 2 ? buildTicket(oneEach(pool.filter(r => !used.has(r.player.id)))) : null;
   const already = new Set((ledger?.posts || []).filter(p => p.kind === 'parlay' && p.date === page.date).map(p => p.id));
   [[t1, `${STAT_LABEL[byStat[0]?.stat]} Parlay`], [t2, 'Mixed Parlay']].forEach(([t, theme], i) => {
     const w = PARLAY_WINDOWS[i], id = `nba-parlay:${page.date}:${i + 1}`;
@@ -367,19 +372,19 @@ export function nhlTopGoals(board, now) {
 // Single plays that stand out on tonight's board (owner, Dec 26 2026: "if the
 // bot sees something that looks really good, post it"), sent to Discord as
 // they show up. A standout is a side our numbers rate unusually high:
-//   NBA rebounds, assists, threes: our chance 74%+ at a book price no shorter
-//   than -200, with at least one reason on the scouting card for that side.
+//   NBA, stats the bot posts (rebounds since Dec 27): our calibrated chance 58%+
+//   (about a raw 68%) at a book price no shorter than -200, with at least one reason on the scouting card for that side.
 //   NHL: a 45%+ chance to score a goal.
 // At most 5 NBA and 2 NHL a day, best first, each until 30 minutes before its
 // game. Every one is graded the next morning, misses included.
-export const STANDOUT = { pct: 74, minDecimal: 1.5, nba: 5, nhl: 2, goal: 45, open: 360 * MIN, close: 30 * MIN };
+export const STANDOUT = { pct: 58, minDecimal: 1.5, nba: 5, nhl: 2, goal: 45, open: 360 * MIN, close: 30 * MIN };
 const reasonsFor = (cards, r) => cards.players.find(p => p.id === r.player.id)?.stats?.[r.stat]?.case?.[r.side] || [];
 export function standouts({ cards, page, lines, board, ledger, now }) {
   const out = [];
   const postedToday = date => (ledger?.posts || []).filter(p => p.kind === 'standout' && p.date === date);
   const live = start => { const t = Date.parse(start) - now; return t <= STANDOUT.open && t >= STANDOUT.close && easternParts(now).minutes >= 7.5 * 60; };
   if (page?.date) {
-    const rows = nbaRows(cards, page, lines, now).filter(r => r.pct !== null && r.pct >= STANDOUT.pct && r.best.decimal >= STANDOUT.minDecimal && live(r.start))
+    const rows = nbaRows(cards, page, lines, now).filter(r => NBA_POSTING[r.stat] && r.pct !== null && r.pct >= STANDOUT.pct && r.best.decimal >= STANDOUT.minDecimal && live(r.start))
       .map(r => ({ ...r, reasons: reasonsFor(cards, r) })).filter(r => r.reasons.length)
       .sort((a, b) => b.pct - a.pct);
     const room = STANDOUT.nba - postedToday(page.date).filter(p => p.sport === 'NBA').length;

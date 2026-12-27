@@ -55,6 +55,15 @@ export function bySide(rows, side) {
   return out;
 }
 
+export function fitWeight(rows) {
+  let xy = 0, xx = 0;
+  for (const r of rows) for (const [c, hit] of [[r.over, r.overHit], [1 - r.over, !r.overHit]]) {
+    if (c <= 0.5) continue;
+    xy += (c - 0.5) * ((hit ? 1 : 0) - 0.5); xx += (c - 0.5) ** 2;
+  }
+  return xx ? r3(Math.min(1, Math.max(0, xy / xx))) : null;
+}
+
 export function overUnderTest(history) {
   const rows = sideRows(history);
   const markets = {};
@@ -66,6 +75,9 @@ export function overUnderTest(history) {
       overRate: r3(rs.filter(r => r.overHit).length / (rs.length || 1)), // how often the over hit at all
       projAboveLine: r3(rs.filter(r => r.proj > r.line).length / (rs.length || 1)),
       wouldPost: { over: posted('over').length, under: posted('under').length },
+      // The weight for website/lib/nba-prop-chance.mjs: least squares of
+      // (hit - 50%) on (raw chance - 50%), both sides, kept between 0 and 1.
+      fit: fitWeight(rs),
       over: bySide(rs, 'over'), under: bySide(rs, 'under')
     };
   }
@@ -80,7 +92,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(new URL('nba-over-under.json', out), `${JSON.stringify(result, null, 1)}\n`);
   for (const [stat, m] of Object.entries(result.markets)) {
-    console.log(`${stat}: ${m.rows} graded with a line · over hit ${Math.round(m.overRate * 100)}% · would post ${m.wouldPost.over} overs / ${m.wouldPost.under} unders`);
+    console.log(`${stat}: ${m.rows} graded with a line · over hit ${Math.round(m.overRate * 100)}% · would post ${m.wouldPost.over} overs / ${m.wouldPost.under} unders · fitted weight ${m.fit}`);
     for (const side of ['over', 'under']) for (const b of m[side]) if (b.n) console.log(`  ${side} ${Math.round(b.from * 100)}-${Math.round(b.to * 100)}%: ${b.n} · hit ${Math.round(b.hitRate * 100)}% (model ${Math.round(b.modelChance * 100)}%) · return ${b.returnPerUnit ?? '—'}/unit on ${b.priced}`);
   }
 }

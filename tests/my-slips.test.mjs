@@ -7,14 +7,14 @@ const now = Date.parse('2026-12-24T16:00:00Z');
 const later = h => new Date(now + h * 3600e3).toISOString();
 const data = {
   nhlBoard: { sport: 'NHL', date: '2026-12-24', generatedAt: later(-0.5), games: [{ gameId: 900, state: 'FUT', startTimeUTC: later(3) }], players: [{ playerId: 1, playerName: 'Nathan MacKinnon', team: 'COL', opponent: 'VGK', gameId: 900, goalProbability: 44 }] },
-  nbaPage: { sport: 'NBA', date: '2026-12-24', projectionsAt: later(-1), games: [{ id: 'g1', start: later(2) }], players: [{ id: '11', name: 'Jalen Brunson', team: 'NYK', opponent: 'SAS', gameId: 'g1', stats: { assists: { line: 6.5, projection: 8.4 } } }] }
+  nbaPage: { sport: 'NBA', date: '2026-12-24', projectionsAt: later(-1), games: [{ id: 'g1', start: later(2) }], players: [{ id: '11', name: 'Jalen Brunson', team: 'NYK', opponent: 'SAS', gameId: 'g1', stats: { rebounds: { line: 6.5, projection: 8.4 } } }] }
 };
 
 test('slips are built only from legs on offer; grading keys never reach the browser', () => {
   const legs = buildLegs({ ...data, now });
   assert.ok(legs.every(l => l.grade));
   assert.equal(publicLeg(legs[0]).grade, undefined);
-  const slip = slipFromSelection([{ id: 'nhl:1:goal', side: 'yes' }, { id: 'nba:11:assists', side: 'over' }], legs);
+  const slip = slipFromSelection([{ id: 'nhl:1:goal', side: 'yes' }, { id: 'nba:11:rebounds', side: 'over' }], legs);
   assert.equal(slip.legs.length, 2);
   assert.ok(Math.abs(slip.chance - slip.legs[0].chance * slip.legs[1].chance) < 1e-9);
   assert.equal(slipFromSelection([{ id: 'nhl:1:goal', side: 'no' }], legs), null, 'no such side');
@@ -54,13 +54,13 @@ test('API: save a slip, then it is graded after the games', async () => {
     return reply({});
   };
   const reader = () => async file => ({
-    'nba_projection_history.json': { snapshots: [{ date: '2026-12-24', playerId: '11', status: 'graded', actual: { assists: 9 } }] },
+    'nba_projection_history.json': { snapshots: [{ date: '2026-12-24', playerId: '11', status: 'graded', actual: { rebounds: 9 } }] },
     'nhl_results.json': { snapshots: [{ gameId: 900, playerId: 1, status: 'graded', actual: { scored: 0 } }] }
   })[file] ?? null;
   const handler = createMySlipsHandler({ readerFactory: reader, fetcher, nowFn: () => clock, userFn: async () => ({ id: 'u1' }), memberFn: async () => false, legSources: async () => data });
   const call = async (method, body) => { const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; }, json(d) { this.body = d; return this; } }; await handler({ method, headers: {}, body }, res); return res; };
 
-  const saved = await call('POST', { legs: [{ id: 'nhl:1:goal', side: 'yes' }, { id: 'nba:11:assists', side: 'over' }] });
+  const saved = await call('POST', { legs: [{ id: 'nhl:1:goal', side: 'yes' }, { id: 'nba:11:rebounds', side: 'over' }] });
   assert.equal(saved.code, 200, JSON.stringify(saved.body));
   assert.equal(saved.body.saved.legs[0].grade, undefined);
   assert.equal(rows[0].legs[0].grade.kind, 'nhl_goal');
