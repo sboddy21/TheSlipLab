@@ -5,6 +5,7 @@ import * as shared from './board.js';
 import { half } from '../../lib/player-number.mjs';
 import { $, el, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
 import { svg, tile, section, lastTenChart, caseBox, zoneLegend, cardFrame, ordinal } from './scout.js';
+import { americanFromProbability } from '../cfb-edge.mjs';
 
 export const BOARD_MAX_AGE_MS = 75 * 60_000; // NFL refresh runs every 30 minutes in season
 export const PAGE_SIZE = 25;
@@ -85,7 +86,7 @@ export function viewRows(page, view) {
   }
   return page[view] || [];
 }
-const state = { page: null, live: null, report: null, view: 'touchdowns', gameId: 'all', query: '', showAll: false, loading: false, cards: null, cardId: null, cardMarket: null };
+const state = { page: null, live: null, report: null, view: 'touchdowns', gameId: 'all', query: '', showAll: false, loading: false, cards: null, cardId: null, cardMarket: null, ai: new Map(), open: new Set() };
 
 function table(rows) {
   const columns = COLUMNS[state.view];
@@ -101,15 +102,134 @@ function table(rows) {
   ]));
 }
 
+// ------------------------------------------------------- game details
+// Model winner, spread and total next to ESPN's line, why the model projects
+// that score, and the AI read (Dec 27 2026). Built by scripts/nfl/game_model.mjs.
+
+const signed = n => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
+const spreadNum = n => (Math.abs(n) < 0.05 ? 'PK' : signed(Math.round(n * 2) / 2));
+const whole = n => String(Math.round(n));
+const rate = n => (n >= 0 ? `+${dec(n)}` : `−${dec(Math.abs(n))}`);
+const pctText = p => `${Math.round(p * 100)}%`;
+const oddsText = p => { const v = americanFromProbability(p); return v == null ? null : (v > 0 ? `+${v}` : String(v).replace('-', '−')); };
+const mlText = v => (v == null ? null : v > 0 ? `+${v}` : String(v).replace('-', '−'));
+
+// The line as ESPN shows it, e.g. ["KC −3.5", "O/U 47.5"].
+export function lineText(game) {
+  const l = game.line;
+  if (!l) return [];
+  const spread = l.homeSpread == null ? null : l.homeSpread === 0 ? 'Pick ’em' : l.homeSpread < 0 ? `${game.home.abbreviation} ${spreadNum(l.homeSpread)}` : `${game.away.abbreviation} ${spreadNum(-l.homeSpread)}`;
+  return [spread, l.total != null ? `O/U ${l.total}` : null].filter(Boolean);
+}
+
+export function gameDetails(game) {
+  const p = game.projection;
+  if (!p) return null;
+  const home = game.home, away = game.away, line = game.line;
+  const fav = p.margin >= 0 ? home : away, dog = fav === home ? away : home;
+  const favChance = fav === home ? p.homeWinChance : 1 - p.homeWinChance;
+  const moneyline = { text: `${fav.abbreviation} ${pctText(favChance)} to win`, odds: `Model odds: ${fav.abbreviation} ${oddsText(favChance)} · ${dog.abbreviation} ${oddsText(1 - favChance)}`,
+    line: line?.homeMoneyline != null && line?.awayMoneyline != null ? `Line: ${home.abbreviation} ${mlText(line.homeMoneyline)} · ${away.abbreviation} ${mlText(line.awayMoneyline)}` : null };
+  const modelSpread = Math.abs(p.margin) < 0.5 ? 'Pick ’em' : `${fav.abbreviation} ${spreadNum(-Math.abs(p.margin))}`;
+  const spread = { model: modelSpread, line: lineText(game).find(t => !t.startsWith('O/U')) || null, side: null };
+  if (line?.homeSpread != null) {
+    const gap = p.margin + line.homeSpread;
+    spread.side = Math.abs(gap) < 0.5 ? 'Model matches the line' : gap > 0 ? `Model side: ${home.abbreviation} ${spreadNum(line.homeSpread)} (by ${dec(Math.abs(gap))})` : `Model side: ${away.abbreviation} ${spreadNum(-line.homeSpread)} (by ${dec(Math.abs(gap))})`;
+  }
+  const total = { model: whole(p.total), line: line?.total != null ? `O/U ${line.total}` : null, side: null };
+  if (line?.total != null) {
+    const gap = p.total - line.total;
+    total.side = Math.abs(gap) < 0.5 ? 'Model matches the line' : `Model side: ${gap > 0 ? 'Over' : 'Under'} ${line.total} (by ${dec(Math.abs(gap))})`;
+  }
+  const r = p.ratings;
+  const why = [`Projected ${away.abbreviation} ${whole(p.awayScore)}, ${home.abbreviation} ${whole(p.homeScore)}, with ${home.abbreviation} at home.`];
+  if (r) {
+    why.push(`${home.name}: offense ${rate(r.home.offense)}, defense ${rate(r.home.defense)} points a game against an average team.`);
+    why.push(`${away.name}: offense ${rate(r.away.offense)}, defense ${rate(r.away.defense)}.`);
+  }
+  if (game.weather && !game.indoor && (game.weather.windMph >= 15 || game.weather.rainChance >= 60)) why.push(`Weather the model doesn't use: ${weatherText(game.weather)}.`);
+  if (p.limited) why.push('One team has played few games, so this is less reliable.');
+  if (line?.homeSpread != null && line.homeSpread !== 0 && Math.sign(p.margin) !== Math.sign(-line.homeSpread)) why.push('The model and the line disagree on who should win.');
+  return { moneyline, spread, total, why };
+}
+
+export function testText(t) {
+  if (!t) return '';
+  const parts = [`This season, each week projected using only earlier games (${t.games} games), the model picked the winner ${t.modelWinnerRate}% of the time${t.lineWinnerRate != null ? `; the betting favorite won ${t.lineWinnerRate}%` : ''}. Its projected margin missed by ${t.typicalMarginMiss} points on average.`];
+  const rec = (r, what) => `${what}, the model's side went ${r.wins}–${r.losses} (${r.rate}%)`;
+  const sides = [t.spread && rec(t.spread, 'Against the spread'), t.total && rec(t.total, 'On totals')].filter(Boolean);
+  if (sides.length) parts.push(`${sides.join('. ')}. The line is hard to beat, so treat the spread and total as research.`);
+  else parts.push('ESPN didn’t keep enough past lines to grade the spread and total yet.');
+  return parts.join(' ');
+}
+
+const mini = (label, lines) => el('div', { class: 'tsl-card tsl-card--muted' }, [el('p', { class: 'tsl-label', text: label }), ...lines.filter(Boolean).map((t, i) => el('p', { class: i ? 'tsl-meta tsl-mt-1' : 'tsl-h3 tsl-mt-1', text: t }))]);
+
+function aiBlock(id) {
+  const read = state.ai.get(id);
+  if (!read) return [el('button', { class: 'tsl-btn', type: 'button', 'data-ai-game': id, text: 'AI says: get the matchup read' })];
+  if (read.loading) return [el('p', { class: 'tsl-meta', text: 'Writing the matchup read…' })];
+  if (read.error) return [el('p', { class: 'tsl-msg tsl-msg--error', text: read.error }), el('button', { class: 'tsl-btn', type: 'button', 'data-ai-game': id, text: 'Try again' })];
+  const a = read.data;
+  return [
+    el('p', { class: 'tsl-label', text: 'AI says' }),
+    el('p', { class: 'tsl-h3', text: a.headline }),
+    el('p', { class: 'tsl-text', text: a.overview }),
+    el('div', { class: 'tsl-grid' }, [mini('Moneyline', [a.moneyline]), mini('Spread', [a.spread]), mini('Total', [a.total])].map(card => { card.lastChild.className = 'tsl-text tsl-mt-1'; return card; })),
+    a.risks?.length ? el('div', {}, [el('p', { class: 'tsl-label', text: 'What could go wrong' }), el('ul', { class: 'tsl-stack tsl-text' }, a.risks.map(t => el('li', { text: t })))]) : null,
+    el('p', { class: 'tsl-fine', text: 'Written by AI from the model\'s numbers, the line and the weather. Research, not betting advice.' })
+  ];
+}
+
+function details(game, d) {
+  return el('details', { class: 'tsl-details', open: state.open.has(game.id), 'data-details': game.id }, [
+    el('summary', { text: 'Details: winner, spread, total' }),
+    el('div', { class: 'tsl-details__body' }, [
+      el('div', { class: 'tsl-grid' }, [
+        mini('Moneyline', [d.moneyline.text, d.moneyline.odds, d.moneyline.line]),
+        mini('Spread', [`Model: ${d.spread.model}`, d.spread.line ? `Line: ${d.spread.line}` : 'No line posted', d.spread.side]),
+        mini('Total', [`Model: ${d.total.model} points`, d.total.line ? `Line: ${d.total.line}` : 'No line posted', d.total.side])
+      ]),
+      el('div', {}, [el('p', { class: 'tsl-label', text: 'Why' }), el('ul', { class: 'tsl-stack tsl-text' }, d.why.map(t => el('li', { text: t })))]),
+      el('div', { class: 'tsl-stack', 'aria-live': 'polite' }, aiBlock(game.id))
+    ])
+  ]);
+}
+
+async function aiRead(id) {
+  state.open.add(id);
+  state.ai.set(id, { loading: true }); render();
+  try {
+    await window.TSLAccount?.ready;
+    const token = await window.TSLAccount?.accessToken();
+    if (!token) throw new Error('Sign in to use the AI read.');
+    const response = await fetch('/api/nfl-game-ai', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ gameId: id }), signal: AbortSignal.timeout(45_000) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'The AI read is unavailable right now.');
+    state.ai.set(id, { data });
+  } catch (error) {
+    state.ai.set(id, { error: error.name === 'TimeoutError' ? 'The AI read took too long. Try again.' : error.message });
+  }
+  render();
+}
+
 function gameCard(game, now) {
   const top = (state.page.touchdowns || []).filter(r => r.gameId === game.id).slice(0, 3);
   const weather = weatherText(game.weather);
+  const pre = gameState(game, now) === 'pre';
+  const d = pre ? gameDetails(game) : null;
+  const lines = lineText(game);
   return el('article', { class: 'tsl-card tsl-card--tight tsl-stack', id: `game-${game.id}` }, [
-    el('div', {}, [el('h3', { class: 'tsl-h3', text: `${game.away.name} at ${game.home.name}` }), el('p', { class: 'tsl-meta', text: gameStatus(game, now) })]),
-    gameState(game, now) === 'pre' ? el('dl', { class: 'tsl-kv' }, [
+    el('div', { class: 'tsl-game' }, [
+      el('div', { class: 'tsl-game__body' }, [el('h3', { class: 'tsl-h3', text: `${game.away.name} at ${game.home.name}` }), el('p', { class: 'tsl-meta', text: gameStatus(game, now) })]),
+      pre && lines.length ? el('p', { class: 'tsl-game__lines' }, lines.flatMap((line, i) => (i ? [el('br'), line] : [line]))) : null
+    ]),
+    pre && game.projection ? el('p', { class: 'tsl-text', text: `Projected: ${game.away.abbreviation} ${whole(game.projection.awayScore)}, ${game.home.abbreviation} ${whole(game.projection.homeScore)}` }) : null,
+    pre ? el('dl', { class: 'tsl-kv' }, [
       el('div', {}, [el('dt', { text: 'Weather' }), el('dd', { text: game.indoor ? 'Indoors' : weather || '—' })]),
       ...top.map(r => el('div', {}, [el('dt', { text: `${r.name} (${r.team})` }), el('dd', { text: `${Math.round(r.chance)}% to score` })]))
-    ]) : null
+    ]) : null,
+    d ? details(game, d) : null
   ]);
 }
 
@@ -233,7 +353,8 @@ function render() {
   else if (isGames) {
     const order = { in: 0, pre: 1, post: 2 };
     const sorted = [...games].sort((a, b) => order[gameState(a, now)] - order[gameState(b, now)] || Date.parse(a.kickoff) - Date.parse(b.kickoff));
-    list.replaceChildren(...(sorted.length ? sorted.map(game => gameCard(game, now)) : [empty('No games this week', 'Check back when the schedule is posted.')]));
+    const note = page.gameTest ? el('p', { class: 'tsl-fine', text: testText(page.gameTest) }) : null;
+    list.replaceChildren(...(sorted.length ? [note, ...sorted.map(game => gameCard(game, now))].filter(Boolean) : [empty('No games this week', 'Check back when the schedule is posted.')]));
   } else {
     const rows = rankRows(viewRows(page, state.view), games, { gameId: state.gameId, query: state.query, now });
     const more = !state.showAll && rows.length > PAGE_SIZE ? el('button', { class: 'tsl-btn', type: 'button', id: 'showAll', text: `Show all ${rows.length} players` }) : null;
@@ -283,8 +404,11 @@ function start() {
   }
   $('gameFilter').addEventListener('change', event => { state.gameId = event.target.value; state.showAll = false; render(); });
   $('search').addEventListener('input', event => { state.query = event.target.value; render(); });
+  $('boardList').addEventListener('toggle', event => { const id = event.target.dataset?.details; if (id) { if (event.target.open) state.open.add(id); else state.open.delete(id); } }, true);
   $('boardList').addEventListener('click', event => {
     if (event.target.id === 'showAll') { state.showAll = true; render(); }
+    const ai = event.target.closest('[data-ai-game]')?.dataset.aiGame;
+    if (ai) { aiRead(ai); return; }
     const id = event.target.closest('[data-player]')?.dataset.player;
     if (id) openCard(id, PROP_VIEWS.includes(state.view) ? state.view : state.view === 'receiving' ? 'receivingYards' : null);
   });

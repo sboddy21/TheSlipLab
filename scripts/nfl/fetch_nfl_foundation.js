@@ -3,6 +3,7 @@ import { isActiveRoster } from "./launch_safety.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import { currentScheduleWeek } from "./week_schedule.js";
+import { espnOdds } from "./game_model.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -69,6 +70,8 @@ function gameTeam(competitor = {}) {
   };
 }
 
+const finiteOrNull = value => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
+
 function normalizeGame(event = {}) {
   const competition = event.competitions?.[0] || {};
   const competitors = competition.competitors || [];
@@ -95,7 +98,10 @@ function normalizeGame(event = {}) {
     broadcasts: [...new Set(broadcasts)],
     neutralSite: Boolean(competition.neutralSite),
     homeTeam: gameTeam(home),
-    awayTeam: gameTeam(away)
+    awayTeam: gameTeam(away),
+    homeScore: finiteOrNull(home.score),
+    awayScore: finiteOrNull(away.score),
+    odds: espnOdds(competition.odds, home.team?.abbreviation, away.team?.abbreviation)
   };
 }
 

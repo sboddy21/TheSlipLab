@@ -4,6 +4,7 @@
 // per-game results used to grade them.
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { gameProjections } from './game_model.mjs';
 
 // Before week 9 the saved anytime-touchdown number was a 0-100 signal score,
 // not a probability, so grading the shown chance starts at week 9.
@@ -69,13 +70,19 @@ export function gradeReceiving(snapshots = [], games = []) {
 export function buildNflPage({ td, receiving, schedule, weather, results, history, props, now = Date.now() }) {
   const week = Number(td?.week);
   const weatherById = new Map((weather?.games || []).map(row => [String(row.gameId), row.forecast || null]));
-  const games = (schedule?.games || []).filter(game => Number(game.week) === week && Number(game.seasonType) === 2).map(game => {
+  const weekGames = (schedule?.games || []).filter(game => Number(game.week) === week && Number(game.seasonType) === 2);
+  // Model winner, spread and total next to ESPN's line (Dec 27 2026), and the season test.
+  const model = gameProjections(schedule, new Set(weekGames.map(g => String(g.gameId))), now);
+  const games = weekGames.map(game => {
     const forecast = weatherById.get(String(game.gameId));
+    const m = model.byId.get(String(game.gameId)) || {};
     return {
       id: String(game.gameId), kickoff: game.kickoffUTC, state: game.state, status: game.status, indoor: Boolean(game.indoor),
       away: { abbreviation: game.awayTeam?.abbreviation, name: game.awayTeam?.displayName },
       home: { abbreviation: game.homeTeam?.abbreviation, name: game.homeTeam?.displayName },
-      weather: game.indoor || !forecast ? null : { tempF: num(forecast.temperatureF), windMph: num(forecast.windMph), rainChance: num(forecast.precipitationProbability) }
+      weather: game.indoor || !forecast ? null : { tempF: num(forecast.temperatureF), windMph: num(forecast.windMph), rainChance: num(forecast.precipitationProbability) },
+      score: num(game.homeScore) !== null ? { home: num(game.homeScore), away: num(game.awayScore) } : null,
+      line: m.line || null, projection: m.projection || null
     };
   });
   const player = row => ({
@@ -84,7 +91,7 @@ export function buildNflPage({ td, receiving, schedule, weather, results, histor
   });
   const kickoffs = new Map(games.map(game => [game.id, game.kickoff]));
   return {
-    schemaVersion: 1, sport: 'NFL', season: schedule?.season, week,
+    schemaVersion: 1, sport: 'NFL', season: schedule?.season, week, gameTest: model.test, homeEdge: model.homeEdge,
     generatedAt: new Date(now).toISOString(),
     games,
     touchdowns: (td?.rows || []).filter(row => row.launchEligible && num(row.touchdownProbability) !== null).map(row => ({
