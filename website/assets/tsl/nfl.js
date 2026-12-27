@@ -3,6 +3,7 @@
 // /data/quality_report.json. Pure helpers are exported for tests.
 import * as shared from './board.js';
 import { half } from '../../lib/player-number.mjs';
+import { renderVulnerable } from './vulnerable.js';
 import { $, el, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
 import { svg, tile, section, lastTenChart, caseBox, zoneLegend, cardFrame, ordinal } from './scout.js';
 import { americanFromProbability } from '../cfb-edge.mjs';
@@ -348,6 +349,8 @@ function render() {
     ...upcoming.map(game => el('option', { value: game.id, text: `${game.away.abbreviation} at ${game.home.abbreviation} · ${dayTime(game.kickoff)}` })));
   $('gameFilter').value = state.gameId;
 
+  renderVulnerable($('vulnerable'), current && !isGames ? state.cards?.vulnerable : null, { now, sport: 'NFL', onPlayer: id => openCard(id) });
+
   const list = $('boardList');
   if (!current) list.replaceChildren();
   else if (isGames) {
@@ -386,7 +389,7 @@ async function load() {
   state.loading = true;
   try {
     state.page = await getJson('nfl_page.json');
-    if (state.cards) loadCards();
+    loadCards().then(render);
     $('boardSkeleton').hidden = true;
     render();
     const [live, report] = await Promise.all([getJson('nfl_workspace.json').catch(() => null), getJson('quality_report.json').catch(() => null)]);

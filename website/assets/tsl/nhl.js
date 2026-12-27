@@ -3,6 +3,7 @@
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import * as shared from './board.js';
 import { half } from '../../lib/player-number.mjs';
+import { renderVulnerable } from './vulnerable.js';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem } from './board.js';
 import { svg, tile, section, lastTenChart, caseBox, zoneLegend, cardFrame, ordinal as nth } from './scout.js';
 
@@ -142,6 +143,8 @@ function render() {
   $('leftOutNote').hidden = !leftOut.length;
   $('leftOutNote').textContent = leftOut.length ? `Left off (missed their team's last game): ${leftOut.map(p => `${p.playerName} (${p.team})`).join(', ')}.` : '';
 
+  renderVulnerable($('vulnerable'), current && !isGames ? state.cards?.vulnerable : null, { now, sport: 'NHL', onPlayer: id => openCard(id) });
+
   const list = $('boardList');
   if (!current) { list.replaceChildren(); return; }
   if (isGames) {
@@ -243,7 +246,7 @@ async function load() {
   state.loading = true;
   try {
     state.board = await getJson('nhl_board.json');
-    if (state.cards) loadCards();
+    loadCards().then(render);
     $('boardSkeleton').hidden = true;
     render();
     const [report, record] = await Promise.all([getJson('quality_report.json').catch(() => null), getJson('nhl_record.json').catch(() => null)]);

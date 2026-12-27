@@ -11,6 +11,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { aggregate, PASS_ZONES, RUN_GAPS } from './play_zones.mjs';
 import { half } from '../../website/lib/player-number.mjs';
+import { nflVulnerable, nflTeamDefense } from '../vulnerable.mjs';
 
 export const MARKETS = { passingYards: 'Passing yards', passingTds: 'Passing TDs', rushingYards: 'Rushing yards', receptions: 'Receptions', receivingYards: 'Receiving yards' };
 export const ZONE_NAMES = { shortLeft: 'short left', shortMiddle: 'short middle', shortRight: 'short right', deepLeft: 'deep left', deepMiddle: 'deep middle', deepRight: 'deep right' };
@@ -136,7 +137,8 @@ export function buildCards({ props, history, zones, now = Date.now() }) {
       usage: usage && Number.isFinite(usage.season) ? { label: usage.label, season: Math.round(usage.season * 100), last3: Math.round(usage.last3 * 100) } : null,
       pass, run, markets };
   }).filter(p => Object.keys(p.markets).length);
-  return { schemaVersion: 1, sport: 'NFL', week: props?.week ?? null, generatedAt: new Date(now).toISOString(), playGames: Object.keys(zones?.games || {}).length, players };
+  return { schemaVersion: 1, sport: 'NFL', week: props?.week ?? null, generatedAt: new Date(now).toISOString(), playGames: Object.keys(zones?.games || {}).length, players,
+    vulnerable: nflVulnerable((props?.rows || []).filter(r => Date.parse(r.kickoff) > now), zones ? nflTeamDefense(zones) : {}) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

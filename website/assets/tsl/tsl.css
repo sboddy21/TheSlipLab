@@ -445,3 +445,11 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
 .tsl-arrow__from { font: 500 13px var(--tsl-font); fill: var(--tsl-ink-3); text-anchor: middle; }
 .tsl-arrow__to { font: 700 17px var(--tsl-font-display); fill: var(--tsl-ink); text-anchor: middle; }
 @media (max-width: 640px) { .tsl-impact { grid-template-columns: 1fr 84px; } .tsl-impact > div:nth-child(2) { grid-column: 1 / -1; grid-row: 2; } }
+
+/* Most vulnerable defense (NBA, NFL, NHL pages). */
+.tsl-vuln { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.tsl-vuln__item { display: grid; gap: 4px; align-content: start; padding: 14px 16px; border: 1px solid var(--tsl-line); border-radius: var(--tsl-radius-sm); background: var(--tsl-surface); }
+.tsl-vuln__item--top { border-color: var(--tsl-bad); background: var(--tsl-bad-soft); }
+.tsl-vuln__rank { margin: 0; font: 700 12px var(--tsl-font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--tsl-bad); }
+.tsl-vuln__props { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.tsl-vuln__prop { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding-top: 4px; border-top: 1px solid var(--tsl-line); font-size: 14px; }

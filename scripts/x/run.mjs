@@ -59,6 +59,7 @@ export function choosePost({ ledger, data, now, channel = 'X' }) {
     const extras = [S.nbaDefenseSheet(data.nbaCards, data.nbaPage, now), S.nbaLastTen(data.nbaCards, data.nbaPage, now), S.nbaCheatSheet(data.nbaCards, data.nbaPage, data.nbaLines, now),
       S.nbaSits(data.nbaCards, data.nbaPage, now), S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now), ...S.nbaParlays(data.nbaCards, data.nbaPage, data.nbaLines, ledger, now),
       S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlTopGoals(data.nhlBoard, now),
+      ...['NBA', 'NHL', 'NFL'].map(sport => S.vulnerablePost(sport, { NBA: data.nbaCards, NHL: data.nhlCards, NFL: data.nflCards }[sport], now)),
       ...(channel === 'Discord' ? S.standouts({ cards: data.nbaCards, page: data.nbaPage, lines: data.nbaLines, board: data.nhlBoard, ledger, now }) : [])].filter(fresh);
     // The one closing soonest goes first, so every window gets its turn.
     candidates.push(...extras.sort((a, b) => a.closesAt - b.closesAt));
@@ -93,7 +94,7 @@ export async function loadData(ledger = { posts: [] }, now = Date.now()) {
     ncaamBoard: await readJson('website/data/ncaam_board.json'), ncaamPicks: await readJson('website/data/ncaam_picks.json'),
     cfbBoard: await readJson('website/data/cfb_board.json'), cfbFinals: await cfbFinals(ledger, now),
     nbaPage: await readJson('website/data/nba_page.json'), nbaLines: await readJson('website/data/nba_market_lines.json'), nbaFirstBasket: await readJson('website/data/nba_first_basket.json'), nbaCards: await readJson('website/data/nba_cards.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
-    nhlBoard: await readJson('website/data/nhl_board.json'), nhlResults: await readJson('website/data/nhl_results.json'),
+    nhlBoard: await readJson('website/data/nhl_board.json'), nhlResults: await readJson('website/data/nhl_results.json'), nhlCards: await readJson('website/data/nhl_cards.json'), nflCards: await readJson('website/data/nfl_cards.json'),
     nflTd: await readJson('website/data/nfl_td_decision_center.json'), nflHistory: await readJson('data/nfl/current_usage_games.json'),
     track: await readJson('website/data/track_record.json')
   };

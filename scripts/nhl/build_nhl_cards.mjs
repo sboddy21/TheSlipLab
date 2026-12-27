@@ -9,6 +9,7 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { aggregate, gameLogs, ZONES, ZONE_NAMES } from './shot_zones.mjs';
+import { nhlVulnerable, nhlTeamDefense } from '../vulnerable.mjs';
 import { half } from '../../website/lib/player-number.mjs';
 
 export const STATS = { goals: 'g', shots: 'sog', points: 'pts' };
@@ -98,7 +99,8 @@ export function buildCards({ board, shots, now = Date.now() }) {
       zones, zoneShots: shooter?.shots || 0, stats };
   });
   return { schemaVersion: 1, sport: 'NHL', date: board?.date, season: board?.season, historySeason: board?.historySeason, baselineMode: 'current_season',
-    generatedAt: new Date(now).toISOString(), shotGames: Object.keys(shots?.games || {}).length, players };
+    generatedAt: new Date(now).toISOString(), shotGames: Object.keys(shots?.games || {}).length, players,
+    vulnerable: nhlVulnerable((board?.players || []).map(p => ({ ...p, start: games.get(String(p.gameId))?.startTimeUTC || null })), shots ? nhlTeamDefense(shots) : {}) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

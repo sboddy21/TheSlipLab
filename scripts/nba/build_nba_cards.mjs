@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { aggregate, positionDefense, ZONES, ZONE_NAMES } from './shot_zones.mjs';
 import { chanceOver, calibratedOver, NBA_CHANCE_WEIGHT } from '../../website/lib/nba-prop-chance.mjs';
 import { half } from '../../website/lib/player-number.mjs';
+import { nbaVulnerable } from '../vulnerable.mjs';
 
 export const STAT_FIELD = { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'fg3' };
 const STAT_WORD = { points: 'points', rebounds: 'rebounds', assists: 'assists', threes: 'threes' };
@@ -215,8 +216,9 @@ export function buildCards({ page, history, availability, shots, now = Date.now(
   });
   const impact = outImpact({ outByTeam, logs, players: page?.players || [] });
   const sits = sitsImpact({ availability, logs, players: page?.players || [] });
+  const defenseByPosition = shots ? positionDefense(shots) : {};
   return { schemaVersion: 1, sport: 'NBA', date: page?.date, season: page?.season, generatedAt: new Date(now).toISOString(), outImpact: impact, sits,
-    defenseByPosition: shots ? positionDefense(shots) : {}, availabilityAt: availability?.generatedAt || null,
+    defenseByPosition, vulnerable: nbaVulnerable(players, defenseByPosition), availabilityAt: availability?.generatedAt || null,
     projectionsAt: page?.projectionsAt || null, shotGames: Object.keys(shots?.games || {}).length, players };
 }
 

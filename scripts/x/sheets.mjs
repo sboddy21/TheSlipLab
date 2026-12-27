@@ -459,3 +459,34 @@ export function standoutRecap(posted, nbaHistory, nhlResults) {
       footer: 'Every standout is graded the next morning, misses included.' }
   };
 }
+
+// ------------------------------------------------------ Most vulnerable defense
+
+// One post per sport on game day (owner, Dec 27 2026): the defenses playing
+// today that give up the most in one area, and the props on the other side our
+// numbers already back on their own (scripts/vulnerable.mjs). Context, not a
+// pick: the book line already prices the matchup in.
+export const VULN_OPEN = 300 * MIN, VULN_CLOSE = 60 * MIN;
+const VULN_FRESH = { NBA: 3 * HOUR, NHL: 4 * HOUR, NFL: 26 * HOUR };
+export function vulnerablePost(sport, cards, now) {
+  if (cards?.sport !== sport || !(now - Date.parse(cards.generatedAt) <= VULN_FRESH[sport])) return null;
+  const today = easternDate(now);
+  if (sport !== 'NFL' && cards.date !== today) return null;
+  const entries = (cards.vulnerable || []).filter(v => v.start && Date.parse(v.start) > now && easternDate(Date.parse(v.start)) === today);
+  if (!entries.length) return null;
+  const first = Math.min(...entries.map(v => Date.parse(v.start)));
+  if (!inPregameWindow(first, now, VULN_OPEN, VULN_CLOSE)) return null;
+  const top = entries[0];
+  const right = p => (p.chance != null ? `${p.chance}%` : p.projection != null ? `proj ${half(p.projection)}` : '');
+  const backed = top.props.length
+    ? `\n\nOur numbers already like: ${top.props.map(p => `${p.name} ${p.label.replace(/^Over /, 'o')}`).join(', ')}`
+    : '';
+  return {
+    id: `vulnerable:${sport}:${today}`, sport, kind: 'sheet', date: today, closesAt: first - VULN_CLOSE,
+    text: `🎯 Most vulnerable defense, ${sport}: ${top.headline} (${top.value}). ${top.offense} gets them ${sport === 'NFL' ? weekday(today) : 'tonight'}.${backed}\n\n#${sport}`,
+    image: { kind: 'sheet', sport, title: 'Most Vulnerable D', subtitle: `${sport} · ${weekday(today)} · ${shortDate(today)}`,
+      sections: entries.map(v => ({ heading: `${v.defense} D · ${v.area}`, sub: `${v.rank === 1 ? 'Most' : `${place(v.rank)}`} allowed · ${v.value} · vs ${v.offense} ${timeET(v.start)}`,
+        lines: v.props.length ? v.props.map(p => ({ text: `${p.name} · ${p.label}`, right: right(p), team: p.team })) : [{ text: 'No props our numbers back tonight' }] })),
+      footer: 'Players = ones our projection already has over. Context, not a pick: the line prices the matchup in.' }
+  };
+}

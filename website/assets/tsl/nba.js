@@ -3,6 +3,7 @@
 // Pure helpers are exported for tests; the page wiring runs only in a browser.
 import * as shared from './board.js';
 import { half } from '../../lib/player-number.mjs';
+import { renderVulnerable } from './vulnerable.js';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
 import { ordinal, svg, tile, section, barsView, lastTenChart, caseBox, zoneLegend, cardFrame } from './scout.js';
 export { barsView, ordinal };
@@ -235,6 +236,7 @@ function render() {
   }
 
   renderImpact(now);
+  renderVulnerable($('vulnerable'), current ? state.cards?.vulnerable : null, { now, sport: 'NBA', onPlayer: id => openCard(id, state.stat) });
 
   const accuracy = accuracyView(page);
   $('accuracyCard').hidden = !accuracy.length;
