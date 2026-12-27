@@ -2,7 +2,7 @@
 // ESPN's live game summaries, with the details for a screenshot to post on X:
 // the play, the score after it, the scorer's game so far, his season count and
 // the chance we gave him before kickoff (members only).
-import { extractTouchdownEvents } from '../../scripts/nfl/touchdown_events.js';
+import { extractTouchdownEvents } from '../../scripts/nfl/touchdown_events.mjs';
 import { teamColor } from '../../scripts/x/teams.mjs';
 
 const n = v => Number(String(v ?? '').replaceAll(',', '')) || 0;

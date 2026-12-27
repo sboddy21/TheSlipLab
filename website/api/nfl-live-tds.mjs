@@ -65,7 +65,8 @@ export function createNflLiveTdsHandler({ fetcher = fetch, checkAccess = ownerOn
       const feed = buildTdFeed({ games: workspace.games, summaries: new Map(got.filter(([, s]) => s)), snapshots: snaps, history: past, members, now: t });
       return json(response, 200, feed);
     } catch (error) {
-      return json(response, 502, { error: 'Live touchdowns are unavailable right now. Try again shortly.' });
+      console.error('nfl-live-tds', error);
+      return json(response, 502, { error: `Live touchdowns are unavailable right now (${String(error?.message || error).slice(0, 120)}). Try again shortly.` });
     }
   };
 }
