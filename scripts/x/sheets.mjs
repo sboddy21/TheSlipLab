@@ -99,8 +99,8 @@ export function nbaCheatSheet(cards, page, lines, now) {
   return {
     id: `nba-cheat:${page.date}`, sport: 'NBA', kind: 'sheet', date: page.date, closesAt: slate.first - CHEAT_CLOSE,
     text: `${longDate(page.date)} NBA Cheat Sheet 🏀\n\n${top.map(r => `${r.player.name} ${tag(r)} (${r.pct}%)`).join('\n')}\n\n${total} rows in the image, each with the book pricing it best.\n\n#NBA`,
-    image: { kind: 'sheet', title: `${longDate(page.date)} NBA Cheat Sheet`, subtitle: 'NBA',
-      sections: sections.map(s => ({ heading: STAT_LABEL[s.stat], lines: s.picks.map(r => ({ text: `${r.player.name} (${sideText(r.side, r.line)} · ${r.best.book} ${americanText(r.best.price)})`, right: r.pct !== null ? `${r.pct}%` : `our ${half(r.projection)}` })) })),
+    image: { kind: 'sheet', sport: 'NBA', title: 'NBA Cheat Sheet', subtitle: `${weekday(page.date)} · ${shortDate(page.date)}`,
+      sections: sections.map(s => ({ heading: STAT_LABEL[s.stat], lines: s.picks.map(r => ({ team: r.player.team, text: `${r.player.name} (${sideText(r.side, r.line)} · ${r.best.book} ${americanText(r.best.price)})`, right: r.pct !== null ? `${r.pct}%` : `our ${half(r.projection)}` })) })),
       footer: '% = our chance it hits. Points show our projection. Book = best price we found. Lines move.' }
   };
 }
@@ -119,12 +119,12 @@ export function nbaBoardBites(cards, page, lines, now) {
   const rows = nbaRows(cards, page, lines, now).filter(r => r.stat === stat && early.has(String(r.player.gameId)) && r.gap >= BITE_GAP[stat])
     .sort((a, b) => b.gap - a.gap).slice(0, 4);
   if (rows.length < 3) return null;
-  const line = r => `${r.player.name} (${r.player.team}) ${sideText(r.side, r.line)} · our ${half(r.projection)}`;
+  const line = r => `${r.player.name} (${sideText(r.side, r.line)} ${STAT_SHORT[stat]})`;
   return {
     id: `nba-bites:${page.date}`, sport: 'NBA', kind: 'sheet', date: page.date, closesAt: slate.first - BITES_CLOSE,
     text: `Board Bites · NBA ${STAT_LABEL[stat]}, early games (${longDate(page.date)})\n\n${rows.length} rows from today's NBA sheet, our number next to each line. First tip ${timeET(new Date(slate.first).toISOString())}.\n\n#NBA`,
-    image: { kind: 'sheet', title: `Board Bites: NBA ${STAT_LABEL[stat]} · Early Games`, subtitle: `NBA · ${shortDate(page.date)}`,
-      sections: [{ heading: STAT_LABEL[stat], lines: rows.map(r => ({ text: line(r), big: true })) }],
+    image: { kind: 'sheet', sport: 'NBA', title: 'Board Bites', subtitle: `NBA ${STAT_LABEL[stat]} · early games · ${shortDate(page.date)}`,
+      sections: [{ heading: STAT_LABEL[stat], lines: rows.map(r => ({ text: line(r), team: r.player.team, right: `our ${half(r.projection)}` })) }],
       footer: "Every row is on today's sheet. Our number = the board's projection." }
   };
 }
@@ -144,8 +144,8 @@ export function nbaLastTen(cards, page, now) {
   return {
     id: `nba-last10:${page.date}`, sport: 'NBA', kind: 'sheet', date: page.date, closesAt: slate.first - LAST10_CLOSE,
     text: `Last 10 · NBA ${STAT_LABEL[stat]} (${longDate(page.date)})\n\nHow often each player on today's NBA sheet cleared today's line in his last 10 games.\n\n#NBA`,
-    image: { kind: 'sheet', title: `Last 10: NBA ${STAT_LABEL[stat]}`, subtitle: `NBA · ${shortDate(page.date)}`,
-      sections: [{ heading: `NBA ${STAT_LABEL[stat]}`, lines: rows.map(r => ({ text: line(r), big: true })) }],
+    image: { kind: 'sheet', sport: 'NBA', title: `Last 10: ${STAT_LABEL[stat]}`, subtitle: `NBA · ${shortDate(page.date)}`,
+      sections: [{ heading: `NBA ${STAT_LABEL[stat]}`, lines: rows.map(r => ({ text: `${r.p.name} (Over ${r.s.line} ${STAT_SHORT[stat]} · ${line(r).split(': ').pop()})`, right: `${r.s.last10Over}/10`, team: r.p.team })) }],
       footer: "Last 10 games at today's line. History, not a promise." }
   };
 }
@@ -184,8 +184,8 @@ export function nbaDefenseSheet(cards, page, now) {
   return {
     id: `nba-defense:${page.date}`, sport: 'NBA', kind: 'sheet', date: page.date, closesAt: slate.first - DEFENSE_CLOSE,
     text: `${longDate(page.date)} NBA Defense Sheet: what defenses give up by position, ${blocks.length} game${blocks.length > 1 ? 's' : ''}\n\n#NBA`,
-    image: chunks.map((c, i) => ({ kind: 'sheet', title: `NBA Defense Sheet, ${shortDate(page.date)}${chunks.length > 1 ? ` (${i + 1}/${chunks.length})` : ''}`,
-      subtitle: 'Per 48 minutes to each position · season to date', sections: c.flatMap(b => [{ heading: b.heading, lines: [] }, ...b.parts.map(p => ({ sub: p.sub, lines: p.lines }))]),
+    image: chunks.map((c, i) => ({ kind: 'sheet', sport: 'NBA', title: 'NBA Defense Sheet',
+      subtitle: `${shortDate(page.date)}${chunks.length > 1 ? ` · ${i + 1} of ${chunks.length}` : ''} · per 48 min by position`, sections: c.flatMap(b => [{ heading: b.heading, lines: [] }, ...b.parts.map(p => ({ sub: p.sub, lines: p.lines }))]),
       footer: '"Most" = allows the most in the league. Players = tonight\'s top minutes at that spot.' }))
   };
 }
@@ -271,7 +271,7 @@ export function nbaParlays(cards, page, lines, ledger, now) {
       id, sport: 'NBA', kind: 'parlay', date: page.date, closesAt: slate.first - w.close, number, book: t.book, american: t.american,
       legs: t.legs.map(l => ({ playerId: l.player.id, name: l.player.name, stat: l.stat, side: l.side, line: l.line, price: l.quote.price })),
       text,
-      image: { kind: 'ticket', title: theme, number, subtitle: `${weekday(page.date).slice(0, 3)} · ${shortDate(page.date)}`,
+      image: { kind: 'ticket', sport: 'NBA', title: theme, number, subtitle: `${weekday(page.date).slice(0, 3)} · ${shortDate(page.date)}`,
         legs: t.legs.map(l => ({ name: l.player.name, meta: `${l.player.team} vs ${l.player.opponent} · ${timeET(l.player.start)}`, pick: `${sideText(l.side, l.line)} ${STAT_SHORT[l.stat]}`, price: americanText(l.quote.price), pct: l.pct })),
         book: t.book, odds: americanText(t.american), payout: `$10 → $${Math.round(10 * t.decimal).toLocaleString('en-US')}`,
         footer: `${t.book} prices as posted · lines move · 21+ · play responsibly` }
@@ -306,7 +306,7 @@ export function nbaParlayRecap(tickets, history) {
   return {
     id: `nba-parlay-recap:${date}`, sport: 'NBA', kind: 'recap', date, quote: graded[0].tweetId,
     text: `Last night's lotto tickets, graded\n\n${graded.map(line).join('\n')}\n\nEvery ticket gets graded, misses included. #NBA`,
-    image: graded.map(t => ({ kind: 'ticket', title: `Ticket #${t.number}, graded`, number: t.number, subtitle: shortDate(date),
+    image: graded.map(t => ({ kind: 'ticket', sport: 'NBA', title: `Ticket #${t.number}, graded`, number: t.number, subtitle: shortDate(date),
       legs: t.legs.map(l => ({ name: l.name, meta: l.result === null ? 'Did not play' : `Finished with ${l.actual}`, pick: `${sideText(l.side, l.line)} ${STAT_SHORT[l.stat]}`, price: americanText(l.price), result: l.result })),
       book: t.book, odds: americanText(t.american), payout: t.won ? 'CASHED' : `${t.hits} of ${t.legs.length} legs`, footer: 'Every ticket graded the next morning, misses included.' }))
   };
@@ -330,7 +330,7 @@ export function nbaFirstBasket(fb, page, now) {
     const top = g.players.slice(0, 3);
     return { heading: `${g.matchup} · ${timeET(g.gameTimeUTC)}`, lines: [
       { text: `Tip: ${away} ${tip(away)}% · ${home} ${tip(home)}%${g.lineupStatus === 'CONFIRMED' ? '' : ' · projected starters'}`, dim: true },
-      ...top.map(p => ({ text: `${p.player} (${p.team})`, right: `${Math.round(p.probabilityPct)}%` }))] };
+      ...top.map(p => ({ text: p.player, team: p.team, right: `${Math.round(p.probabilityPct)}%` }))] };
   });
   const leaders = games.flatMap(g => g.players.slice(0, 1)).sort((a, b) => b.probabilityPct - a.probabilityPct).slice(0, 3);
   const chunks = [];
@@ -338,8 +338,8 @@ export function nbaFirstBasket(fb, page, now) {
   return {
     id: `nba-first-basket:${page.date}`, sport: 'NBA', kind: 'sheet', date: page.date, closesAt: slate.first - BASKET_CLOSE,
     text: `${longDate(page.date)} NBA First Basket Cheatsheet\n\n${leaders.map(p => `${p.player} (${p.team}) ${Math.round(p.probabilityPct)}%`).join('\n')}\n\nWho wins the tip and who scores first, every game. Chances, not plays.\n\n#NBA`,
-    image: chunks.map((c, i) => ({ kind: 'sheet', title: `First Basket · ${shortDate(page.date)}${chunks.length > 1 ? ` (${i + 1}/${chunks.length})` : ''}`,
-      subtitle: 'Who wins the tip · who scores first', sections: c,
+    image: chunks.map((c, i) => ({ kind: 'sheet', sport: 'NBA', title: 'First Basket',
+      subtitle: `Who wins the tip · ${shortDate(page.date)}${chunks.length > 1 ? ` · ${i + 1} of ${chunks.length}` : ''}`, sections: c,
       footer: '% = our chance to score the first basket, from tip and first-shot history.' }))
   };
 }
@@ -361,7 +361,7 @@ export function nhlTopGoals(board, now) {
   return {
     id: `nhl-top-goals:${board.date}`, sport: 'NHL', kind: 'sheet', date: board.date, closesAt: first - GOALS_CLOSE,
     text: `${name(top)} has a ${Math.round(top.goalProbability)}% chance to score a goal, the best on the board.\n\n🚨 Our top ${rows.length} in the NHL, ${weekday(board.date)}.\n\n#NHL`,
-    image: { kind: 'sheet', title: `Top Goal Guys · ${longDate(board.date)}`, subtitle: `NHL · ${weekday(board.date)}`,
+    image: { kind: 'sheet', sport: 'NHL', title: 'Top Goal Guys', subtitle: `NHL · ${weekday(board.date)} · ${shortDate(board.date)}`,
       sections: [{ heading: 'Anytime goal', lines: rows.map(p => ({ text: `${name(p)} · ${p.team} vs ${p.opponent}`, right: `${Math.round(p.goalProbability)}%` })) }],
       footer: '% = our chance he scores a goal tonight.' }
   };

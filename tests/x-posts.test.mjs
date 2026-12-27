@@ -218,7 +218,7 @@ test("NBA he's-out post: its own window before the top-scorers post, context onl
   assert.equal(post.kind, 'context', 'never graded');
   assert.match(post.text, /^🏀 He's out\. Who gets the points\?\n\nWagner out: .+ 9\.5 → 23\n/);
   assert.match(post.text, /context, not picks/);
-  assert.match(cardSvg(post.image), /He&#39;s out|He's out/);
+  assert.match(cardSvg(post.image), /He&#39;s out|He's out/i);
   assert.equal(P.nbaWhosOut({ ...cards, outImpact: { points: ps.slice(0, 2).map(row) } }, nba, at('2026-12-20T16:00:00Z')), null, 'needs three rows');
   assert.equal(P.nbaWhosOut({ ...cards, generatedAt: '2026-12-20T11:00:00Z' }, nba, at('2026-12-20T16:00:00Z')), null, 'stale cards');
   assert.equal(P.nbaWhosOut({ ...cards, date: '2026-12-19' }, nba, at('2026-12-20T16:00:00Z')), null, 'old slate');

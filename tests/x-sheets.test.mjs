@@ -74,8 +74,8 @@ test('board bites and last 10 rotate the stat by day', () => {
   assert.ok(bites.image.sections[0].lines.length >= 3 && bites.image.sections[0].lines.length <= 4);
   const ten = S.nbaLastTen(cards, page, at('2026-12-20T15:00:00Z'));
   check(ten);
-  assert.ok(ten.image.sections[0].lines.every(l => /: (7|8|9|10) of last 10$/.test(l.text)));
-  assert.notEqual(bites.image.title.split(': NBA ')[1].split(' ')[0], ten.image.title.split(': NBA ')[1]);
+  assert.ok(ten.image.sections[0].lines.every(l => /(7|8|9|10) of last 10\)$/.test(l.text) && /^(7|8|9|10)\/10$/.test(l.right)));
+  assert.notEqual(bites.image.subtitle.split(' ')[1], ten.image.title.split(': ')[1]);
 });
 
 test('defense sheet: top-5 spots each defense allows, tonight\'s players at that spot, up to 4 images', () => {
