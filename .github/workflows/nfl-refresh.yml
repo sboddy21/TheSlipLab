@@ -46,6 +46,9 @@ jobs:
         run: node scripts/nfl/build_nfl_page.mjs
       - name: Build the Touchdown AI file
         run: node scripts/nfl/build_nfl_touchdown_ai.mjs
+      - name: Build the TD Results file
+        continue-on-error: true
+        run: node scripts/nfl/build_nfl_td_results.mjs
       - name: Validate NFL publication contract
         run: node scripts/validate-sport-pipeline.mjs nfl
       - name: Commit refreshed NFL data

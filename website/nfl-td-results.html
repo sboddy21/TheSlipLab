@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFL TD Results · The Slip Lab</title>
+<meta name="description" content="Every NFL anytime touchdown chance The Slip Lab saved before kickoff, revealed week by week against who actually scored.">
+<meta name="theme-color" content="#2348C7">
+<link rel="canonical" href="https://www.thesliplab.com/nfl-td-results.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="The Slip Lab">
+<meta property="og:title" content="NFL TD Results · The Slip Lab">
+<meta property="og:description" content="Every NFL anytime touchdown chance The Slip Lab saved before kickoff, revealed week by week against who actually scored.">
+<meta property="og:url" content="https://www.thesliplab.com/nfl-td-results.html">
+<meta property="og:image" content="https://www.thesliplab.com/og/nfl.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@TheSlip_Lab">
+<meta name="twitter:image" content="https://www.thesliplab.com/og/nfl.jpg">
+<link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script src="/assets/member-data.js"></script>
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/nfl-td-results.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="nfl-td-results">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="nfl"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta"><a href="/nfl.html">NFL</a> · TD Results</p>
+        <h1 class="tsl-h1">TD Results</h1>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <button class="tsl-btn" type="button" id="refresh">Refresh</button>
+      </div>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+    <div class="tsl-skeleton" id="skeleton" aria-hidden="true"></div>
+
+    <div class="tsl-stack" id="content" hidden>
+      <section class="tsl-td-field" aria-labelledby="fieldTitle">
+        <div class="tsl-td-field__head">
+          <p class="tsl-td-field__kicker" id="fieldKicker">Season</p>
+          <h2 class="tsl-td-field__title" id="fieldTitle">The scoreboard</h2>
+        </div>
+        <div class="tsl-td-score">
+          <div class="tsl-td-score__cell"><span class="tsl-td-score__num" id="scoreHits">0</span><span class="tsl-td-score__label">Scored</span></div>
+          <div class="tsl-td-score__cell"><span class="tsl-td-score__num" id="scoreExpected">0</span><span class="tsl-td-score__label">Our chances added up to</span></div>
+          <div class="tsl-td-score__cell"><span class="tsl-td-score__num" id="scorePicks">0</span><span class="tsl-td-score__label">Players graded</span></div>
+        </div>
+        <div class="tsl-td-race" aria-hidden="true">
+          <div class="tsl-td-race__row"><span class="tsl-td-race__name">Expected</span><span class="tsl-td-race__track"><span class="tsl-td-race__bar tsl-td-race__bar--said" id="raceSaid"></span></span></div>
+          <div class="tsl-td-race__row"><span class="tsl-td-race__name">Scored</span><span class="tsl-td-race__track"><span class="tsl-td-race__bar tsl-td-race__bar--hit" id="raceHit"></span></span></div>
+        </div>
+        <p class="tsl-td-field__note" id="scoreNote"></p>
+        <div class="tsl-td-yard" role="group" aria-label="Choose a week" id="weekStrip"></div>
+      </section>
+
+      <section class="tsl-card tsl-stack" aria-labelledby="revealTitle">
+        <div class="tsl-row tsl-row--between">
+          <div>
+            <h2 class="tsl-h2" id="revealTitle">The reveal</h2>
+            <p class="tsl-text tsl-mt-1" id="revealMeta"></p>
+          </div>
+          <div class="tsl-row">
+            <button class="tsl-btn tsl-btn--primary" type="button" id="revealBtn">Reveal the week</button>
+            <button class="tsl-btn" type="button" id="skipBtn">Show all</button>
+          </div>
+        </div>
+        <div class="tsl-row" role="group" aria-label="How many players">
+          <button class="tsl-pill" type="button" data-show="top" aria-pressed="true">Our top 12</button>
+          <button class="tsl-pill" type="button" data-show="all" aria-pressed="false">Every player</button>
+          <label class="tsl-field">Team
+            <select class="tsl-select" id="teamFilter"></select>
+          </label>
+        </div>
+        <ol class="tsl-td-grid" id="revealGrid"></ol>
+        <p class="tsl-fine">Each card is a player and the chance we gave him to score a rushing or receiving touchdown, saved before kickoff. Flip it to see what happened. Players who didn't play aren't graded.</p>
+      </section>
+
+      <div class="tsl-grid tsl-grid--wide">
+        <section class="tsl-card tsl-stack" aria-labelledby="scorersTitle">
+          <h2 class="tsl-h3" id="scorersTitle">Everyone who scored</h2>
+          <p class="tsl-meta" id="scorersMeta"></p>
+          <ul class="tsl-td-wall" id="scorersWall"></ul>
+        </section>
+        <section class="tsl-card tsl-stack" aria-labelledby="calibTitle">
+          <h2 class="tsl-h3" id="calibTitle">We said vs. it happened</h2>
+          <p class="tsl-meta">Players grouped by the chance we gave them, all season. Close bars mean the chances were honest.</p>
+          <div class="tsl-stack" id="calibBars"></div>
+        </section>
+      </div>
+
+      <section class="tsl-card tsl-stack" aria-labelledby="leadersTitle">
+        <h2 class="tsl-h3" id="leadersTitle">Most TDs from our board</h2>
+        <ol class="tsl-td-leaders" id="leaders"></ol>
+      </section>
+    </div>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+<canvas class="tsl-confetti" id="confetti" aria-hidden="true"></canvas>
+</body>
+</html>
