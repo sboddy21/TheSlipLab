@@ -280,6 +280,25 @@ export function cfbToday(board, now) {
 }
 
 // finals: Map gameId -> { completed, homeScore, awayScore } from ESPN's scoreboard.
+// Fits a post into X's 280 characters (Dec 27 2026: a 289-character recap
+// failed every run and blocked every other post). In order: drop the closing
+// hashtag, then drop rows from the longest list block from the bottom and
+// say how many more are in the image. Returns the text unchanged if it fits.
+export function fitForX(text) {
+  let out = String(text);
+  if (xLength(out) <= 280) return out;
+  out = out.replace(/\n\n#\w+$/, '');
+  if (xLength(out) <= 280) return out;
+  const blocks = out.split('\n\n');
+  const i = blocks.reduce((best, b, k) => (b.split('\n').length > blocks[best].split('\n').length ? k : best), 0);
+  const rows = blocks[i].split('\n');
+  for (let keep = rows.length - 1; keep >= 1; keep--) {
+    const shorter = [...blocks.slice(0, i), [...rows.slice(0, keep), `+${rows.length - keep} more in the image`].join('\n'), ...blocks.slice(i + 1)].join('\n\n');
+    if (xLength(shorter) <= 280) return shorter;
+  }
+  return out;
+}
+
 export function cfbRecap(posted, finals) {
   if (!posted || !finals) return null;
   const out = posted.picks.map(p => ({ ...p, final: finals.get(p.gameId) }));
@@ -291,7 +310,7 @@ export function cfbRecap(posted, finals) {
   const final = r => (r.winner === 'home' ? `${r.final.homeScore}-${r.final.awayScore}` : `${r.final.awayScore}-${r.final.homeScore}`);
   return {
     id: `cfb-recap:${posted.date}`, sport: 'CFB', kind: 'recap', date: posted.date,
-    text: `🏈 Yesterday's college football projections: ${hits} of ${rows.length} winners right\n\n${rows.map(r => `${r.right ? '✅' : '❌'} ${name(r)}: projected ${proj(r)}, final ${final(r)}`).join('\n')}\n\n#CFB`,
+    text: `🏈 Yesterday's college football projections: ${hits} of ${rows.length} winners right\n\n${rows.map(r => `${r.right ? '✅' : '❌'} ${name(r)}: proj ${proj(r)}, final ${final(r)}`).join('\n')}\n\n#CFB`,
     image: { title: `${hits} of ${rows.length} winners right`, subtitle: `College football projections · ${shortDate(posted.date)}`, columns: ['Projected', 'Final'],
       rows: rows.map(r => ({ name: name(r), meta: `${r.away} at ${r.home}`, values: [proj(r), final(r)], mark: r.right })),
       footer: 'Scores shown for the team we projected to win. Misses are posted too.' }

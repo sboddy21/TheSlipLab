@@ -160,8 +160,8 @@ test('college football: projected scores on the early window, graded on winners 
   const recap = P.cfbRecap(post, finals);
   assert.ok(P.xLength(recap.text) <= 280, recap.text);
   assert.match(recap.text, /2 of 3 winners right/);
-  assert.match(recap.text, /✅ Texas: projected 35-19, final 30-20/);
-  assert.match(recap.text, /❌ Tennessee: projected 23-14, final 10-20/);
+  assert.match(recap.text, /✅ Texas: proj 35-19, final 30-20/);
+  assert.match(recap.text, /❌ Tennessee: proj 23-14, final 10-20/);
   finals.set(post.picks[0].gameId, { completed: false });
   assert.equal(P.cfbRecap(post, finals), null);
 });
@@ -222,4 +222,17 @@ test("NBA he's-out post: its own window before the top-scorers post, context onl
   assert.equal(P.nbaWhosOut({ ...cards, outImpact: { points: ps.slice(0, 2).map(row) } }, nba, at('2026-12-20T16:00:00Z')), null, 'needs three rows');
   assert.equal(P.nbaWhosOut({ ...cards, generatedAt: '2026-12-20T11:00:00Z' }, nba, at('2026-12-20T16:00:00Z')), null, 'stale cards');
   assert.equal(P.nbaWhosOut({ ...cards, date: '2026-12-19' }, nba, at('2026-12-20T16:00:00Z')), null, 'old slate');
+});
+
+test('too long for X: shortened to fit (Dec 27 recap was 289), never blocks the queue', async () => {
+  const { fitForX, xLength } = await import('../scripts/x/posts.mjs');
+  const rows = Array.from({ length: 8 }, (_, i) => `✅ Very Long University Name ${i}: proj 31-24, final 35-21`);
+  const text = `🏈 Yesterday's college football projections: 7 of 8 winners right\n\n${rows.join('\n')}\n\n#CFB`;
+  assert.ok(xLength(text) > 280);
+  const fit = fitForX(text);
+  assert.ok(xLength(fit) <= 280);
+  assert.match(fit, /^🏈 Yesterday's college football projections: 7 of 8 winners right\n\n✅ Very Long University Name 0/);
+  assert.match(fit, /\n\+\d+ more in the image$/);
+  assert.doesNotMatch(fit, /#CFB/);
+  assert.equal(fitForX('short'), 'short');
 });
