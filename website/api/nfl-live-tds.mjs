@@ -1,8 +1,10 @@
-// Live NFL touchdowns for nfl-live-tds.html (Dec 27 2026). Public: every TD
-// this week from ESPN. Members also get the chance we gave the scorer before
-// kickoff. ESPN is read on the server, at most every 30 seconds per live game.
+// Live NFL touchdowns for nfl-live-tds.html (Dec 27 2026). Owner only: the
+// signed-in account's email must be in ADMIN_EMAILS (the same setting as the
+// funnel report). Every TD this week from ESPN, with the chance we gave the
+// scorer before kickoff. ESPN is read at most every 30 seconds per live game.
 import { readFile } from 'node:fs/promises';
-import { authorize } from './member-data.mjs';
+import { authenticatedUser } from './member-data.mjs';
+import { isAdmin } from './funnel-report.mjs';
 import { json } from '../lib/account-server.mjs';
 import { loadNflWorkspace } from '../lib/nfl-live.mjs';
 import { buildTdFeed } from '../lib/nfl-live-tds.mjs';
@@ -41,12 +43,21 @@ async function history(fetcher, now) {
   return data;
 }
 
-export function createNflLiveTdsHandler({ fetcher = fetch, checkAccess = authorize, now = Date.now } = {}) {
+async function ownerOnly(request) {
+  const user = await authenticatedUser(request);
+  if (!user?.id) return { allowed: false, status: 401, error: 'Sign in to open this page.' };
+  if (!isAdmin(user.email)) return { allowed: false, status: 403, error: 'This page is only for the site owner.' };
+  return { allowed: true };
+}
+
+export function createNflLiveTdsHandler({ fetcher = fetch, checkAccess = ownerOnly, now = Date.now } = {}) {
   return async function handler(request, response) {
     if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); return json(response, 405, { error: 'Method not allowed' }); }
     try {
       const t = now();
-      const members = Boolean((await checkAccess(request).catch(() => ({ allowed: false }))).allowed);
+      const access = await checkAccess(request).catch(() => ({ allowed: false, status: 401, error: 'Sign in to open this page.' }));
+      if (!access.allowed) return json(response, access.status || 403, { error: access.error || 'This page is only for the site owner.' });
+      const members = true;
       const workspace = await loadNflWorkspace({ fetcher, now: t });
       const started = workspace.games.filter(g => g.state !== 'pre');
       const got = await Promise.all(started.map(async g => [g.gameId, await summary(g, fetcher, t).catch(() => null)]));

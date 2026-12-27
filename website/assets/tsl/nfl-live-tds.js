@@ -82,8 +82,7 @@ function render() {
     ])
   ])) : [el('li', { class: 'tsl-card' }, el('p', { class: 'tsl-text', text: feed.games.some(g => g.state !== 'pre') ? 'No touchdowns yet.' : 'No games have kicked off yet this week. Touchdowns show up here the moment they’re scored.' }))]));
   for (const td of feed.touchdowns) state.seen.add(td.id);
-  if (!feed.members) setNotice({ kind: 'warn', title: 'Members see more.', text: ' Sign in with a membership to see the chance we gave each scorer before kickoff.' });
-  else setNotice(null);
+  setNotice(null);
 }
 
 async function load() {
@@ -91,16 +90,16 @@ async function load() {
     const token = await window.TSLAccount?.accessToken?.().catch(() => '') || '';
     const response = await fetch(`/api/nfl-live-tds?t=${Date.now()}`, { cache: 'no-store', headers: token ? { Authorization: `Bearer ${token}` } : {} });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    if (!response.ok) throw Object.assign(new Error(body.error || `HTTP ${response.status}`), { status: response.status });
     state.feed = body;
     $('skeleton').hidden = true; $('content').hidden = false;
     render();
   } catch (error) {
     $('skeleton').hidden = true;
-    if (!state.feed) setNotice({ kind: 'bad', title: 'Live touchdowns are unavailable right now.', text: ` ${error.message}` });
+    if (!state.feed) setNotice({ kind: 'bad', title: error.status === 401 || error.status === 403 ? 'Owner only.' : 'Live touchdowns are unavailable right now.', text: ` ${error.message}` });
   } finally {
     clearTimeout(state.timer);
-    if (!state.feed || state.feed.live) state.timer = setTimeout(load, POLL_MS);
+    if ((!state.feed && !$('pageNotice').textContent.includes('Owner only')) || state.feed?.live) state.timer = setTimeout(load, POLL_MS);
   }
 }
 

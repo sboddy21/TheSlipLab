@@ -58,7 +58,7 @@ test('helpers: rushing play text and box-score line', () => {
   assert.deepEqual(gameLine(summary, '25'), { rushing: { carries: 14, yards: 71, tds: 0 } });
 });
 
-test('live TD API: public, members get chances, ESPN read on the server', async () => {
+test('live TD API: owner only, with chances; ESPN read on the server', async () => {
   const calls = [];
   const fetcher = async url => { calls.push(String(url)); const body = String(url).includes('scoreboard')
     ? { leagues: [{ slug: 'nfl', season: { year: 2026 } }], season: { type: 2 }, week: { number: 17 }, events: [{ id: '401', date: '2026-12-27T18:00:00Z', week: { number: 17 }, competitions: [{ status: { type: { state: 'in', detail: '3rd Quarter' } }, competitors: [{ homeAway: 'home', score: '14', team: { id: '12', abbreviation: 'KC', displayName: 'Kansas City Chiefs' } }, { homeAway: 'away', score: '7', team: { id: '13', abbreviation: 'LV', displayName: 'Las Vegas Raiders' } }] }] }] }
@@ -66,17 +66,24 @@ test('live TD API: public, members get chances, ESPN read on the server', async 
     return { ok: true, status: 200, json: async () => body }; };
   let out;
   const response = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(code) { this.code = code; return this; }, json(body) { out = body; return this; } };
-  await createNflLiveTdsHandler({ fetcher, checkAccess: async () => ({ allowed: false }), now: () => Date.parse('2026-12-27T20:00:00Z') })({ method: 'GET', headers: {} }, response);
+  const at = () => Date.parse('2026-12-27T20:00:00Z');
+  await createNflLiveTdsHandler({ fetcher, checkAccess: async () => ({ allowed: false, status: 403, error: 'This page is only for the site owner.' }), now: at })({ method: 'GET', headers: {} }, response);
+  assert.equal(response.code, 403);
+  assert.equal(out.touchdowns, undefined, 'nothing for anyone else');
+  calls.length = 0;
+  await createNflLiveTdsHandler({ fetcher, checkAccess: async () => ({ allowed: true }), now: at })({ method: 'GET', headers: {} }, response);
   assert.equal(response.code, 200);
   assert.equal(out.touchdowns.length, 2);
-  assert.equal(out.members, false);
+  assert.equal(out.members, true);
   assert.ok(calls.some(c => c.includes('summary?event=401')));
 });
 
-test('live TD page: on the design system and linked from the NFL page', () => {
+test('live TD page: on the design system, hidden from search and not linked anywhere public', () => {
   const html = fs.readFileSync('website/nfl-live-tds.html', 'utf8');
   assert.match(html, /assets\/tsl\/nfl-live-tds\.js/);
-  assert.match(fs.readFileSync('website/nfl.html', 'utf8'), /href="\/nfl-live-tds\.html"/);
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(fs.readFileSync('website/nfl.html', 'utf8'), /nfl-live-tds/);
+  assert.doesNotMatch(fs.readFileSync('website/sitemap.xml', 'utf8'), /nfl-live-tds/);
   assert.ok(JSON.parse(fs.readFileSync('website/assets/tsl/pages.json', 'utf8')).pages.includes('nfl-live-tds.html'));
   assert.ok(JSON.parse(fs.readFileSync('vercel.json', 'utf8')).functions['website/api/nfl-live-tds.mjs']);
 });
