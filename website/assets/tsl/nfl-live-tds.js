@@ -109,27 +109,29 @@ async function load() {
 // can be right-clicked and saved, or downloaded, instead of screenshotted.
 const W = 1200, H = 675;
 function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-function fitText(ctx, text, maxWidth, size, weight, family) {
+function fitText(ctx, text, maxWidth, size, weight, family, min = 28) {
   let s = size;
-  do { ctx.font = `${weight} ${s}px ${family}`; s -= 2; } while (ctx.measureText(text).width > maxWidth && s > 28);
+  do { ctx.font = `${weight} ${s}px ${family}`; s -= 1; } while (ctx.measureText(text).width > maxWidth && s > min);
 }
+// Teams whose main color is near-black glow in their second color instead.
+const GLOW = { LV: '#A5ACAF', PIT: '#FFB612', CHI: '#C83803', HOU: '#A71930', CLE: '#FF3C00', TEN: '#4B92DB', JAX: '#D7A22A' };
 export async function cardImage(td, doc = document) {
   await doc.fonts?.ready;
   const canvas = doc.createElement('canvas');
   canvas.width = W * 2; canvas.height = H * 2;
   const ctx = canvas.getContext('2d');
   ctx.scale(2, 2);
-  const team = td.color?.fill || '#151A26', teamInk = td.color?.ink || '#FFFFFF';
+  const team = td.color?.fill || '#151A26', teamInk = td.color?.ink || '#FFFFFF', accent = GLOW[td.team] || team;
   const DISPLAY = "'Space Grotesk', Inter, system-ui, sans-serif", BODY = "Inter, system-ui, sans-serif";
   // background
   const bg = ctx.createLinearGradient(0, 0, W * 0.4, H); bg.addColorStop(0, '#10141F'); bg.addColorStop(1, '#070A12');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-  const glow = ctx.createRadialGradient(W, 0, 0, W, 0, W * 0.75); glow.addColorStop(0, team); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  const glow = ctx.createRadialGradient(W, 0, 0, W, 0, W * 0.75); glow.addColorStop(0, accent); glow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.globalAlpha = 0.75; ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
   ctx.save(); ctx.globalAlpha = 0.035; ctx.fillStyle = '#FFFFFF';
   for (let x = -H; x < W + H; x += 72) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + 36, H); ctx.lineTo(x + 36 + H * 0.7, 0); ctx.lineTo(x + H * 0.7, 0); ctx.fill(); }
   ctx.restore();
-  ctx.fillStyle = team; ctx.fillRect(0, 0, 18, H);
+  ctx.fillStyle = accent; ctx.fillRect(0, 0, 18, H);
   const L = 70, R = W - 60;
   // top row: team chip, TOUCHDOWN, quarter and clock
   ctx.font = `700 30px ${DISPLAY}`; ctx.letterSpacing = '2px';
@@ -161,14 +163,16 @@ export async function cardImage(td, doc = document) {
   ctx.font = `700 72px ${DISPLAY}`; ctx.fillStyle = homeScored ? '#FFE29A' : '#FFFFFF'; ctx.fillText(String(s.homeScore), R - 50 - homeW, 352);
   ctx.textAlign = 'center'; ctx.font = `700 40px ${DISPLAY}`; ctx.fillStyle = '#A9B3C9'; ctx.fillText('–', W / 2, 352); ctx.textAlign = 'left';
   // facts
-  const facts = [['HIS GAME', td.gameLine], ['SEASON', td.seasonText], ['BEFORE KICKOFF', boardText(td)]].filter(([, v]) => v);
+  // On the image, a long line keeps the part for how he scored (the page shows it all).
+  const shortLine = (td.gameLine || '').split(' · ').slice(0, 2).join(' · ');
+  const facts = [['HIS GAME', shortLine], ['SEASON', td.seasonText], ['BEFORE KICKOFF', boardText(td)]].filter(([, v]) => v);
   const gap = 16, fw = (R - L - gap * (facts.length - 1)) / Math.max(facts.length, 1);
   facts.forEach(([label, value], i) => {
     const x = L + i * (fw + gap);
     roundRect(ctx, x, 432, fw, 112, 14); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
     ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '3px'; ctx.font = `600 18px ${BODY}`; ctx.fillStyle = '#A9B3C9'; ctx.fillText(label, x + 20, 470);
     ctx.letterSpacing = '0px'; ctx.fillStyle = label === 'BEFORE KICKOFF' ? '#FFE29A' : '#FFFFFF';
-    fitText(ctx, value, fw - 40, 32, 700, DISPLAY); ctx.fillText(value, x + 20, 516);
+    fitText(ctx, value, fw - 40, 32, 700, DISPLAY, 18); ctx.fillText(value, x + 20, 516);
   });
   // footer
   ctx.letterSpacing = '5px'; ctx.font = `700 24px ${DISPLAY}`; ctx.fillStyle = '#FFFFFF'; ctx.textBaseline = 'middle';
