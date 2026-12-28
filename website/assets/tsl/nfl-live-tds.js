@@ -46,6 +46,8 @@ function card(td, isNew) {
   ]);
   node.style.setProperty('--team', td.color?.fill || '#151A26');
   node.style.setProperty('--team-ink', td.color?.ink || '#FFFFFF');
+  // Same glow color as the saved image, so the card and the image match.
+  node.style.setProperty('--team-glow', GLOW[td.team] || td.color?.fill || '#151A26');
   return node;
 }
 
@@ -114,7 +116,7 @@ function fitText(ctx, text, maxWidth, size, weight, family, min = 28) {
   do { ctx.font = `${weight} ${s}px ${family}`; s -= 1; } while (ctx.measureText(text).width > maxWidth && s > min);
 }
 // Teams whose main color is near-black glow in their second color instead.
-const GLOW = { LV: '#A5ACAF', PIT: '#FFB612', CHI: '#C83803', HOU: '#A71930', CLE: '#FF3C00', TEN: '#4B92DB', JAX: '#D7A22A' };
+const GLOW = { LV: '#A5ACAF', PIT: '#FFB612', CHI: '#C83803', HOU: '#A71930', CLE: '#FF3C00', TEN: '#4B92DB' };
 export async function cardImage(td, doc = document) {
   await doc.fonts?.ready;
   const canvas = doc.createElement('canvas');
