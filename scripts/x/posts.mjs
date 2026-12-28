@@ -284,6 +284,23 @@ export function cfbToday(board, now) {
 // failed every run and blocked every other post). In order: drop the closing
 // hashtag, then drop rows from the longest list block from the bottom and
 // say how many more are in the image. Returns the text unchanged if it fits.
+// Posts with picks get a line pointing to Playbook (Dec 27 2026): followers
+// reply "@Playbook FanDuel" (or their book) and Playbook's bot replies with a
+// pre-filled slip. X only; the tip goes before the hashtags.
+export const PLAYBOOK_TIP = 'Put it on your slip: reply @Playbook + your sportsbook';
+const PLAYBOOK_POSTS = /^(nba-parlay|nba-cheat|nba-first-basket|nhl-top-goals|nhl-tonight|nfl-td|vulnerable|ncaam-today):/;
+export function withPlaybook(post) {
+  const text = String(post?.text || '');
+  if (!PLAYBOOK_POSTS.test(String(post?.id || '')) || text.includes('@Playbook')) return text;
+  const tags = text.match(/\n\n(#[^\n]+)$/);
+  return tags ? `${text.slice(0, tags.index)}\n\n${PLAYBOOK_TIP}${tags[0]}` : `${text}\n\n${PLAYBOOK_TIP}`;
+}
+// The text that goes to X: with the Playbook line when it fits, without it if it doesn't.
+export function xText(post) {
+  const tipped = fitForX(withPlaybook(post));
+  return xLength(tipped) <= 280 ? tipped : fitForX(post.text);
+}
+
 export function fitForX(text) {
   let out = String(text);
   if (xLength(out) <= 280) return out;

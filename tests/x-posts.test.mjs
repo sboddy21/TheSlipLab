@@ -236,3 +236,16 @@ test('too long for X: shortened to fit (Dec 27 recap was 289), never blocks the 
   assert.doesNotMatch(fit, /#CFB/);
   assert.equal(fitForX('short'), 'short');
 });
+
+test('Playbook line: on posts with picks, before the hashtags, dropped if it would not fit', async () => {
+  const P = await import('../scripts/x/posts.mjs');
+  const pick = { id: 'nba-parlay:2026-12-27:1', text: '🚨 Rebounds Parlay\n\nA Under 5.5 reb\nB Under 9.5 reb\n\nLotto ticket #1.\n\n#NBA' };
+  const out = P.xText(pick);
+  assert.match(out, /Lotto ticket #1\.\n\nPut it on your slip: reply @Playbook \+ your sportsbook\n\n#NBA$/);
+  assert.doesNotMatch(P.xText({ id: 'nba-tonight:2026-12-27', text: 'Top scoring projections\n\n#NBA' }), /@Playbook/, 'no bet in a projections post');
+  assert.doesNotMatch(P.xText({ id: 'nba-parlay-recap:2026-12-27', text: 'Graded\n\n#NBA' }), /@Playbook/, 'not on recaps');
+  const long = { id: 'nfl-td:2026-12-27', text: `Top\n\n${'x'.repeat(250)}\n\n#NFL` };
+  assert.ok(P.xLength(P.xText(long)) <= 280);
+  for (const id of ['nba-cheat:d', 'nba-first-basket:d', 'nhl-top-goals:d', 'nhl-tonight:d', 'vulnerable:NFL:d', 'ncaam-today:d'])
+    assert.match(P.xText({ id, text: 'Picks\n\n#X' }), /@Playbook/, id);
+});

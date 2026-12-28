@@ -65,7 +65,7 @@ export function choosePost({ ledger, data, now, channel = 'X' }) {
     candidates.push(...extras.sort((a, b) => a.closesAt - b.closesAt));
   }
   // A post that can't fit X even shortened is skipped, never retried forever.
-  const sendable = channel === 'X' ? candidates.filter(c => { const ok = P.xLength(P.fitForX(c.text)) <= 280; if (!ok) console.log(`X: skipping ${c.id}, too long even shortened`); return ok; }) : candidates;
+  const sendable = channel === 'X' ? candidates.filter(c => { const ok = P.xLength(P.xText(c)) <= 280; if (!ok) console.log(`X: skipping ${c.id}, too long even shortened`); return ok; }) : candidates;
   return sendable[0] || null;
 }
 
@@ -141,7 +141,7 @@ export async function sendDiscord(post, png, env = process.env, fetcher = fetch)
 async function sendX(post, png) {
   const pngs = Array.isArray(png) ? png : [png];
   // Long names can push a post over the limit: drop the hashtag, then rows (P.fitForX).
-  post = { ...post, text: P.fitForX(post.text) };
+  post = { ...post, text: P.xText(post) };
   if (P.xLength(post.text) > 280) throw new Error(`${post.id} is too long for X (${P.xLength(post.text)})`);
   try { return await send(post, pngs); }
   catch (error) {
