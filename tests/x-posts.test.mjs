@@ -250,3 +250,15 @@ test('Playbook line: on posts with picks, before the hashtags, dropped if it wou
   for (const id of ['nba-cheat:d', 'nba-first-basket:d', 'nhl-top-goals:d', 'nhl-tonight:d', 'vulnerable:NFL:d', 'ncaam-today:d'])
     assert.match(P.xText({ id, text: 'Picks\n\n#X' }), /@Playbook/, id);
 });
+
+test('X links: sport page with a tag on posts with picks or a board; dropped before a post would not fit', async () => {
+  const P = await import('../scripts/x/posts.mjs');
+  const out = P.xText({ id: 'nba-cheat:2026-12-29', sport: 'NBA', text: 'NBA Cheat Sheet\n\nA o5.5 reb\n\n#NBA' });
+  assert.match(out, /Full board: https:\/\/www\.thesliplab\.com\/nba\.html\?utm_source=x&utm_campaign=nba-cheat\n\nPut it on your slip/);
+  assert.match(out, /#NBA$/);
+  assert.equal(P.postLink({ id: 'nba-recap:d', sport: 'NBA' }), null, 'no link on recaps');
+  assert.equal(P.postLink({ id: 'vulnerable:NHL:d', sport: 'NHL' }), 'https://www.thesliplab.com/nhl.html?utm_source=x&utm_campaign=vulnerable');
+  assert.equal(P.xLength(out), P.xLength(out.replace(/https:\S+/, 'x'.repeat(23))), 'a link counts as 23 characters');
+  const long = { id: 'nfl-td:d', sport: 'NFL', text: `Top\n\n${'x'.repeat(240)}\n\n#NFL` };
+  assert.ok(P.xLength(P.xText(long)) <= 280);
+});

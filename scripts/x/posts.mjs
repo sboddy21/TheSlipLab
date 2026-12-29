@@ -42,7 +42,7 @@ export const inPregameWindow = (firstStart, now, open = PREGAME_OPEN, close = PR
 
 // Length as X counts it: a link is 23 characters, an emoji 2.
 export function xLength(text) {
-  const links = text.match(/\b(?:https?:\/\/)?[a-z0-9-]+\.(?:com|net|org|io|co|ai|ly)(?:\/[^\s]*)?/gi) || [];
+  const links = text.match(/\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|net|org|io|co|ai|ly)\b(?:\/[^\s]*)?/gi) || [];
   let rest = text; for (const l of links) rest = rest.replace(l, '');
   return links.length * 23 + [...rest].reduce((n, ch) => n + (ch.codePointAt(0) > 0x2000 ? 2 : 1), 0);
 }
@@ -289,16 +289,38 @@ export function cfbToday(board, now) {
 // pre-filled slip. X only; the tip goes before the hashtags.
 export const PLAYBOOK_TIP = 'Put it on your slip: reply @Playbook + your sportsbook';
 const PLAYBOOK_POSTS = /^(nba-parlay|nba-cheat|nba-first-basket|nhl-top-goals|nhl-tonight|nfl-td|vulnerable|ncaam-today):/;
-export function withPlaybook(post) {
-  const text = String(post?.text || '');
-  if (!PLAYBOOK_POSTS.test(String(post?.id || '')) || text.includes('@Playbook')) return text;
-  const tags = text.match(/\n\n(#[^\n]+)$/);
-  return tags ? `${text.slice(0, tags.index)}\n\n${PLAYBOOK_TIP}${tags[0]}` : `${text}\n\n${PLAYBOOK_TIP}`;
+// Posts with picks or a full board also link to that sport's page (Dec 29 2026),
+// tagged so signups that came from X can be counted (utm_source=x; the account
+// client saves it with the new account).
+const SPORT_PAGE = { NBA: 'nba', NHL: 'nhl', NFL: 'nfl', NCAAM: 'ncaam', CFB: 'cfb', WNBA: 'wnba' };
+const LINK_POSTS = /^(nba-parlay|nba-cheat|nba-first-basket|nba-tonight|nhl-top-goals|nhl-tonight|nfl-td|vulnerable|ncaam-today|cfb-today):/;
+export function postLink(post) {
+  const page = SPORT_PAGE[post?.sport];
+  if (!page || !LINK_POSTS.test(String(post?.id || ''))) return null;
+  return `https://www.thesliplab.com/${page}.html?utm_source=x&utm_campaign=${String(post.id).split(':')[0]}`;
 }
-// The text that goes to X: with the Playbook line when it fits, without it if it doesn't.
+
+function addLines(text, lines) {
+  if (!lines.length) return text;
+  const tags = text.match(/\n\n(#[^\n]+)$/);
+  const extra = lines.map(l => `\n\n${l}`).join('');
+  return tags ? `${text.slice(0, tags.index)}${extra}${tags[0]}` : `${text}${extra}`;
+}
+
+export function withPlaybook(post, { link = true } = {}) {
+  const text = String(post?.text || '');
+  const url = link && !text.includes('thesliplab.com/') ? postLink(post) : null;
+  const tip = PLAYBOOK_POSTS.test(String(post?.id || '')) && !text.includes('@Playbook') ? PLAYBOOK_TIP : null;
+  return addLines(text, [url && `Full board: ${url}`, tip].filter(Boolean));
+}
+// The text that goes to X: with the link and the Playbook line when they fit,
+// then the link alone, then as written.
 export function xText(post) {
-  const tipped = fitForX(withPlaybook(post));
-  return xLength(tipped) <= 280 ? tipped : fitForX(post.text);
+  for (const t of [withPlaybook(post), addLines(String(post.text), [postLink(post) && `Full board: ${postLink(post)}`].filter(Boolean))]) {
+    const fit = fitForX(t);
+    if (xLength(fit) <= 280) return fit;
+  }
+  return fitForX(post.text);
 }
 
 export function fitForX(text) {

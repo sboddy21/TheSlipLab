@@ -95,7 +95,9 @@ export function renderGrowth(g) {
   $('growthKpis').replaceChildren(
     kpi(r.joined, 'Joined from a referral'), kpi(r.subscribed, 'Referrals who paid'),
     kpi(`+${r.joined30} / +${r.subscribed30}`, 'Joined / paid, 30 days'),
-    kpi(g.alerts.members, `Members with alerts on (${g.alerts.devices} devices)`), kpi(g.emails.daily, 'Free-picks emails on'));
+    kpi(g.alerts.members, `Members with alerts on (${g.alerts.devices} devices)`), kpi(g.emails.daily, 'Free-picks emails on'),
+    kpi(`${g.sources.fromX} (+${g.sources.fromX30})`, 'Signups from X links (30 days)'));
+  $('growthSources').textContent = g.sources.byCampaign.length ? `Signups from X by post type: ${g.sources.byCampaign.map(c => `${c.campaign} ${c.signups}`).join(', ')}` : 'Signups from X links show up here from Dec 29 on.';
   $('growthTop').replaceChildren(...(r.top.length ? r.top.map(t => el('li', { text: `${t.email} · ${t.joined} joined · ${t.subscribed} paid` })) : [el('li', { class: 'tsl-meta', text: 'No referrals yet.' })]));
 }
 

@@ -10,7 +10,7 @@ export function xPostText(td) {
   const s = td.score, lead = `${s.away} ${s.awayScore}, ${s.home} ${s.homeScore}`;
   const lines = [`🏈 TOUCHDOWN ${td.team}`, '', `${td.scorer.name}: ${td.play}${td.tdInGame > 1 ? ` (TD #${td.tdInGame} today)` : ''}`, `${td.when} · ${lead}`];
   if (td.board?.chance != null) lines.push('', `We had him at ${td.board.chance}% to score before kickoff 🧪`);
-  lines.push('', 'Every TD chance, every game: thesliplab.com/nfl.html', '', `#NFL #${td.team}`);
+  lines.push('', 'Every TD chance, every game: https://www.thesliplab.com/nfl.html?utm_source=x&utm_campaign=live-td', '', `#NFL #${td.team}`);
   return lines.join('\n');
 }
 

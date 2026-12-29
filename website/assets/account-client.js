@@ -8,6 +8,28 @@ if (/^[A-Za-z0-9]{8,16}$/.test(String(incomingReferral || ""))) {
   localStorage.setItem("tsl_referral_code", incomingReferral.toUpperCase());
 }
 
+// Where a visitor first came from (a tagged link, e.g. ?utm_source=x from the
+// bot's posts), kept 30 days and saved with the account if they sign up, so
+// the admin page can count signups from X (Dec 29 2026).
+const SOURCE_KEY = "tsl_signup_source";
+try {
+  const params = new URLSearchParams(window.location.search);
+  const clean = value => String(value || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40);
+  const source = clean(params.get("utm_source"));
+  const saved = JSON.parse(localStorage.getItem(SOURCE_KEY) || "null");
+  const fresh = saved && Date.now() - Date.parse(saved.at) < 30 * 86_400_000;
+  if (source && !fresh) {
+    localStorage.setItem(SOURCE_KEY, JSON.stringify({ source, campaign: clean(params.get("utm_campaign")), page: window.location.pathname.slice(0, 60), at: new Date().toISOString() }));
+  }
+} catch { /* storage can be blocked; signup still works */ }
+
+function signupSource() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SOURCE_KEY) || "null");
+    return saved && Date.now() - Date.parse(saved.at) < 30 * 86_400_000 ? saved : null;
+  } catch { return null; }
+}
+
 async function createAccountClient() {
   const response = await fetch("/api/account-config", {
     headers: { Accept: "application/json" },
@@ -99,7 +121,8 @@ async function signUpWithPassword(email, password, { freePicksEmail = false } = 
       data: {
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York",
         ...(freePicksEmail ? { free_picks_email: true } : {}),
-        ...(referralCode ? { referral_code: referralCode } : {})
+        ...(referralCode ? { referral_code: referralCode } : {}),
+        ...(signupSource() ? { signup_source: signupSource() } : {})
       }
     }
   });

@@ -134,3 +134,11 @@ test('growth: referrals, top referrers, alerts and emails', () => {
   assert.deepEqual(g.alerts, { members: 1, devices: 2 });
   assert.equal(g.emails.daily, 1);
 });
+
+test('growth: signups that came from X links, by post type', async () => {
+  const { signupSources } = await import('../website/lib/admin-growth.mjs');
+  const s = signupSources([{ created_at: ago(60), user_metadata: { signup_source: { source: 'x', campaign: 'nba-cheat' } } },
+    { created_at: ago(60 * 24 * 60), user_metadata: { signup_source: { source: 'x', campaign: 'nba-cheat' } } }, { created_at: ago(5), user_metadata: {} }], NOW);
+  assert.equal(s.fromX, 2); assert.equal(s.fromX30, 1);
+  assert.deepEqual(s.byCampaign, [{ campaign: 'nba-cheat', signups: 2 }]);
+});
