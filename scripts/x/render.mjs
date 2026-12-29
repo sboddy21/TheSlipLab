@@ -253,12 +253,92 @@ export function ticketSvg(image) {
   return frame(H, parts.join('') + footer(H, image.footer));
 }
 
+// ---------------------------------------------------------------- player card
+
+// Tall player card (owner's pick, Dec 29 2026, "option B"): foil frame and
+// banner, the name on a team-color panel, the pick in foil, three numbers,
+// the last 10 games as bars against tonight's line, best prices or the
+// matchup. Four of these fit side by side in one post.
+export const PW = 900, PH = 1600;
+const SUFFIX = /^(Jr\.?|Sr\.?|II|III|IV)$/i;
+export function splitName(name) {
+  const parts = String(name || '').trim().split(/\s+/);
+  const n = parts.length > 2 && SUFFIX.test(parts.at(-1)) ? 2 : 1;
+  return { first: parts.slice(0, -n).join(' '), last: parts.slice(-n).join(' ') };
+}
+const fitSize = (s, size, max, min = 60) => { let z = size; while (z > min && wTitle(s, z) > max) z -= 4; return z; };
+export function playerSvg(image) {
+  const c = teamColor(image.sport, image.team) || { fill: '#2A1F4A', ink: '#FFFFFF' };
+  const L = 60, R = PW - 60, w = R - L;
+  const { first, last } = splitName(image.name);
+  const stops = HOLO.map((h, i) => `<stop offset="${i / (HOLO.length - 1)}" stop-color="${h}"/>`).join('');
+  const parts = [];
+  // banner
+  parts.push(`<rect x="56" y="56" width="${PW - 112}" height="64" rx="14" fill="url(#holoH)"/>`,
+    `<g transform="translate(78 70)"><path d="M10 0 h16 v12 l12 22 a5 5 0 0 1 -4.5 7.5 h-31 a5 5 0 0 1 -4.5 -7.5 l12 -22 z" fill="none" stroke="#1B1030" stroke-width="3.6" stroke-linejoin="round"/><path d="M4 30 h28" stroke="#1B1030" stroke-width="3.6"/></g>`,
+    t(128, 103, 'THE SLIP LAB', { size: 40, font: TITLE, weight: 400, fill: '#1B1030', spacing: 4 }),
+    t(PW - 76, 102, up(image.subtitle || image.sport), { size: 34, font: TITLE, weight: 400, fill: '#1B1030', anchor: 'end', spacing: 3 }));
+  // name panel in team color
+  const firstSize = fitSize(up(first), 96, w - 190, 50), lastSize = fitSize(up(last), 138, w - 56, 64);
+  parts.push(`<rect x="56" y="140" width="${PW - 112}" height="300" rx="20" fill="${c.fill}"/>`, `<rect x="56" y="140" width="${PW - 112}" height="300" rx="20" fill="url(#shine)"/>`,
+    `<rect x="56" y="140" width="${PW - 112}" height="300" rx="20" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>`,
+    first ? t(84, 250, up(first), { size: firstSize, font: TITLE, weight: 400, fill: c.ink, spacing: 2 }) : '',
+    t(84, 360, up(last), { size: lastSize, font: TITLE, weight: 400, fill: c.ink, spacing: 2 }),
+    t(86, 410, fitW(image.game, 30, w - 60), { size: 30, weight: 700, fill: c.ink }),
+    `<rect x="${PW - 196}" y="164" width="116" height="58" rx="12" fill="#0B0F19"/>`, t(PW - 138, 206, image.team, { size: 42, font: TITLE, weight: 400, anchor: 'middle', spacing: 2 }));
+  // the pick
+  const pick = up(image.pick);
+  parts.push(t(PW / 2, 540, pick, { size: fitSize(pick, 92, w, 56), font: TITLE, weight: 400, fill: 'url(#holoH)', anchor: 'middle', spacing: 4 }),
+    t(PW / 2, 584, fitW(image.say, 28, w), { size: 28, weight: 600, fill: C.ink2, anchor: 'middle' }));
+  // three numbers
+  (image.numbers || []).slice(0, 3).forEach(([value, label], i) => {
+    const x = L + i * 265;
+    parts.push(`<rect x="${x}" y="615" width="250" height="130" rx="16" fill="#1C1433" stroke="url(#holo)" stroke-width="3"/>`,
+      t(x + 125, 695, value, { size: fitSize(String(value), 72, 220, 40), font: TITLE, weight: 400, fill: i === 1 ? 'url(#holoH)' : C.ink, anchor: 'middle' }),
+      t(x + 125, 730, up(label), { size: 22, weight: 700, fill: C.ink3, anchor: 'middle', spacing: 2 }));
+  });
+  // last 10 against the line
+  const games = (image.last10 || []).slice(-10), line = Number(image.line);
+  parts.push(t(L, 805, 'LAST 10 GAMES', { size: 34, font: TITLE, weight: 400, fill: 'url(#holoH)', spacing: 3 }),
+    t(R, 805, `LINE ${image.line} · BLUE = ${image.side === 'under' ? 'UNDER' : 'OVER'}`, { size: 28, font: TITLE, weight: 400, fill: C.ink3, anchor: 'end', spacing: 2 }));
+  if (games.length) {
+    const top = 840, h = 300, bw = w / 10, max = Math.max(...games.map(g => g.v), line * 1.6, 1);
+    const off = 10 - games.length;
+    games.forEach((g, i) => {
+      const bh = Math.max(4, (g.v / max) * h), x = L + (i + off) * bw;
+      parts.push(`<rect x="${x + 8}" y="${top + h - bh}" width="${bw - 16}" height="${bh}" rx="6" fill="${(image.side === 'under' ? g.v < line : g.v > line) ? '#94D0FF' : '#3A2D5C'}"/>`,
+        t(x + bw / 2, top + h + 34, String(g.v), { size: 28, font: TITLE, weight: 400, anchor: 'middle' }),
+        t(x + bw / 2, top + h + 62, up(g.opp || ''), { size: 20, weight: 700, fill: C.ink3, anchor: 'middle', spacing: 1 }));
+    });
+    const ly = top + h - (line / max) * h;
+    parts.push(`<line x1="${L}" x2="${R}" y1="${ly}" y2="${ly}" stroke="#FF6AD5" stroke-width="3" stroke-dasharray="10 8"/>`);
+  } else parts.push(t(PW / 2, 1000, 'No games yet this season', { size: 30, weight: 600, fill: C.ink3, anchor: 'middle' }));
+  // best prices or the matchup
+  parts.push(t(L, 1282, up(image.rowsTitle || 'Best prices'), { size: 34, font: TITLE, weight: 400, fill: 'url(#holoH)', spacing: 3 }));
+  (image.rows || []).slice(0, 3).forEach((r, i) => {
+    const y = 1302 + i * 74;
+    parts.push(`<rect x="${L}" y="${y}" width="${w}" height="62" rx="12" fill="#1C1433"/>`);
+    if (r.price) parts.push(t(L + 20, y + 42, up(r.label), { size: 32, font: TITLE, weight: 400, spacing: 1 }),
+      t(R - 150, y + 42, up(r.book || ''), { size: 24, font: TITLE, weight: 400, fill: C.ink3, anchor: 'end', spacing: 1 }),
+      t(R - 20, y + 44, r.price, { size: 38, font: TITLE, weight: 400, fill: '#FFE29A', anchor: 'end' }));
+    else parts.push(t(L + 20, y + 41, fitW(r.label, 26, w - 40), { size: 26, weight: 700 }));
+  });
+  parts.push(t(PW / 2, 1548, 'THESLIPLAB.COM', { size: 34, font: TITLE, weight: 400, fill: 'url(#holoH)', anchor: 'middle', spacing: 8 }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${PH}" viewBox="0 0 ${PW} ${PH}">
+<defs><linearGradient id="holo" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient><linearGradient id="holoH" x1="0" y1="0" x2="1" y2="0">${stops}</linearGradient>
+<pattern id="shine" width="44" height="44" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="22" height="44" fill="#FFFFFF" opacity="0.035"/></pattern></defs>
+<rect width="${PW}" height="${PH}" fill="#07050D"/><rect x="14" y="14" width="${PW - 28}" height="${PH - 28}" rx="34" fill="url(#holo)"/>
+<rect x="30" y="30" width="${PW - 60}" height="${PH - 60}" rx="24" fill="#120B22"/><rect x="30" y="30" width="${PW - 60}" height="${PH - 60}" rx="24" fill="url(#shine)"/>
+${parts.join('')}</svg>`;
+}
+
 // ---------------------------------------------------------------- entry points
 
 // Words for the image's alt text (screen readers).
 export function altText(image) {
   if (image.kind === 'sheet') return `${image.title}. ${(image.sections || []).map(s => [s.heading, s.sub, ...(s.lines || []).map(l => `${l.text}${l.right ? ` ${l.right}` : ''}`)].filter(Boolean).join('. ')).join('. ')}`;
   if (image.kind === 'ticket') return `${image.title}. ${image.legs.map(l => `${l.name} ${l.pick} ${l.price}`).join('. ')}. ${image.book} ${image.odds}.`;
+  if (image.kind === 'player') return `${image.name}, ${image.team}. ${image.pick}. ${image.say} ${(image.numbers || []).map(([v, l]) => `${l}: ${v}`).join('. ')}. Last 10 games: ${(image.last10 || []).map(g => g.v).join(', ')} against a line of ${image.line}. ${(image.rows || []).map(r => [r.label, r.book, r.price].filter(Boolean).join(' ')).join('. ')}`;
   return `${image.title}. ${(image.rows || []).map(r => `${r.name}: ${(r.values || []).join(', ')}`).join('. ')}`;
 }
 
@@ -266,6 +346,7 @@ export function cardSvg(image) {
   if (image.kind === 'arrows') return arrowsSvg(image);
   if (image.kind === 'sheet') return sheetSvg(image);
   if (image.kind === 'ticket') return ticketSvg(image);
+  if (image.kind === 'player') return playerSvg(image);
   return tableSvg(image);
 }
 

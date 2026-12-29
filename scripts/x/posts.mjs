@@ -306,12 +306,12 @@ export function cfbToday(board, now) {
 // reply "@Playbook FanDuel" (or their book) and Playbook's bot replies with a
 // pre-filled slip. X only; the tip goes before the hashtags.
 export const PLAYBOOK_TIP = 'Put it on your slip: reply @Playbook + your sportsbook';
-const PLAYBOOK_POSTS = /^(nba-parlay|nba-cheat|nba-first-basket|nhl-top-goals|nhl-tonight|nfl-td|vulnerable|ncaam-today):/;
+const PLAYBOOK_POSTS = /^(nba-players|nhl-players|nba-parlay|nba-cheat|nba-first-basket|nhl-top-goals|nhl-tonight|nfl-td|vulnerable|ncaam-today):/;
 // Posts with picks or a full board also link to that sport's page (Dec 29 2026),
 // tagged so signups that came from X can be counted (utm_source=x; the account
 // client saves it with the new account).
 const SPORT_PAGE = { NBA: 'nba', NHL: 'nhl', NFL: 'nfl', NCAAM: 'ncaam', CFB: 'cfb', WNBA: 'wnba' };
-const LINK_POSTS = /^(nba-parlay|nba-cheat|nba-first-basket|nba-tonight|nhl-top-goals|nhl-tonight|nfl-td|vulnerable|ncaam-today|cfb-today):/;
+const LINK_POSTS = /^(nba-players|nhl-players|nba-parlay|nba-cheat|nba-first-basket|nba-tonight|nhl-top-goals|nhl-tonight|nfl-td|vulnerable|ncaam-today|cfb-today):/;
 export function postLink(post) {
   const page = SPORT_PAGE[post?.sport];
   if (!page || !LINK_POSTS.test(String(post?.id || ''))) return null;

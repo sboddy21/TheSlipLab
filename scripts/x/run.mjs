@@ -62,6 +62,7 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
     const extras = [S.nbaDefenseSheet(data.nbaCards, data.nbaPage, now), S.nbaLastTen(data.nbaCards, data.nbaPage, now), S.nbaCheatSheet(data.nbaCards, data.nbaPage, data.nbaLines, now),
       S.nbaSits(data.nbaCards, data.nbaPage, now), S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now), ...S.nbaParlays(data.nbaCards, data.nbaPage, data.nbaLines, ledger, now),
       S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlTopGoals(data.nhlBoard, now),
+      S.nbaPlayerCards(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlPlayerCards(data.nhlCards, now),
       ...['NBA', 'NHL', 'NFL'].map(sport => S.vulnerablePost(sport, { NBA: data.nbaCards, NHL: data.nhlCards, NFL: data.nflCards }[sport], now)),
       ...(channel === 'Discord' ? S.standouts({ cards: data.nbaCards, page: data.nbaPage, lines: data.nbaLines, board: data.nhlBoard, ledger, now }) : [])].filter(fresh);
     // The one closing soonest goes first, so every window gets its turn.

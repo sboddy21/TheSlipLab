@@ -490,3 +490,85 @@ export function vulnerablePost(sport, cards, now) {
       footer: 'Players = ones our projection already has over. Context, not a pick: the line prices the matchup in.' }
   };
 }
+
+// ------------------------------------------------------------- player cards
+
+// Tall player cards, four to a post (owner, Dec 29 2026; render kind 'player').
+// NBA: tonight's strongest rebound sides by our calibrated chance, each with
+// its last 10 games against the line and the best prices (main line plus two
+// alternate lines when the books post them). NHL: the most likely goal scorers
+// with the matchup. No letter grades: the chance is the number.
+export const PLAYERS_OPEN = 300 * MIN, PLAYERS_CLOSE = 75 * MIN;
+const STAT_WORD = { points: 'points', rebounds: 'rebounds', assists: 'assists', threes: 'threes' };
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const lastName = name => { const p = String(name).split(' '); return p.length > 2 && /^(Jr\.?|Sr\.?|II|III|IV)$/i.test(p.at(-1)) ? p.slice(-2).join(' ') : p.at(-1); };
+const matchupText = (team, opp, home, start) => `${team} ${home === false ? '@' : 'vs'} ${opp}${start ? ` · ${timeET(start)}` : ''}`;
+
+// Best price for each line a player has on one side, nearest lines first.
+export function lineLadder(lines, p, stat, side, mainLine) {
+  const by = new Map();
+  for (const l of lines?.lines || []) {
+    if (String(l.gameId) !== String(p.gameId) || String(l.playerId) !== String(p.id) || l.market !== stat) continue;
+    const price = side === 'over' ? l.overOdds : l.underOdds, dec = side === 'over' ? l.overDecimalOdds : l.underDecimalOdds;
+    if (!Number.isFinite(price)) continue;
+    const had = by.get(l.line);
+    if (!had || dec > had.decimal) by.set(l.line, { line: l.line, book: l.book, price, decimal: dec });
+  }
+  const main = by.get(mainLine);
+  const alts = [...by.values()].filter(x => x.line !== mainLine && (side === 'over' ? x.line > mainLine : x.line < mainLine))
+    .sort((a, b) => Math.abs(a.line - mainLine) - Math.abs(b.line - mainLine)).slice(0, 2);
+  return main ? [main, ...alts] : alts;
+}
+
+export function nbaPlayerCards(cards, page, lines, now) {
+  const slate = nbaSlate(page, now);
+  if (!slate || !inPregameWindow(slate.first, now, PLAYERS_OPEN, PLAYERS_CLOSE)) return null;
+  const seen = new Set();
+  const rows = nbaRows(cards, page, lines, now)
+    .filter(r => r.pct !== null && r.pct >= MIN_PCT && NBA_POSTING[r.stat] && (r.player.stats[r.stat].last10 || []).length >= 5)
+    .sort((a, b) => b.pct - a.pct).filter(r => !seen.has(r.player.id) && seen.add(r.player.id)).slice(0, 4);
+  if (rows.length < 2) return null;
+  const stats = [...new Set(rows.map(r => r.stat))];
+  const what = stats.length === 1 ? STAT_WORD[stats[0]].replace(/s$/, '') : 'prop';
+  const image = rows.map(r => {
+    const s = r.player.stats[r.stat], n = s.last10.length, over = s.last10.filter(g => g.v > r.line).length;
+    const hit = r.side === 'over' ? over : n - over;
+    return { kind: 'player', sport: 'NBA', team: r.player.team, name: r.player.name, subtitle: `NBA · ${shortDate(page.date)}`,
+      game: matchupText(r.player.team, r.player.opponent, r.player.home, r.player.start),
+      pick: `${cap(r.side)} ${r.line} ${STAT_WORD[r.stat]}`, say: `Our model projects him for ${half(r.projection)} ${STAT_WORD[r.stat]}.`,
+      numbers: [[String(half(r.projection)), 'Projection'], [`${Math.round(r.pct)}%`, 'Our chance'], [`${hit}/${n}`, `${cap(r.side)} in last ${n}`]],
+      last10: s.last10.map(g => ({ v: g.v, opp: g.opp })), line: r.line, side: r.side, rowsTitle: 'Best prices',
+      rows: lineLadder(lines, r.player, r.stat, r.side, r.line).map(x => ({ label: `${cap(r.side)} ${x.line} ${STAT_SHORT[r.stat]}`, book: x.book, price: americanText(x.price) })) };
+  });
+  return {
+    id: `nba-players:${page.date}`, sport: 'NBA', kind: 'cards', date: page.date, closesAt: slate.first - PLAYERS_CLOSE,
+    text: `🧪 Tonight's top ${rows.length} ${what} plays\n\n${rows.map(r => `${lastName(r.player.name)} ${r.side === 'over' ? 'o' : 'u'}${r.line} ${STAT_SHORT[r.stat]} (${Math.round(r.pct)}%)`).join('\n')}\n\nOur chances, saved before tip-off and graded tomorrow.\n\n#NBA`,
+    image
+  };
+}
+
+// NHL: tonight's most likely goal scorers (nhl_cards), with the matchup.
+export function nhlPlayerCards(cards, now) {
+  if (cards?.sport !== 'NHL' || cards.date !== easternDate(now) || !(now - Date.parse(cards.generatedAt) <= 4 * HOUR)) return null;
+  const seen = new Set();
+  const picks = (cards.players || []).filter(p => p.start && Date.parse(p.start) > now && Number(p.stats?.goals?.chance) >= 25 && (p.stats.goals.last10 || []).length >= 5)
+    .sort((a, b) => b.stats.goals.chance - a.stats.goals.chance).filter(p => !seen.has(p.id) && seen.add(p.id)).slice(0, 4);
+  if (picks.length < 2) return null;
+  const first = Math.min(...picks.map(p => Date.parse(p.start)));
+  if (!inPregameWindow(first, now, PLAYERS_OPEN, PLAYERS_CLOSE)) return null;
+  const image = picks.map(p => {
+    const g = p.stats.goals, games = g.seasonOver?.games || 0, goals = Math.round((g.avg?.season || 0) * games);
+    const d = cards.teamDefense?.[p.opponent] || {};
+    return { kind: 'player', sport: 'NHL', team: p.team, name: p.name, subtitle: `NHL · ${shortDate(cards.date)}`,
+      game: matchupText(p.team, p.opponent, p.home, p.start), pick: 'Anytime goal', say: `Our model gives him a ${g.chance}% chance to score.`,
+      numbers: [[p.stats.shots?.projection != null ? f1(p.stats.shots.projection) : '—', 'Shots proj.'], [`${g.chance}%`, 'Goal chance'], [String(goals), `Goals in ${games} GP`]],
+      last10: g.last10.map(x => ({ v: x.v, opp: x.opp })), line: 0.5, rowsTitle: 'The matchup',
+      rows: [d.shotsPerGame && { label: `${p.opponent} allow ${d.shotsPerGame.rate} shot attempts a game (${place(d.shotsPerGame.rank)} of ${d.shotsPerGame.of})` },
+        d.goalRate && { label: `${d.goalRate.rate}% of attempts get past them (${place(d.goalRate.rank)} of ${d.goalRate.of})` }].filter(Boolean) };
+  });
+  return {
+    id: `nhl-players:${cards.date}`, sport: 'NHL', kind: 'cards', date: cards.date, closesAt: first - PLAYERS_CLOSE,
+    text: `🏒 Most likely to score tonight\n\n${picks.map(p => `${lastName(p.name)} (${p.team}) ${p.stats.goals.chance}%`).join('\n')}\n\nOur chances, saved before puck drop and graded tomorrow.\n\n#NHL`,
+    image
+  };
+}

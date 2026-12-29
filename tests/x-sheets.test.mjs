@@ -210,7 +210,7 @@ test('standout plays: 58%+ calibrated, rebounds only, with a reason and a fair p
   const late = S.standouts({ cards: standoutCards(), page, lines, ledger: { posts: [] }, now: at('2026-12-20T19:45:00Z') });
   assert.ok(late.every(p => !p.id.includes(':p0')), 'not within 30 minutes of its game');
   const data = { nbaPage: page, nbaCards: standoutCards(), nbaLines: lines };
-  const busyX = { posts: ['defense', 'last10', 'cheat', 'sits', 'bites', 'first-basket'].map(k => `nba-${k}:${DATE}`).concat(`nba-parlay:${DATE}:1`, `nba-parlay:${DATE}:2`).map(id => ({ id, postedAt: new Date(now).toISOString() })) };
+  const busyX = { posts: ['defense', 'last10', 'cheat', 'sits', 'bites', 'first-basket', 'players'].map(k => `nba-${k}:${DATE}`).concat(`nba-parlay:${DATE}:1`, `nba-parlay:${DATE}:2`).map(id => ({ id, postedAt: new Date(now).toISOString() })) };
   assert.ok(!String(choosePost({ ledger: busyX, data, now })?.id).startsWith('standout'), 'never on X');
   assert.match(choosePost({ ledger: busyX, data, now, channel: 'Discord' }).id, /^standout:NBA:/);
 });

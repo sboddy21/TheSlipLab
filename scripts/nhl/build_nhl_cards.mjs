@@ -100,6 +100,8 @@ export function buildCards({ board, shots, now = Date.now() }) {
   });
   return { schemaVersion: 1, sport: 'NHL', date: board?.date, season: board?.season, historySeason: board?.historySeason, baselineMode: 'current_season',
     generatedAt: new Date(now).toISOString(), shotGames: Object.keys(shots?.games || {}).length, players,
+    // Team defense for the player-card matchup box (shot attempts and goal rate allowed).
+    teamDefense: shots ? nhlTeamDefense(shots) : {},
     vulnerable: nhlVulnerable((board?.players || []).map(p => ({ ...p, start: games.get(String(p.gameId))?.startTimeUTC || null })), shots ? nhlTeamDefense(shots) : {}) };
 }
 
