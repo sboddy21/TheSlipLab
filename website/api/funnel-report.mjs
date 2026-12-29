@@ -4,13 +4,13 @@
 import { authenticatedUser, supabaseConfig } from './member-data.mjs';
 import { buildFunnel } from '../lib/funnel.mjs';
 
-async function supabase(path, { url, serviceKey }) {
+export async function supabase(path, { url, serviceKey }) {
   const response = await fetch(`${url.replace(/\/+$/, '')}${path}`, { headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, Accept: 'application/json' } });
   if (!response.ok) throw new Error(`Supabase answered ${response.status}`);
   return response.json();
 }
 
-async function allUsers(config) {
+export async function allUsers(config) {
   const users = [];
   for (let page = 1; page <= 20; page++) {
     const { users: batch = [] } = await supabase(`/auth/v1/admin/users?page=${page}&per_page=1000`, config);

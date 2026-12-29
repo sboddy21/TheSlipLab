@@ -2,13 +2,12 @@
 // signed-in account's email must be in ADMIN_EMAILS (the same setting as the
 // funnel report). Every TD this week from ESPN, with the chance we gave the
 // scorer before kickoff. ESPN is read at most every 30 seconds per live game.
-import { readFile } from 'node:fs/promises';
 import { authenticatedUser } from './member-data.mjs';
 import { isAdmin } from './funnel-report.mjs';
 import { json } from '../lib/account-server.mjs';
 import { loadNflWorkspace } from '../lib/nfl-live.mjs';
 import { buildTdFeed } from '../lib/nfl-live-tds.mjs';
-import { createPublishedDataReaderWithLocalLoader } from '../lib/published-data-core.mjs';
+import { fetchPublishedDataset } from '../lib/published-data-core.mjs';
 
 const summaries = new Map();
 let snapCache = null, historyCache = null;
@@ -24,13 +23,16 @@ async function summary(game, fetcher, now) {
   return data;
 }
 
-async function snapshots(now) {
+// The pregame snapshots, read straight from the published (encrypted) file.
+// The shared reader serves "*_results*" files only from the deployed copy,
+// which is encrypted, so it found no snapshots and every scorer showed
+// "Not on our board" (fixed Dec 29 2026).
+async function snapshots(now, fetcher = fetch) {
   if (snapCache && now - snapCache.at < 5 * 60_000) return snapCache.data;
-  const read = createPublishedDataReaderWithLocalLoader({ async loadLocal() {
-    try { return JSON.parse(await readFile(new URL('../data/nfl_results_tracking.json', import.meta.url), 'utf8')); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
-  } });
-  const data = (await read('nfl_results_tracking.json'))?.snapshots || [];
+  const result = await fetchPublishedDataset('https://raw.githubusercontent.com/sboddy21/TheSlipLab/main/website/data/', 'nfl_results_tracking.json',
+    { fetcher, init: { query: `?t=${Math.floor(now / 300_000)}`, options: { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(10_000) } } });
+  if (!result.ok) throw new Error('Pregame snapshots unavailable');
+  const data = result.payload?.snapshots || [];
   snapCache = { at: now, data };
   return data;
 }
@@ -61,7 +63,7 @@ export function createNflLiveTdsHandler({ fetcher = fetch, checkAccess = ownerOn
       const workspace = await loadNflWorkspace({ fetcher, now: t });
       const started = workspace.games.filter(g => g.state !== 'pre');
       const got = await Promise.all(started.map(async g => [g.gameId, await summary(g, fetcher, t).catch(() => null)]));
-      const [snaps, past] = await Promise.all([members ? snapshots(t).catch(() => []) : [], history(fetcher, t).catch(() => [])]);
+      const [snaps, past] = await Promise.all([members ? snapshots(t, fetcher).catch(() => []) : [], history(fetcher, t).catch(() => [])]);
       const feed = buildTdFeed({ games: workspace.games, summaries: new Map(got.filter(([, s]) => s)), snapshots: snaps, history: past, members, now: t });
       return json(response, 200, feed);
     } catch (error) {

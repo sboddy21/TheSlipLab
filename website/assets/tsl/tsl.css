@@ -562,6 +562,18 @@ a.tsl-card:hover { color: inherit; box-shadow: 0 0 0 2px var(--tsl-accent-soft);
   .tsl-td-card__inner, .tsl-td-ball, .tsl-td-race__bar, .tsl-td-calib__bar { transition: none; }
 }
 
+/* Admin page (admin.html, owner only). */
+.tsl-admin-kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.tsl-admin-kpi { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--tsl-radius-sm); background: var(--tsl-surface-muted); }
+.tsl-admin-kpi__value { font: 700 26px/1.1 var(--tsl-font-display); font-variant-numeric: tabular-nums; color: var(--tsl-ink); }
+.tsl-admin-kpi__label { font-size: 13px; color: var(--tsl-ink-3); }
+.tsl-admin-problems { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.tsl-admin-problems li { padding: 10px 14px; border-radius: var(--tsl-radius-sm); background: var(--tsl-bad-soft); color: var(--tsl-bad); font-weight: 600; }
+.tsl-admin-problems li.tsl-admin-ok { background: var(--tsl-good-soft); color: var(--tsl-good); }
+.tsl-admin-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.tsl-admin-job { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--tsl-line); border-radius: var(--tsl-radius-pill); font-size: 14px; color: var(--tsl-ink-2); }
+.tsl-admin-member { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--tsl-line); border-radius: var(--tsl-radius-sm); }
+
 /* NFL Live TDs (nfl-live-tds.html): one screenshot-ready card per touchdown. */
 .tsl-live-dot { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; padding: 3px 10px; border-radius: var(--tsl-radius-pill); background: var(--tsl-bad); color: #FFFFFF; font: 700 12px var(--tsl-font-display); letter-spacing: .1em; vertical-align: middle; }
 .tsl-live-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #FFFFFF; animation: tsl-ltd-blink 1.2s infinite; }

@@ -24,13 +24,72 @@
   <main id="main" class="tsl-stack">
     <section class="tsl-card tsl-row tsl-row--between">
       <div>
-        <p class="tsl-meta">Private: site owner only · <a href="/nfl-live-tds.html">NFL Live TDs</a></p>
-        <h1 class="tsl-h1">Signup funnel</h1>
+        <p class="tsl-meta">Private: site owner only</p>
+        <h1 class="tsl-h1">Admin</h1>
       </div>
-      <span class="tsl-badge" id="updatedBadge">Loading…</span>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <button class="tsl-btn" type="button" id="adminRefresh">Refresh</button>
+      </div>
     </section>
 
     <div id="pageNotice" role="status" hidden></div>
+
+    <nav class="tsl-card tsl-row" aria-label="Owner tools">
+      <span class="tsl-label">Tools</span>
+      <a class="tsl-btn" href="/nfl-live-tds.html">NFL Live TDs</a>
+      <a class="tsl-btn" href="/nfl-td-results.html">NFL TD Results</a>
+      <a class="tsl-btn" href="#health">Site health</a>
+      <a class="tsl-btn" href="#money">Money and members</a>
+      <a class="tsl-btn" href="#funnel">Signup funnel</a>
+    </nav>
+
+    <section class="tsl-card tsl-stack" id="health" aria-labelledby="healthTitle">
+      <div class="tsl-row tsl-row--between">
+        <h2 class="tsl-h2" id="healthTitle">Site health</h2>
+        <span class="tsl-badge" id="healthBadge">Checking…</span>
+      </div>
+      <ul class="tsl-admin-problems" id="healthProblems"></ul>
+      <div class="tsl-admin-kpis" id="healthKpis"></div>
+      <div class="tsl-table-wrap">
+        <table class="tsl-table">
+          <caption class="tsl-sr-only">Data refresh by sport</caption>
+          <thead><tr><th scope="col">Data</th><th scope="col">Status</th><th scope="col">Data age</th><th scope="col">Last GitHub run</th><th scope="col">Note</th></tr></thead>
+          <tbody id="healthSports"></tbody>
+        </table>
+      </div>
+      <h3 class="tsl-h3">Other jobs</h3>
+      <ul class="tsl-chips" id="healthJobs"></ul>
+      <p class="tsl-fine">Data age is the oldest timestamp across each sport's files. "Last GitHub run" is GitHub's own passing or failing badge for that job.</p>
+    </section>
+
+    <section class="tsl-card tsl-stack" id="money" aria-labelledby="moneyTitle">
+      <div class="tsl-row tsl-row--between">
+        <h2 class="tsl-h2" id="moneyTitle">Money and members</h2>
+        <span class="tsl-badge" id="moneyBadge">Loading…</span>
+      </div>
+      <div class="tsl-admin-kpis" id="moneyKpis"></div>
+      <div class="tsl-table-wrap">
+        <table class="tsl-table">
+          <caption class="tsl-sr-only">Members by plan</caption>
+          <thead><tr><th scope="col">Plan</th><th scope="col" class="tsl-cell-num">Members</th><th scope="col" class="tsl-cell-num">Per month</th></tr></thead>
+          <tbody id="moneyPlans"></tbody>
+        </table>
+      </div>
+      <div class="tsl-grid tsl-grid--wide">
+        <div class="tsl-stack"><h3 class="tsl-h3">Payment problems</h3><ul class="tsl-admin-list" id="moneyProblems"></ul></div>
+        <div class="tsl-stack"><h3 class="tsl-h3">Cancelling at period end</h3><ul class="tsl-admin-list" id="moneyEnding"></ul></div>
+      </div>
+      <form class="tsl-form tsl-stack" id="memberForm">
+        <label class="tsl-field">Look up a member by email
+          <input class="tsl-input" type="email" id="memberEmail" autocomplete="off" required placeholder="name@example.com">
+        </label>
+        <button class="tsl-btn tsl-btn--primary" type="submit">Look up</button>
+      </form>
+      <div class="tsl-admin-member" id="memberResult" hidden></div>
+    </section>
+
+    <h2 class="tsl-h2" id="funnel">Signup funnel</h2>
 
     <section class="tsl-card tsl-stack" id="report" hidden>
       <p class="tsl-text" id="dropLine"></p>
