@@ -35,7 +35,7 @@ export function renderHealth(h) {
 }
 
 export function renderMoney(m) {
-  $('moneyBadge').textContent = `${m.members} paying`;
+  $('moneyBadge').textContent = `${m.members} paying${m.excluded ? ` (not counting your account)` : ''}`;
   $('moneyKpis').replaceChildren(
     kpi(m.members, 'Paying members'), kpi(money(m.monthlyCents), 'Revenue per month'),
     kpi(`+${m.newWeek}`, 'New members, 7 days'), kpi(m.canceledWeek, 'Cancelled, 7 days'),
@@ -58,6 +58,52 @@ export function renderMember(r) {
     ...(r.past ? [el('p', { class: 'tsl-meta', text: `${r.past} older subscription${r.past > 1 ? 's' : ''} on file.` })] : []));
 }
 
+const timeET = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+const CHECK = { pass: ['good', 'Pass'], warn: ['warn', 'Watch'], fail: ['bad', 'Fail'], unknown: ['', 'Unknown'] };
+
+export function renderBot(b) {
+  const problems = b.channels.flatMap(c => c.problems.map(p => ({ ...p, channel: c.name })));
+  $('botBadge').textContent = b.channels.map(c => `${c.name} ${c.today}/${c.limit}`).join(' · ');
+  $('botProblems').replaceChildren(...(problems.length ? problems.map(p => el('li', { text: `${p.channel}: ${p.id} · ${p.reason} · ${when(p.at)}` }))
+    : [el('li', { class: 'tsl-admin-ok', text: 'No skipped or failed posts in the last 3 days.' })]));
+  $('botChannels').replaceChildren(...b.channels.map(c => el('div', { class: 'tsl-stack' }, [
+    el('h3', { class: 'tsl-h3', text: `${c.name}: ${c.today} of ${c.limit} today` }),
+    el('ul', { class: 'tsl-admin-list' }, c.posts.length ? c.posts.map(p => el('li', {}, [
+      el('span', { class: 'tsl-meta', text: `${timeET(p.at)} · ${p.sport || ''} ${p.kind || ''} · ` }),
+      p.url ? el('a', { href: p.url, target: '_blank', rel: 'noopener', text: p.title || p.id }) : el('span', { text: p.title || p.id })]))
+      : [el('li', { class: 'tsl-meta', text: 'Nothing posted yet today.' })]),
+    el('p', { class: 'tsl-meta', text: `Last 7 days: ${c.perDay.map(d => d.posts).join(' · ')} (oldest to today)` }),
+    el('p', { class: 'tsl-meta', text: c.kinds.length ? `This week by type: ${c.kinds.map(k => `${k.kind} ${k.posts}`).join(', ')}` : '' })])));
+}
+
+export function renderModels(m) {
+  $('modelsBadge').replaceWith(Object.assign(badge(m.alerts.some(a => a.status === 'fail') ? ['bad', 'Something failing'] : m.alerts.length ? ['warn', `${m.alerts.length} to watch`] : ['good', 'All checks pass']), { id: 'modelsBadge' }));
+  $('modelsAlerts').replaceChildren(...(m.alerts.length ? m.alerts.map(a => el('li', { text: `${a.sport} · ${a.check}: ${a.summary}` }))
+    : [el('li', { class: 'tsl-admin-ok', text: 'Every accuracy check passed today.' })]));
+  $('modelsSports').replaceChildren(...m.sports.map(s => el('div', { class: 'tsl-admin-member' }, [
+    el('p', { class: 'tsl-label', text: s.name }),
+    el('p', { class: 'tsl-admin-kpi__value', text: s.headline?.value || '—' }),
+    el('p', { class: 'tsl-text', text: s.headline?.label || '' }),
+    el('p', { class: 'tsl-meta', text: s.detail || '' }),
+    ...(s.note ? [el('p', { class: 'tsl-fine', text: s.note })] : []),
+    ...(s.checks.length ? [el('ul', { class: 'tsl-admin-list' }, s.checks.map(c => el('li', { class: 'tsl-admin-job' }, [el('span', { text: c.check }), badge(CHECK[c.status] || CHECK.unknown)])))] : [])])));
+  $('modelsNote').textContent = `Track record updated ${when(m.recordAt)}; accuracy checks ran ${when(m.checkedAt)}.${m.comingBack.length ? ` Coming back: ${m.comingBack.join(', ')}.` : ''}`;
+}
+
+export function renderGrowth(g) {
+  const r = g.referrals;
+  $('growthKpis').replaceChildren(
+    kpi(r.joined, 'Joined from a referral'), kpi(r.subscribed, 'Referrals who paid'),
+    kpi(`+${r.joined30} / +${r.subscribed30}`, 'Joined / paid, 30 days'),
+    kpi(g.alerts.members, `Members with alerts on (${g.alerts.devices} devices)`), kpi(g.emails.daily, 'Free-picks emails on'));
+  $('growthTop').replaceChildren(...(r.top.length ? r.top.map(t => el('li', { text: `${t.email} · ${t.joined} joined · ${t.subscribed} paid` })) : [el('li', { class: 'tsl-meta', text: 'No referrals yet.' })]));
+}
+
+async function loadBot() { try { renderBot(await api('/api/admin-report?section=bot')); } catch (e) { $('botProblems').replaceChildren(el('li', { text: e.message })); } }
+async function loadModels() { try { renderModels(await api('/api/admin-report?section=models')); } catch (e) { $('modelsAlerts').replaceChildren(el('li', { text: e.message })); } }
+async function loadGrowth() { try { renderGrowth(await api('/api/admin-report?section=growth')); } catch (e) { $('growthKpis').replaceChildren(el('p', { class: 'tsl-text', text: e.message })); } }
+const loadAll = () => { loadHealth(); loadMoney(); loadBot(); loadModels(); loadGrowth(); };
+
 async function loadHealth() { try { renderHealth(await api('/api/admin-report?section=health')); } catch (e) { $('healthProblems').replaceChildren(el('li', { text: e.message })); } }
 async function loadMoney() { try { renderMoney(await api('/api/admin-report?section=money')); } catch (e) { $('moneyKpis').replaceChildren(el('p', { class: 'tsl-text', text: e.message })); } }
 
@@ -71,7 +117,7 @@ export function render(report) {
     el('th', { scope: 'row', text: s.label }),
     el('td', { class: 'tsl-cell-num', text: String(t[s.key]) }),
     el('td', { class: 'tsl-cell-num', text: pct(t[s.key], t.signedUp) }),
-    el('td', { class: 'tsl-cell-num', text: i ? pct(t[s.key], t[steps[i - 1].key]) : '—' })
+    el('td', { class: 'tsl-cell-num', text: i && t[s.key] <= t[steps[i - 1].key] ? pct(t[s.key], t[steps[i - 1].key]) : '—' })
   ])));
   const d = report.drop;
   $('dropLine').textContent = d ? `Biggest drop: ${d.people} of the people who got to "${d.from}" never got to "${d.to}" (${Math.round(d.lost * 100)}% lost). That's the step to fix first.` : '';
@@ -87,7 +133,7 @@ export function render(report) {
 async function load(session) {
   if (!session?.user) { setNotice({ kind: 'warn', title: 'Sign in first. ', text: 'This page is only for the site owner.' }); $('updatedBadge').textContent = 'Signed out'; return; }
   token = await window.TSLAccount.accessToken();
-  loadHealth(); loadMoney();
+  loadAll();
   const response = await fetch('/api/funnel-report', { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) { setNotice({ kind: 'warn', title: 'Not available. ', text: body.error || 'Try again in a minute.' }); $('updatedBadge').textContent = 'Not available'; return; }
@@ -96,7 +142,7 @@ async function load(session) {
 
 if (typeof window !== 'undefined' && document.body?.dataset.page === 'admin') {
   let done = false;
-  $('adminRefresh')?.addEventListener('click', () => { if (token) { loadHealth(); loadMoney(); } });
+  $('adminRefresh')?.addEventListener('click', () => { if (token) loadAll(); });
   $('memberForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     if (!token) return;

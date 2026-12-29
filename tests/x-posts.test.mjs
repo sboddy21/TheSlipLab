@@ -176,8 +176,9 @@ test('X and Discord post independently: one failing never blocks the other', asy
     { name: 'Discord', key: 'discordId', send: async (post, png) => { assert.equal(post.quote, undefined); assert.ok(png.length); return 'd1'; } }
   ];
   const out = await runChannels({ channels, ledgers, data, now, render: async () => Buffer.from('png'), log: () => {} });
-  assert.deepEqual(out.changed, ['Discord']);
+  assert.deepEqual(out.changed, ['X', 'Discord'], 'X records the failure for the admin page');
   assert.match(out.failures[0], /X: Request failed with code 402/);
+  assert.match(ledgers.X.problems[0].reason, /Send failed: Request failed with code 402/);
   assert.equal(ledgers.X.posts.length, 0, 'X will retry on the next run');
   assert.equal(ledgers.Discord.posts[0].discordId, 'd1');
   assert.equal(ledgers.Discord.posts[0].id, 'nba-tonight:2026-12-20');

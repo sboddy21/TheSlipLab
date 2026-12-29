@@ -3,9 +3,9 @@
 const DAY = 86_400_000;
 const PLAN = { week: 'Weekly', month: 'Monthly', year: 'Annual' };
 
-// What one subscription is worth a month, in cents.
+// What one subscription brings in a month, in cents, after any coupon on it.
 export function monthlyCents(sub) {
-  return (sub.items?.data || []).reduce((sum, item) => {
+  const list = (sub.items?.data || []).reduce((sum, item) => {
     const price = item.price || item.plan || {}, r = price.recurring || { interval: price.interval, interval_count: price.interval_count };
     const amount = (Number(price.unit_amount ?? price.amount) || 0) * (Number(item.quantity) || 1), n = Number(r?.interval_count) || 1;
     if (r?.interval === 'week') return sum + amount * 52 / 12 / n;
@@ -13,6 +13,11 @@ export function monthlyCents(sub) {
     if (r?.interval === 'day') return sum + amount * 365 / 12 / n;
     return sum + amount / n;
   }, 0);
+  const coupon = sub.discount?.coupon || (Array.isArray(sub.discounts) ? sub.discounts.find(d => typeof d === 'object')?.coupon : null);
+  if (coupon?.valid === false) return list;
+  if (coupon?.percent_off) return list * (1 - coupon.percent_off / 100);
+  if (coupon?.amount_off) return Math.max(0, list - coupon.amount_off);
+  return list;
 }
 export const planOf = sub => {
   const price = sub.items?.data?.[0]?.price || sub.items?.data?.[0]?.plan || {};
@@ -22,8 +27,10 @@ const email = sub => (typeof sub.customer === 'object' ? sub.customer?.email : n
 const iso = s => (s ? new Date(s * 1000).toISOString() : null);
 const LIVE = ['active', 'trialing'];
 
-export function buildMoney({ subscriptions = [], users = [], now = Date.now() }) {
-  const live = subscriptions.filter(s => LIVE.includes(s.status));
+// skip: emails left out of the member and revenue counts (the owner's own account).
+export function buildMoney({ subscriptions = [], users = [], now = Date.now(), skip = [] }) {
+  const own = new Set(skip.map(e => String(e).trim().toLowerCase()).filter(Boolean));
+  const live = subscriptions.filter(s => LIVE.includes(s.status) && !own.has(String(email(s) || '').toLowerCase()));
   const plans = ['Weekly', 'Monthly', 'Annual', 'Other'].map(name => {
     const subs = live.filter(s => planOf(s) === name);
     return { name, members: subs.length, monthlyCents: Math.round(subs.reduce((a, s) => a + monthlyCents(s), 0)) };
@@ -32,6 +39,7 @@ export function buildMoney({ subscriptions = [], users = [], now = Date.now() })
   const created = s => (s.created || 0) * 1000;
   return {
     generatedAt: new Date(now).toISOString(),
+    excluded: subscriptions.filter(s => LIVE.includes(s.status) && own.has(String(email(s) || '').toLowerCase())).length,
     members: live.length,
     monthlyCents: plans.reduce((a, p) => a + p.monthlyCents, 0),
     plans,

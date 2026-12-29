@@ -24,7 +24,7 @@ const readJson = async (path, fallback = null) => { try { return JSON.parse(awai
 
 // Picks the one post that is due now, or null. Pure: tested without the network.
 // Standout plays go to Discord only; everything else goes to both.
-export function choosePost({ ledger, data, now, channel = 'X' }) {
+export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
   const limit = LIMITS[channel] || LIMITS.X;
   const posted = new Set(ledger.posts.map(p => p.id));
   const today = P.easternDate(now);
@@ -65,7 +65,7 @@ export function choosePost({ ledger, data, now, channel = 'X' }) {
     candidates.push(...extras.sort((a, b) => a.closesAt - b.closesAt));
   }
   // A post that can't fit X even shortened is skipped, never retried forever.
-  const sendable = channel === 'X' ? candidates.filter(c => { const ok = P.xLength(P.xText(c)) <= 280; if (!ok) console.log(`X: skipping ${c.id}, too long even shortened`); return ok; }) : candidates;
+  const sendable = channel === 'X' ? candidates.filter(c => { const ok = P.xLength(P.xText(c)) <= 280; if (!ok) { console.log(`X: skipping ${c.id}, too long even shortened`); onSkip?.(c.id, 'Too long for X, even shortened'); } return ok; }) : candidates;
   return sendable[0] || null;
 }
 
@@ -159,13 +159,24 @@ export const CHANNELS = [
   { name: 'Discord', key: 'discordId', ledger: 'data/x/discord-ledger.json', enabled: env => Boolean(env.DISCORD_WEBHOOK_URL), send: (post, png) => sendDiscord(post, png) }
 ];
 
+// Skipped or failed posts, kept in the ledger for the admin page (once per post
+// and reason a day, last 50), so problems show up without reading Actions logs.
+export function noteProblem(ledger, id, reason, now) {
+  const day = P.easternDate(now);
+  ledger.problems ||= [];
+  if (ledger.problems.some(p => p.id === id && p.reason === reason && p.day === day)) return false;
+  ledger.problems.push({ id, reason: String(reason).slice(0, 200), day, at: new Date(now).toISOString() });
+  ledger.problems = ledger.problems.slice(-50);
+  return true;
+}
+
 export async function runChannels({ channels, ledgers, data, now, render, log = console.log }) {
   const failures = [], changed = [];
   for (const channel of channels) {
     const ledger = ledgers[channel.name];
     // X: one post a run. Discord: up to 3, so standouts don't queue for hours.
     for (let n = 0; n < (LIMITS[channel.name]?.perRun || 1); n++) {
-    const post = choosePost({ ledger, data, now, channel: channel.name });
+    const post = choosePost({ ledger, data, now, channel: channel.name, onSkip: (id, reason) => { if (noteProblem(ledger, id, reason, now) && !changed.includes(channel.name)) changed.push(channel.name); } });
     if (!post) { if (!n) log(`${channel.name}: nothing due`); break; }
     try {
       const png = await render(post.image);
@@ -176,6 +187,7 @@ export async function runChannels({ channels, ledgers, data, now, render, log = 
       log(`${channel.name}: posted ${post.id}`);
     } catch (error) {
       failures.push(`${channel.name}: ${error.message}`);
+      if (noteProblem(ledger, post.id, `Send failed: ${error.message}`, now) && !changed.includes(channel.name)) changed.push(channel.name);
       log(`${channel.name}: failed ${post.id}: ${error.message}`);
       break;
     }

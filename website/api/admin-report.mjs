@@ -2,13 +2,19 @@
 // signed-in email must be in ADMIN_EMAILS (Vercel). Sections:
 //   ?section=health  data age per sport, GitHub job status, X bot, PropLine
 //   ?section=money   members, monthly revenue, signups, cancels, failed payments
+//   ?section=bot     X and Discord posts today, the week, skipped or failed posts
+//   ?section=models  track record and daily accuracy checks per sport
+//   ?section=growth  referrals, alerts and daily emails
 //   POST ?section=member {email}  one member's account and billing (email in the body, not the URL)
 import { authenticatedUser, supabaseConfig } from './member-data.mjs';
-import { allUsers, isAdmin } from './funnel-report.mjs';
+import { allUsers, isAdmin, supabase } from './funnel-report.mjs';
 import { json } from '../lib/account-server.mjs';
 import { createPublishedDataReaderWithLocalLoader } from '../lib/published-data-core.mjs';
 import { buildHealth, badgeStatus, OTHER_JOBS } from '../lib/admin-health.mjs';
 import { buildMoney, memberLookup } from '../lib/admin-money.mjs';
+import { buildBot } from '../lib/admin-bot.mjs';
+import { buildModels } from '../lib/admin-models.mjs';
+import { buildGrowth } from '../lib/admin-growth.mjs';
 import { targets, recoveryFiles } from '../../scripts/refresh-watchdog.mjs';
 
 const REPO = 'sboddy21/TheSlipLab';
@@ -48,7 +54,7 @@ async function stripeSubscriptions(secret, fetcher) {
   return cached('subs', 60_000, async () => {
     const out = []; let after = '';
     for (let page = 0; page < 20; page++) {
-      const r = await fetcher(`https://api.stripe.com/v1/subscriptions?status=all&limit=100&expand[]=data.customer${after ? `&starting_after=${after}` : ''}`, { headers: { Authorization: `Bearer ${secret}` } });
+      const r = await fetcher(`https://api.stripe.com/v1/subscriptions?status=all&limit=100&expand[]=data.customer&expand[]=data.discounts${after ? `&starting_after=${after}` : ''}`, { headers: { Authorization: `Bearer ${secret}` } });
       if (!r.ok) throw new Error(`Stripe answered ${r.status}`);
       const body = await r.json();
       out.push(...body.data);
@@ -59,7 +65,14 @@ async function stripeSubscriptions(secret, fetcher) {
   });
 }
 
-export function createAdminReportHandler({ fetcher = fetch, user = authenticatedUser, users = () => allUsers(supabaseConfig()), env = process.env, now = Date.now } = {}) {
+const raw = (path, fetcher, now) => cached(`raw:${path}`, 60_000, async () => {
+  const r = await fetcher(`https://raw.githubusercontent.com/${REPO}/main/${path}?t=${Math.floor(now / 60000)}`, { signal: AbortSignal.timeout(8000) });
+  return r.ok ? r.json() : null;
+}).catch(() => null);
+
+const tables = { referrals: '/rest/v1/referrals?select=referrer_user_id,status,created_at', preferences: '/rest/v1/member_preferences?select=email_frequency' };
+
+export function createAdminReportHandler({ fetcher = fetch, user = authenticatedUser, users = () => allUsers(supabaseConfig()), table = path => supabase(path, supabaseConfig()), env = process.env, now = Date.now } = {}) {
   return async function handler(request, response) {
     if (!['GET', 'POST'].includes(request.method)) { response.setHeader('Allow', 'GET, POST'); return json(response, 405, { error: 'Method not allowed' }); }
     const who = await user(request).catch(() => null);
@@ -69,9 +82,22 @@ export function createAdminReportHandler({ fetcher = fetch, user = authenticated
     const section = url.searchParams.get('section') || 'health';
     try {
       if (section === 'health') return json(response, 200, buildHealth(await healthInputs({ fetcher, now: now() })));
+      if (section === 'bot') {
+        const [x, discord] = await Promise.all([raw('data/x/ledger.json', fetcher, now()), raw('data/x/discord-ledger.json', fetcher, now())]);
+        return json(response, 200, buildBot({ x: x || undefined, discord: discord || undefined, now: now() }));
+      }
+      if (section === 'models') {
+        const read = createPublishedDataReaderWithLocalLoader({ fetcher, loadLocal: async () => undefined });
+        const [record, quality] = await Promise.all([read('track_record.json').catch(() => null), read('quality_report.json').catch(() => null)]);
+        return json(response, 200, buildModels({ record, quality, now: now() }));
+      }
+      if (section === 'growth') {
+        const [accounts, referrals, preferences] = await Promise.all([cached('users', 60_000, users), table(tables.referrals).catch(() => []), table(tables.preferences).catch(() => [])]);
+        return json(response, 200, buildGrowth({ referrals, users: accounts, preferences, now: now() }));
+      }
       if (section === 'money' || section === 'member') {
         const [subs, accounts] = await Promise.all([stripeSubscriptions(env.STRIPE_SECRET_KEY, fetcher), cached('users', 60_000, users)]);
-        if (section === 'money') return json(response, 200, buildMoney({ subscriptions: subs, users: accounts, now: now() }));
+        if (section === 'money') return json(response, 200, buildMoney({ subscriptions: subs, users: accounts, now: now(), skip: String(env.ADMIN_EMAILS || '').split(',') }));
         const body = typeof request.body === 'string' ? JSON.parse(request.body || '{}') : (request.body || {});
         return json(response, 200, memberLookup(body.email, { users: accounts, subscriptions: subs }) || { found: false });
       }

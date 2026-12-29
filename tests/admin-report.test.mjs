@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import { buildHealth, badgeStatus, dataTime, ageText } from '../website/lib/admin-health.mjs';
 import { buildMoney, memberLookup, monthlyCents } from '../website/lib/admin-money.mjs';
 import { createAdminReportHandler } from '../website/api/admin-report.mjs';
+import { buildBot } from '../website/lib/admin-bot.mjs';
+import { buildModels } from '../website/lib/admin-models.mjs';
+import { buildGrowth } from '../website/lib/admin-growth.mjs';
+import { noteProblem } from '../scripts/x/run.mjs';
 
 const NOW = Date.parse('2026-12-29T20:00:00Z');
 const ago = min => new Date(NOW - min * 60_000).toISOString();
@@ -11,14 +15,14 @@ const ago = min => new Date(NOW - min * 60_000).toISOString();
 test('health: fresh, behind, stale and off-season feeds; failing jobs; PropLine and X', () => {
   const h = buildHealth({
     targets: [['nba', 'nba-refresh.yml', 'a.json', 30], ['nfl', 'nfl-refresh.yml', 'b.json', 45], ['nhl', 'nhl-refresh.yml', 'c.json', 30], ['mlb', 'mlb-refresh.yml', 'd.json', 30], ['odds', 'sports-odds-refresh.yml', 'e.json', 15]],
-    files: { nba: { 'a.json': { generatedAt: ago(10) } }, nfl: { 'b.json': { generatedAt: ago(60) } }, nhl: { 'c.json': null }, mlb: { 'd.json': { generatedAt: ago(600) } }, odds: { 'e.json': { retrievedAt: ago(5), quota: { limit: '1000', used: '850', remaining: '150' } } } },
+    files: { nba: { 'a.json': { generatedAt: ago(10) } }, nfl: { 'b.json': { generatedAt: ago(80) } }, nhl: { 'c.json': null }, mlb: { 'd.json': { generatedAt: ago(600) } }, odds: { 'e.json': { retrievedAt: ago(5), quota: { limit: '1000', used: '850', remaining: '150' } } } },
     badges: { 'nba-refresh.yml': 'passing', 'nfl-refresh.yml': 'passing', 'x-posts.yml': 'failing' },
     ledger: { posts: [{ id: 'a', postedAt: ago(30) }, { id: 'b', postedAt: '2026-12-28T15:00:00Z' }] },
     odds: { retrievedAt: ago(5), quota: { limit: '1000', used: '850', remaining: '150' } }, now: NOW });
   const by = Object.fromEntries(h.sports.map(s => [s.sport, s]));
   assert.equal(by.nba.status, 'ok');
   assert.equal(by.nba.age, '10 min ago');
-  assert.equal(by.nfl.status, 'warn', 'over 45 minutes, under 90');
+  assert.equal(by.nfl.status, 'warn', 'over 1.5x the 45 minutes, under 3x');
   assert.equal(by.nhl.status, 'bad', 'missing file');
   assert.equal(by.mlb.status, 'off', 'December');
   assert.equal(h.x.today, 1);
@@ -86,4 +90,47 @@ test('admin API: owner only; member email goes in the request body', async () =>
 test('Live TDs reads pregame snapshots from the published encrypted file', () => {
   const src = fs.readFileSync('website/api/nfl-live-tds.mjs', 'utf8');
   assert.match(src, /fetchPublishedDataset\([^)]*'nfl_results_tracking\.json'/s);
+});
+
+test('money: the owner account is left out; coupons lower the monthly amount', () => {
+  const m = buildMoney({ subscriptions: [...subs, sub({ id: 'o', cents: 1500, interval: 'month', email: 'Owner@x.com' })], users: [], now: NOW, skip: ['owner@x.com'] });
+  assert.equal(m.members, 3); assert.equal(m.excluded, 1);
+  const half = { ...sub({ id: 'h', cents: 1500, interval: 'month' }), discounts: [{ coupon: { percent_off: 50, valid: true } }] };
+  assert.equal(monthlyCents(half), 750);
+  assert.equal(monthlyCents({ ...half, discounts: [], discount: { coupon: { amount_off: 500 } } }), 1000);
+});
+
+test('bot: today per channel, links, the week, recent problems', () => {
+  const x = { posts: [{ id: 'nba-cheat:d', sport: 'NBA', kind: 'sheet', text: 'NBA Cheat Sheet\n\nrows', tweetId: '123', postedAt: ago(30) }, { id: 'old', kind: 'recap', postedAt: ago(60 * 24 * 3) }],
+    problems: [{ id: 'cfb-recap:d', reason: 'Too long for X, even shortened', at: ago(90) }, { id: 'ancient', reason: 'x', at: ago(60 * 24 * 5) }] };
+  const b = buildBot({ x, discord: { posts: [] }, now: NOW });
+  const [X, D] = b.channels;
+  assert.equal(X.today, 1); assert.equal(X.limit, 16); assert.equal(D.limit, 30);
+  assert.equal(X.posts[0].url, 'https://x.com/TheSlip_Lab/status/123');
+  assert.equal(X.posts[0].title, 'NBA Cheat Sheet');
+  assert.equal(X.perDay.length, 7); assert.equal(X.perDay.at(-1).posts, 1);
+  assert.deepEqual(X.problems.map(p => p.id), ['cfb-recap:d']);
+});
+
+test('bot ledger: a skipped post is noted once a day', () => {
+  const ledger = { posts: [] };
+  assert.equal(noteProblem(ledger, 'a', 'Too long', NOW), true);
+  assert.equal(noteProblem(ledger, 'a', 'Too long', NOW + 60_000), false);
+  assert.equal(ledger.problems.length, 1);
+});
+
+test('models: alerts first, checks grouped by sport', () => {
+  const m = buildModels({ record: { generatedAt: ago(5), sports: [{ sport: 'NHL', name: 'NHL', headline: { value: '35%', label: 'scored' }, detail: 'd', table: { rows: [] } }], comingBack: ['MLB'] },
+    quality: { generatedAt: ago(10), overall: 'warn', findings: [{ sport: 'NHL', check: 'Calibration', status: 'warn', summary: 'running low' }, { sport: 'NHL', check: 'Fresh', status: 'pass', summary: 'ok' }] }, now: NOW });
+  assert.deepEqual(m.alerts.map(a => a.check), ['Calibration']);
+  assert.equal(m.sports[0].checks.length, 2);
+});
+
+test('growth: referrals, top referrers, alerts and emails', () => {
+  const g = buildGrowth({ referrals: [{ referrer_user_id: 'u1', status: 'subscribed', created_at: ago(60) }, { referrer_user_id: 'u1', status: 'joined', created_at: ago(60 * 24 * 40) }],
+    users: [{ id: 'u1', email: 'a@x.com', user_metadata: { push_subscriptions: [{}, {}] } }, { id: 'u2' }], preferences: [{ email_frequency: 'daily' }, { email_frequency: 'off' }], now: NOW });
+  assert.deepEqual(g.referrals.top, [{ email: 'a@x.com', joined: 2, subscribed: 1 }]);
+  assert.equal(g.referrals.joined30, 1);
+  assert.deepEqual(g.alerts, { members: 1, devices: 2 });
+  assert.equal(g.emails.daily, 1);
 });

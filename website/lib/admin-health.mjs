@@ -49,8 +49,9 @@ export function buildHealth({ targets, files, badges = {}, ledger = null, odds =
     const job = badges[workflow] || 'unknown';
     let status = 'ok';
     if (!inSeason) status = 'off';
-    else if (worst > 2 * limit || list.some(f => f.missing)) status = 'bad';
-    else if (worst > limit || job === 'failing') status = 'warn';
+    // Some slack: a job that runs every 30 minutes is often a few minutes over.
+    else if (worst > 3 * limit || list.some(f => f.missing)) status = 'bad';
+    else if (worst > 1.5 * limit || job === 'failing') status = 'warn';
     const oldest = list.filter(f => f.ageMs != null).sort((a, b) => b.ageMs - a.ageMs)[0];
     const note = list.some(f => f.missing) ? `Missing: ${list.filter(f => f.missing).map(f => f.file).join(', ')}`
       : !inSeason ? 'Out of season: checked once a day' : `Expected every ${maxAge} min`;
