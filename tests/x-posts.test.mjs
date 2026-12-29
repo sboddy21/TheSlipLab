@@ -262,3 +262,16 @@ test('X links: sport page with a tag on posts with picks or a board; dropped bef
   const long = { id: 'nfl-td:d', sport: 'NFL', text: `Top\n\n${'x'.repeat(240)}\n\n#NFL` };
   assert.ok(P.xLength(P.xText(long)) <= 280);
 });
+
+test('a recap that posts late names the day instead of "last night"', async () => {
+  const P = await import('../scripts/x/posts.mjs');
+  const recap = { id: 'nba-parlay-recap:2026-12-26', kind: 'recap', date: '2026-12-26', text: "Last night's lotto tickets, graded\n\n#NBA",
+    image: [{ title: 'Ticket #1, graded' }, { title: 'Last night, graded', sections: [{ heading: 'Yesterday' }] }] };
+  const late = P.datedRecap(recap, Date.parse('2026-12-29T17:00:00Z'));
+  assert.match(late.text, /^Saturday's lotto tickets, graded/);
+  assert.equal(late.image[1].title, 'Saturday, graded');
+  assert.equal(late.image[1].sections[0].heading, 'Saturday');
+  const onTime = P.datedRecap(recap, Date.parse('2026-12-27T14:00:00Z'));
+  assert.match(onTime.text, /^Last night's/);
+  assert.match(P.datedRecap({ ...recap, text: "Yesterday's picks" }, Date.parse('2027-01-09T14:00:00Z')).text, /^Dec 26's picks/);
+});

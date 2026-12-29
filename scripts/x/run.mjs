@@ -30,7 +30,7 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
   const today = P.easternDate(now);
   const postedToday = ledger.posts.filter(p => P.easternDate(Date.parse(p.postedAt)) === today).length;
   if (postedToday >= limit.daily) return null;
-  const fresh = post => (post && !posted.has(post.id) ? post : null);
+  const fresh = post => (post && !posted.has(post.id) ? P.datedRecap(post, now) : null);
   const { minutes } = P.easternParts(now);
   const candidates = [];
   if (minutes >= 8 * 60 && minutes <= 22 * 60) {
@@ -41,17 +41,20 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
         : original.sport === 'NFL' ? P.nflRecap(original, data.nflHistory)
         : original.sport === 'NCAAM' ? P.ncaamRecap(original, data.ncaamPicks)
         : original.sport === 'CFB' ? P.cfbRecap(original, data.cfbFinals) : null;
-      if (fresh(recap)) candidates.push({ ...recap, quote: original.tweetId });
+      const ready = fresh(recap);
+      if (ready) candidates.push({ ...ready, quote: original.tweetId });
     }
     const tickets = ledger.posts.filter(p => p.kind === 'parlay' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const date of new Set(tickets.map(t => t.date))) {
       const recap = S.nbaParlayRecap(tickets.filter(t => t.date === date).sort((a, b) => a.number - b.number), data.nbaHistory);
-      if (fresh(recap)) candidates.push(recap);
+      const ready = fresh(recap);
+      if (ready) candidates.push(ready);
     }
     const plays = ledger.posts.filter(p => p.kind === 'standout' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const date of new Set(plays.map(t => t.date))) {
       const recap = S.standoutRecap(plays.filter(t => t.date === date), data.nbaHistory, data.nhlResults);
-      if (fresh(recap)) candidates.push(recap);
+      const ready = fresh(recap);
+      if (ready) candidates.push(ready);
     }
   }
   candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));

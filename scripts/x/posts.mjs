@@ -18,6 +18,24 @@ const pct = v => `${Math.round(v)}%`;
 const MIN = 60_000, HOUR = 60 * MIN;
 
 // Calendar date in New York for a time.
+// A recap can post days late (it waits until every pick is graded). Then
+// "Last night's"/"Yesterday's" is wrong: name the day instead (Dec 29 2026).
+export function recapDay(date, now) {
+  if (!date || date === easternDate(now - 86_400_000)) return null;
+  const d = new Date(`${date}T12:00:00Z`);
+  const day = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  const short = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return now - d.getTime() < 6 * 86_400_000 ? day : short;
+}
+export function datedRecap(post, now) {
+  if (post?.kind !== 'recap') return post;
+  const day = recapDay(post.date, now);
+  if (!day) return post;
+  const fix = s => (typeof s === 'string' ? s.replace(/\b(Last night's|Yesterday's)/g, `${day}'s`).replace(/\b(Last night|Yesterday)\b/g, day) : s);
+  const fixImage = img => img && ({ ...img, title: fix(img.title), sections: img.sections?.map(sec => ({ ...sec, heading: fix(sec.heading) })) });
+  return { ...post, text: fix(post.text), image: Array.isArray(post.image) ? post.image.map(fixImage) : fixImage(post.image) };
+}
+
 export function easternDate(time) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(time));
 }
