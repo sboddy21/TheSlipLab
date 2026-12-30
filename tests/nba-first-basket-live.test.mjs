@@ -94,3 +94,15 @@ test('page helpers', async () => {
   assert.equal(tagText({ board: { rank: 1 } }), 'FIRST BASKET · OUR TOP PICK');
   assert.equal(chanceText({ board: { chance: null } }), 'Not on our sheet');
 });
+
+test('Live page: best price from the frozen record, and the record line', async () => {
+  const { priceText, recordText } = await import('../website/assets/tsl/nba-live.js');
+  const games = scoreboardGames(scoreboard);
+  const record = { games: [{ start: '2026-12-31T00:00Z', players: [{ playerId: '77', player: 'Jalen Duren', chance: 12.3, price: 650, book: 'FanDuel', breakEven: 13.3 }] }],
+    summary: { games: 3, topPickHits: 1, priced: 30, cleared: 4, clearedHits: 1, units: 3.4 } };
+  const feed = buildFirstBasketFeed({ games, summaries: new Map([['401', summary]]), sheet, record, now: Date.parse('2026-12-31T00:05Z') });
+  assert.deepEqual(feed.baskets[0].price, { price: 650, book: 'FanDuel', breakEven: 13.3, cleared: false });
+  assert.equal(priceText(feed.baskets[0]), '+650 FanDuel · needs 13.3%');
+  assert.equal(recordText(feed.recordSummary), 'First-basket record: 3 games graded · our top pick scored first in 1 · 4 priced chances cleared break-even, 1 hit, +3.4 units at the best price.');
+  assert.match(recordText(null), /nothing graded yet/);
+});

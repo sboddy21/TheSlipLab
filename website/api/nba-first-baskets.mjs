@@ -12,7 +12,7 @@ import { teamColor } from '../../scripts/x/teams.mjs';
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const HEADERS = { Accept: 'application/json', 'User-Agent': 'TheSlipLab/1.0' };
 const summaries = new Map();
-let boardCache = null, sheetCache = null;
+let boardCache = null;
 
 export const easternDay = now => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
 
@@ -38,12 +38,14 @@ async function summary(game, fetcher, now) {
   return data;
 }
 
-async function sheet(fetcher, now) {
-  if (sheetCache && now - sheetCache.at < 5 * 60_000) return sheetCache.data;
-  const result = await fetchPublishedDataset('https://raw.githubusercontent.com/sboddy21/TheSlipLab/main/website/data/', 'nba_first_basket.json',
+const published = new Map();
+async function publishedFile(file, fetcher, now) {
+  const hit = published.get(file);
+  if (hit && now - hit.at < 5 * 60_000) return hit.data;
+  const result = await fetchPublishedDataset('https://raw.githubusercontent.com/sboddy21/TheSlipLab/main/website/data/', file,
     { fetcher, init: { query: `?t=${Math.floor(now / 300_000)}`, options: { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(10_000) } } });
   const data = result.ok ? result.payload : null;
-  sheetCache = { at: now, data };
+  published.set(file, { at: now, data });
   return data;
 }
 
@@ -63,13 +65,14 @@ export function createNbaLiveHandler({ fetcher = fetch, checkAccess = ownerOnly,
       if (!access.allowed) return json(response, access.status || 403, { error: access.error || 'This page is only for the site owner.' });
       const games = scoreboardGames(await scoreboard(fetcher, t));
       const started = games.filter(g => g.state !== 'pre');
-      const [got, fb] = await Promise.all([
+      const [got, fb, record] = await Promise.all([
         Promise.all(started.map(async g => [g.gameId, await summary(g, fetcher, t).catch(() => null)])),
-        sheet(fetcher, t).catch(() => null)
+        publishedFile('nba_first_basket.json', fetcher, t).catch(() => null),
+        publishedFile('nba_first_basket_record.json', fetcher, t).catch(() => null)
       ]);
       // Only today's sheet: an old one would put yesterday's chances on tonight's players.
       const today = fb?.date === easternDay(t) ? fb : null;
-      return json(response, 200, buildFirstBasketFeed({ games, summaries: new Map(got.filter(([, s]) => s)), sheet: today, now: t, colorFor: abbr => teamColor('NBA', abbr) }));
+      return json(response, 200, buildFirstBasketFeed({ games, summaries: new Map(got.filter(([, s]) => s)), sheet: today, record, now: t, colorFor: abbr => teamColor('NBA', abbr) }));
     } catch (error) {
       console.error('nba-first-baskets', error);
       return json(response, 502, { error: `Live first baskets are unavailable right now (${String(error?.message || error).slice(0, 120)}). Try again shortly.` });

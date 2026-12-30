@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {proplineRequest,proplineSettings,normalizePropLineBooks} from '../providers/propline.mjs';
 import {decimal,fresh} from './core.mjs';
 const SPORTS={MLB:'baseball_mlb',WNBA:'basketball_wnba',NBA:'basketball_nba',NFL:'americanfootball_nfl',NCAAF:'americanfootball_ncaaf',NCAAM:'basketball_ncaab'};
-const MARKETS={MLB:'batter_home_runs,batter_hits,batter_total_bases,batter_rbis,pitcher_strikeouts',WNBA:'player_points,player_rebounds,player_assists,player_threes',NBA:'player_points,player_rebounds,player_assists,player_threes',NFL:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td,player_receptions,player_pass_tds',NCAAF:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td'};
+const MARKETS={MLB:'batter_home_runs,batter_hits,batter_total_bases,batter_rbis,pitcher_strikeouts',WNBA:'player_points,player_rebounds,player_assists,player_threes',NBA:'player_points,player_rebounds,player_assists,player_threes,player_first_basket',NFL:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td,player_receptions,player_pass_tds',NCAAF:'player_pass_yds,player_rush_yds,player_reception_yds,player_anytime_td'};
 // Player-prop reference prices from PropLine (free plan: 1,000 requests a UTC
 // day). Game lines come from each sport's own scoreboard feed.
 // Request budget (Dec 27 2026, after PropLine's 80% warning):
@@ -24,7 +24,12 @@ export function paceAllows(quota,now){
 const hasPlayerProps=(events,keys)=>events.some(e=>(e.bookmakers||[]).some(b=>(b.markets||[]).some(m=>keys.includes(m.key)&&(m.outcomes||[]).some(o=>o.description))));
 function addQuotes(out,sport,e,now){
  for(const b of normalizePropLineBooks(e))for(const m of b.markets){if(!MARKETS[sport].split(',').includes(m.key)||!fresh(m.last_update,now))continue;
-  for(const o of m.outcomes){const d=decimal(o.price);if(!d||!o.description||!['Over','Under','Yes','No'].includes(o.name))continue;
+  for(const o of m.outcomes){
+   // First basket (Dec 30 2026): FanDuel and DraftKings name the player as the
+   // outcome; Hard Rock uses Yes/No. Only the "scores first" side is kept.
+   if(m.key==='player_first_basket'){const who=o.description||o.name,d=decimal(o.price);if(!d||!who||o.name==='No')continue;
+    out.quotes.push({provider:'PropLine',providerEventId:String(e.id),quoteId:`${e.id}|${b.key}|${m.key}|${who}|yes`,market:m.key,side:'yes',line:0.5,decimalOdds:d,price:Number(o.price),book:b.title||b.key,bookKey:b.key,quotedAt:m.last_update,kickoff:e.commence_time,home:e.home_team,away:e.away_team,player:who,providerPlayerId:o.player_id||null,timestampKind:'provider-observation'});continue;}
+   const d=decimal(o.price);if(!d||!o.description||!['Over','Under','Yes','No'].includes(o.name))continue;
    const binary=['player_anytime_td'].includes(m.key)&&o.point==null&&['Yes','No'].includes(o.name);
    if(!binary&&(o.point==null||o.point===''||!Number.isFinite(Number(o.point))))continue;
    out.quotes.push({provider:'PropLine',providerEventId:String(e.id),quoteId:`${e.id}|${b.key}|${m.key}|${o.description}|${o.point}|${o.name}`,market:m.key,side:o.name.toLowerCase(),line:binary?0.5:Number(o.point),decimalOdds:d,price:Number(o.price),book:b.title||b.key,bookKey:b.key,quotedAt:m.last_update,kickoff:e.commence_time,home:e.home_team,away:e.away_team,player:o.description,providerPlayerId:o.player_id||null,timestampKind:'provider-observation'});

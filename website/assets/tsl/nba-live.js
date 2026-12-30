@@ -12,6 +12,12 @@ export function chanceText(b) {
   if (b.board.chance == null) return 'Not on our sheet';
   return `${b.board.chance}% · No. ${b.board.rank} of ${b.board.of}`;
 }
+export const priceText = b => (b.price ? `${b.price.price > 0 ? '+' : ''}${b.price.price} ${b.price.book} · needs ${b.price.breakEven}%` : null);
+export function recordText(r) {
+  if (!r?.games) return 'First-basket record: nothing graded yet. Every chance and best price is saved before tip-off and graded after.';
+  const u = r.units >= 0 ? `+${r.units}` : String(r.units);
+  return `First-basket record: ${r.games} game${r.games === 1 ? '' : 's'} graded · our top pick scored first in ${r.topPickHits} · ${r.cleared} priced chance${r.cleared === 1 ? '' : 's'} cleared break-even, ${r.clearedHits} hit, ${u} units at the best price.`;
+}
 export const topText = b => (b.board?.top ? `${b.board.top.name} ${b.board.top.chance}%` : null);
 export const tagText = b => (b.board?.rank === 1 ? 'FIRST BASKET · OUR TOP PICK' : 'FIRST BASKET');
 
@@ -35,6 +41,7 @@ function card(b, isNew) {
     el('dl', { class: 'tsl-ltd-card__facts' }, [
       fact('Tip won by', b.tipWonBy),
       fact('Before tip-off', chanceText(b), ' tsl-ltd-card__fact--board'),
+      fact('Best price', priceText(b)),
       b.board?.rank === 1 ? null : fact('Our top pick', topText(b))
     ]),
     el('div', { class: 'tsl-ltd-card__foot' }, [el('span', { class: 'tsl-ltd-card__brand', text: '🧪 THE SLIP LAB' }), el('span', { text: 'THESLIPLAB.COM' })])
@@ -65,6 +72,7 @@ function render() {
   $('liveDot').hidden = !feed.live;
   $('updatedBadge').textContent = `Updated ${new Date(feed.generatedAt).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', second: '2-digit' })} ET`;
   $('boardFilter').hidden = !feed.sheetDate;
+  $('recordMeta').textContent = recordText(feed.recordSummary);
   for (const b of document.querySelectorAll('[data-filter]')) b.setAttribute('aria-pressed', String(b.dataset.filter === state.filter));
   renderGames();
   const list = visible();

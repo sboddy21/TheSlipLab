@@ -41,6 +41,10 @@ jobs:
         timeout-minutes: 16
         run: node scripts/run_nba_refresh.js
 
+      - name: Update the first-basket record
+        continue-on-error: true
+        run: node scripts/nba/build_first_basket_record.mjs
+
       - name: Build the NBA page file
         run: node scripts/nba/build_nba_page.mjs
 

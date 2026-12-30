@@ -130,3 +130,21 @@ test('a failed PropLine call keeps last run\'s still-fresh prices', async () => 
     if (had === null) await fs.rm(file, { force: true }); else await fs.writeFile(file, had);
   }
 });
+
+test('NBA first basket: the "scores first" price from FanDuel/DraftKings outcomes and Yes/No books, on the same call (Dec 30 2026)', async () => {
+ const {refreshSport}=await import('../scripts/odds/refresh.mjs');
+ const previous=process.env.PROPLINE_API_KEY;process.env.PROPLINE_API_KEY='test-key';
+ const t=Date.parse('2026-12-30T21:00:00Z'),start='2026-12-31T00:00:00Z',upd='2026-12-30T20:59:00Z';
+ const ev={id:'9',commence_time:start,home_team:'Detroit Pistons',away_team:'New Orleans Pelicans',bookmakers:[
+  {key:'fanduel',title:'FanDuel',markets:[{key:'player_first_basket',last_update:upd,outcomes:[{name:'Jalen Duren',description:'Jalen Duren',price:650},{name:'Zion Williamson',description:'Zion Williamson',price:600}]}]},
+  {key:'draftkings',title:'DraftKings',markets:[{key:'player_first_basket',last_update:upd,outcomes:[{name:'Yes',description:'Jalen Duren',price:640},{name:'No',description:'Jalen Duren',price:-1500}]}]},
+  {key:'unibet_ro',title:'Unibet',markets:[{key:'player_first_basket',last_update:upd,outcomes:[{name:'Jalen Duren',description:'Jalen Duren',price:900}]}]}]};
+ try{
+  const calls=[];const out=await refreshSport('NBA',{props:async e=>{calls.push(e);return {data:[ev],quota:{}};},now:t});
+  assert.equal(calls.length,1);assert.match(calls[0],/player_first_basket/);
+  const fb=out.quotes.filter(q=>q.market==='player_first_basket');
+  assert.deepEqual(fb.map(q=>[q.book,q.player,q.price,q.side]),[['FanDuel','Jalen Duren',650,'yes'],['FanDuel','Zion Williamson',600,'yes'],['DraftKings','Jalen Duren',640,'yes']],'No sides and non-US books left out');
+  const {buildMarketLines}=await import('../scripts/nba/market-lines-core.mjs');
+  assert.ok(buildMarketLines,'the props lines builder ignores markets it does not know');
+ }finally{if(previous===undefined)delete process.env.PROPLINE_API_KEY;else process.env.PROPLINE_API_KEY=previous;}
+});

@@ -3,8 +3,9 @@
 // our first-basket sheet gave the scorer before tip-off. Owner only (see
 // website/api/nba-first-baskets.mjs). "First basket" here is the first made field goal,
 // the same thing the model predicts (free throws don't count, as at BetMGM).
-// No imports: the page script loads this file in the browser too. Team colors
-// come in from the API (colorFor), which can read scripts/x/teams.mjs.
+// The page script loads this file in the browser too, so it imports only other
+// browser-safe files. Team colors come in from the API (colorFor).
+import { priceFor } from './nba-first-basket-record.mjs';
 
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 export const ON_BOARD_RANK = 3;   // the sheet shows each game's top 3
@@ -65,18 +66,19 @@ export function boardFor(sheet, scorer, teams) {
   return { chance: null, rank: null, of: null, top: top ? { name: top.player, team: top.team, chance: Math.round(top.probabilityPct) } : null };
 }
 
-export function buildFirstBasketFeed({ games = [], summaries = new Map(), sheet = null, now = Date.now(), colorFor = () => null } = {}) {
+export function buildFirstBasketFeed({ games = [], summaries = new Map(), sheet = null, record = null, now = Date.now(), colorFor = () => null } = {}) {
   const baskets = [];
   for (const game of games) {
     const s = summaries.get(game.gameId);
     const fb = s && firstBasket(s, game);
     if (!fb) continue;
     const color = colorFor(fb.team) || { fill: '#151A26', ink: '#FFFFFF' };
-    baskets.push({ ...fb, color, board: sheet ? boardFor(sheet, fb.scorer, [game.away, game.home]) : null });
+    baskets.push({ ...fb, color, board: sheet ? boardFor(sheet, fb.scorer, [game.away, game.home]) : null, price: record ? priceFor(record, game.start, fb.scorer) : null });
   }
   baskets.sort((a, b) => Date.parse(games.find(g => g.gameId === b.gameId)?.start || 0) - Date.parse(games.find(g => g.gameId === a.gameId)?.start || 0));
   return {
     generatedAt: new Date(now).toISOString(), live: games.some(g => g.state === 'in'), sheetDate: sheet?.date || null,
+    recordSummary: record?.summary || null,
     games: games.map(g => ({ ...g, firstBasket: baskets.some(b => b.gameId === g.gameId) })), baskets
   };
 }
