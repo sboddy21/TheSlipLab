@@ -26,3 +26,16 @@ export function modelLineGap(prediction, homeLine) {
   const market = side === 'home' ? marketHome : 1 - marketHome;
   return { side, model, market, gap: model - market, disagrees: Math.abs(model - market) >= DISAGREEMENT_THRESHOLD };
 }
+
+// College football (Dec 30 2026): the same check from a projected home margin.
+// Bowl season: a game this far from the line usually means opt-outs or
+// injuries the ratings can't see (Louisville 29-27 projected; Auburn -14.5;
+// Auburn won 61-17). Flagged games are left out of the X post, marked on the
+// page and counted apart from the record.
+export const CFB_MARGIN_SD = 16;
+export function marginLineGap(margin, homeLine, sd = CFB_MARGIN_SD) {
+  if (!Number.isFinite(margin) || !Number.isFinite(homeLine)) return null;
+  const homeProbability = normalCdf(margin / sd);
+  return modelLineGap({ homeProbability, side: homeProbability >= 0.5 ? 'home' : 'away', score: { margin: { sd } } }, homeLine);
+}
+export const farFromLine = (margin, homeLine) => Boolean(marginLineGap(margin, homeLine)?.disagrees);

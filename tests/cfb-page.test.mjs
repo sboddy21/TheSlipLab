@@ -131,3 +131,26 @@ test('AI read: members only, server-side facts, current pregame games only', asy
   assert.equal(res.code, 503);
   assert.equal(matchupFacts(uva, null).modelTest2025, null);
 });
+
+test('picks far from the line are flagged when saved and counted apart (Dec 30 2026)', async () => {
+  const { updatePicks, buildCfbPage } = await import('../scripts/cfb/build_cfb_page.mjs');
+  const { recordMeta, farText } = await import('../website/assets/tsl/cfb.js');
+  const now = Date.parse('2026-12-30T12:00:00Z');
+  const team = (id, name) => ({ id, name, short: name });
+  const games = [
+    { id: 1, date: '2026-12-30T16:30:00Z', state: 'pre', home: team(2, 'Auburn'), away: team(3, 'Louisville'), projection: { margin: -2 }, market: { homeSpread: -14.5 } },
+    { id: 4, date: '2026-12-30T20:00:00Z', state: 'pre', home: team(5, 'Kentucky'), away: team(6, 'Penn State'), projection: { margin: -1 }, market: { homeSpread: 1.5 } }
+  ];
+  const picks = updatePicks(null, games, [], now);
+  const byId = Object.fromEntries(picks.picks.map(p => [p.gameId, p]));
+  assert.equal(byId['1'].flagged, true);
+  assert.equal(byId['4'].flagged, undefined);
+  const finals = [{ ...games[0], completed: true, home: { ...games[0].home, score: 61 }, away: { ...games[0].away, score: 17 } },
+    { ...games[1], completed: true, home: { ...games[1].home, score: 20 }, away: { ...games[1].away, score: 24 } }];
+  const graded = updatePicks(picks, [], finals, now + 86400_000);
+  const page = buildCfbPage({ board: { games: [] }, picks: graded, now: now + 86400_000 });
+  assert.deepEqual([page.record.wins, page.record.losses, page.record.graded], [1, 0, 1]);
+  assert.deepEqual(page.record.flagged, { wins: 0, losses: 1 });
+  assert.match(recordMeta({ ...page.record, pending: 0 }), /Not counted: 1 game flagged far from the line before kickoff \(0–1\)\./);
+  assert.match(farText({ favorite: 'Louisville', disagreement: { market: 0.18 } }), /^Far from the betting line: the line gives Louisville 18%\. Usually opt-outs/);
+});

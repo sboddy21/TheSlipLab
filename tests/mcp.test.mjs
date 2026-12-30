@@ -123,3 +123,12 @@ test('NBA board gives the price time and break-even; NBA record adds the by-stat
   const rec = trackRecord({ sports: [{ sport: 'NBA' }] }, { calibration: { markets: { rebounds: { samples: 1, mae: 1 } } } });
   assert.equal(rec.sports[0].byStat[0].stat, 'rebounds');
 });
+
+test('get_board CFB: a warning on games far from the betting line (Dec 30 2026)', async () => {
+  const { board } = await import('../website/lib/mcp-tools.mjs');
+  const now = Date.parse('2026-12-30T12:00:00Z');
+  const g = (id, home, away, margin, homeSpread) => ({ id, date: '2026-12-30T16:30:00Z', state: 'pre', home: { location: home }, away: { location: away }, projection: { homeScore: 27, awayScore: 27 - margin, margin }, market: { homeSpread } });
+  const out = board('CFB', { 'cfb_board.json': { generatedAt: '2026-12-30T11:00:00Z', games: [g(1, 'Auburn', 'Louisville', -2, -14.5), g(2, 'Kentucky', 'Penn State', -1, 1.5)] } }, { now });
+  assert.match(out.games[0].warning, /Far from the betting line/);
+  assert.equal(out.games[1].warning, undefined);
+});

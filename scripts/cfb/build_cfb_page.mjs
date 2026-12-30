@@ -4,6 +4,7 @@
 // Runs after scripts/cfb/refresh.mjs.
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { farFromLine } from '../../website/lib/model-line.mjs';
 
 // Turning a projected margin into a win chance: in the 2025 walk-forward test
 // (814 games) actual margins missed the projection by 16 points (standard
@@ -30,7 +31,9 @@ export function updatePicks(previous, boardGames, historyGames, now = Date.now()
     picks.set(String(game.id), {
       gameId: String(game.id), kickoff: game.date, home: game.home.name, away: game.away.name, side,
       selection: game[side].name, probability: side === 'home' ? home : 1 - home, margin, model: game.projection.model,
-      publishedAt: new Date(now).toISOString(), result: 'pending'
+      publishedAt: new Date(now).toISOString(), result: 'pending',
+      // Far from the betting line when saved: counted apart from the record (Dec 30 2026).
+      ...(farFromLine(margin, game.market?.homeSpread) ? { flagged: true, homeSpread: game.market.homeSpread } : {})
     });
   }
   const finals = new Map((historyGames || []).concat(boardGames || []).filter(game => game.completed).map(game => [String(game.id), game]));
@@ -76,7 +79,8 @@ export function backtestSummary(rows) {
 }
 
 export function buildCfbPage({ board, picks, backtest, now = Date.now() }) {
-  const graded = (picks?.picks || []).filter(pick => pick.result === 'win' || pick.result === 'loss');
+  const decided = (picks?.picks || []).filter(pick => pick.result === 'win' || pick.result === 'loss');
+  const graded = decided.filter(pick => !pick.flagged), flagged = decided.filter(pick => pick.flagged);
   const wins = graded.filter(pick => pick.result === 'win').length;
   return {
     schemaVersion: 1, sport: 'NCAAF', season: board.season, weekStart: board.weekStart, weekEnd: board.weekEnd,
@@ -96,7 +100,8 @@ export function buildCfbPage({ board, picks, backtest, now = Date.now() }) {
           ? { homeSpread: market.homeSpread ?? null, total: market.total ?? null, source: market.source || market.provider || '', lineSeenAt: game.oddsRetrievedAt || null } : null
       };
     }),
-    record: { graded: graded.length, wins, losses: graded.length - wins, pending: (picks?.picks || []).filter(pick => pick.result === 'pending').length },
+    record: { graded: graded.length, wins, losses: graded.length - wins, pending: (picks?.picks || []).filter(pick => pick.result === 'pending').length,
+      ...(flagged.length ? { flagged: { wins: flagged.filter(pick => pick.result === 'win').length, losses: flagged.filter(pick => pick.result === 'loss').length } } : {}) },
     test: backtestSummary(backtest?.rows)
   };
 }

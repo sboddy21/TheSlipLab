@@ -8,6 +8,7 @@
 import { topScorers } from '../../scripts/nfl/touchdown_ai_core.mjs';
 import { NBA_POSTING } from './nba-prop-chance.mjs';
 import { half } from './player-number.mjs';
+import { farFromLine } from './model-line.mjs';
 
 export const SPORTS = ['NBA', 'NHL', 'NFL', 'NCAAM', 'CFB'];
 const american = n => (n > 0 ? `+${n}` : String(n));
@@ -48,7 +49,7 @@ Rules for using these numbers:
 
 export const TOOLS = [
   { name: 'get_board', title: "Tonight's board",
-    description: "The Slip Lab's board for games that haven't started yet. NBA: player props we post (rebounds for now) with our projection, calibrated chance and the best price by book. NHL: goal chances and shot projections. NFL: anytime-TD chances and player props. NCAAM: winner picks with win chance. CFB: projected scores.",
+    description: "The Slip Lab's board for games that haven't started yet. NBA: player props we post (rebounds for now) with our projection, calibrated chance and the best price by book. NHL: goal chances and shot projections. NFL: anytime-TD chances and player props. NCAAM: winner picks with win chance. CFB: projected scores (a warning marks games far from the betting line).",
     inputSchema: { type: 'object', properties: { sport: { type: 'string', enum: SPORTS, description: 'League' }, limit: { type: 'integer', minimum: 1, maximum: 25, default: 10 } }, required: ['sport'] } },
   { name: 'lookup_player', title: 'Player lookup',
     description: "One player's card: tonight's opponent and start, our projection, line, calibrated chance (where we have one), his last 10 games against the line, and the reasons for and against. NBA, NHL and NFL.",
@@ -104,7 +105,8 @@ export function board(sport, data, { now = Date.now(), limit = 10 } = {}) {
     const games = (b?.games || []).filter(g => g.state === 'pre' && !g.canceled && g.projection && Date.parse(g.date) > now)
       .sort((x, y) => Date.parse(x.date) - Date.parse(y.date)).slice(0, n);
     return { sport, asOf: b?.generatedAt || null, games: games.map(g => ({ away: team(g.away), home: team(g.home), kickoff: timeET(g.date),
-      projected: `${team(g.away)} ${Math.round(g.projection.awayScore)}, ${team(g.home)} ${Math.round(g.projection.homeScore)}` })) };
+      projected: `${team(g.away)} ${Math.round(g.projection.awayScore)}, ${team(g.home)} ${Math.round(g.projection.homeScore)}`,
+      ...(farFromLine(g.projection.margin, g.market?.homeSpread) ? { warning: 'Far from the betting line: usually opt-outs or injuries our ratings can\'t see. Don\'t lean on this projection.' } : {}) })) };
   }
   throw new Error(`Unknown sport: ${sport}`);
 }

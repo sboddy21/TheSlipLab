@@ -308,3 +308,29 @@ test('receipts: one line per sport in order, dated when late, up to 4 images, fi
   assert.doesNotMatch(P.xText(r), /thesliplab\.com|@Playbook/);
   assert.equal(P.dailyReceipts([], now), null);
 });
+
+test('college football: games far from the betting line are left out, named, and reported apart (Dec 30 2026)', async () => {
+  const { farFromLine } = await import('../website/lib/model-line.mjs');
+  // Louisville 29-27 projected at Auburn; Auburn -14.5. Auburn won 61-17.
+  assert.equal(farFromLine(-2, -14.5), true);
+  assert.equal(farFromLine(-1, 1.5), false, 'Penn State 26-25 at Kentucky -1.5: close to the line');
+  assert.equal(farFromLine(0, -1.5), false, 'Miami 33-33 at Utah -1.5');
+  assert.equal(farFromLine(-2, undefined), false, 'no line: nothing to compare');
+  const board = fx('cfb_board.json');
+  board.games[0].market = { homeSpread: 14.5 }; // Texas projected by 16, line has Boise State by 14.5
+  const post = P.cfbToday(board, at('2026-12-26T12:35:00Z'));
+  assert.equal(post.picks.length, 2);
+  assert.equal(post.flagged.length, 1);
+  assert.match(post.text, /Left out, too far from the betting line \(likely opt-outs our model can't see\): Boise State at Texas/);
+  assert.doesNotMatch(post.text, /Texas 35/);
+  assert.ok(P.xLength(P.xText(post)) <= 280, P.xText(post));
+  assert.match(post.image.footer, /Left out: 1 game far from the betting line/);
+  const finals = new Map([[post.picks[0].gameId, { completed: true, homeScore: 30, awayScore: 20 }], [post.picks[1].gameId, { completed: true, homeScore: 10, awayScore: 20 }],
+    [post.flagged[0].gameId, { completed: true, homeScore: 17, awayScore: 61 }]]);
+  const recap = P.cfbRecap(post, finals);
+  assert.match(recap.text, /1 of 2 winners right/);
+  assert.match(recap.text, /Left out yesterday \(far from the line\): Boise State 61-17, we had Texas/);
+  assert.ok(P.xLength(recap.text) <= 280, recap.text);
+  for (const g of board.games) g.market = { homeSpread: -g.projection.margin + 40 };
+  assert.equal(P.cfbToday(board, at('2026-12-26T12:35:00Z')), null, 'every game flagged: no post');
+});

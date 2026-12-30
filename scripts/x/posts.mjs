@@ -8,6 +8,7 @@
 
 import { topScorers } from '../nfl/touchdown_ai_core.mjs';
 import { half } from '../../website/lib/player-number.mjs';
+import { farFromLine } from '../../website/lib/model-line.mjs';
 
 // Post text never contains a link: X charges about 13x more for a post with a
 // URL and shows it to fewer people. The site link lives in the bio and in the image.
@@ -275,6 +276,9 @@ export function ncaamRecap(posted, picksFile) {
 
 // Projected scores (the model has no win percentage, and its betting signals are
 // not yet validated, so it posts scores only). Same early window as the NFL.
+// Games where our number is far from the betting line are left out and named
+// (Dec 30 2026, after Louisville 29-27 projected vs Auburn -14.5: Auburn won
+// 61-17 with Louisville missing 8 starters). The recap reports them apart.
 export function cfbToday(board, now) {
   if (!Array.isArray(board?.games) || !(now - Date.parse(board.generatedAt) <= 12 * HOUR)) return null;
   const today = easternDate(now);
@@ -282,18 +286,23 @@ export function cfbToday(board, now) {
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   if (!games.length || !inPregameWindow(Date.parse(games[0].date), now, NFL_OPEN, NFL_CLOSE)) return null;
   const team = t => String(t?.location || t?.name || '');
-  const picks = games.slice(0, 5).map(g => {
+  const row = g => {
     const home = Math.round(g.projection.homeScore), away = Math.round(g.projection.awayScore);
-    const homeWins = g.projection.margin > 0;
-    return { gameId: String(g.id), kickoff: g.date, home: team(g.home), away: team(g.away), homeScore: home, awayScore: away, margin: g.projection.margin, winner: homeWins ? 'home' : 'away' };
-  });
+    return { gameId: String(g.id), kickoff: g.date, home: team(g.home), away: team(g.away), homeScore: home, awayScore: away, margin: g.projection.margin, winner: g.projection.margin > 0 ? 'home' : 'away',
+      ...(Number.isFinite(g.market?.homeSpread) ? { homeSpread: g.market.homeSpread } : {}) };
+  };
+  const all = games.map(row);
+  const flagged = all.filter(p => farFromLine(p.margin, p.homeSpread));
+  const picks = all.filter(p => !flagged.includes(p)).slice(0, 5);
+  if (!picks.length) return null;
   const line = p => (p.winner === 'home' ? `${p.home} ${p.homeScore}, ${p.away} ${p.awayScore}` : `${p.away} ${p.awayScore}, ${p.home} ${p.homeScore}`);
+  const left = flagged.length ? `\n\nLeft out, too far from the betting line (likely opt-outs our model can't see): ${flagged.map(p => `${p.away} at ${p.home}`).join(', ')}` : '';
   return {
-    id: `cfb-today:${today}`, sport: 'CFB', kind: 'tonight', date: today, picks,
-    text: `🏈 College football: today's projected scores\n\n${picks.map(line).join('\n')}\n\nGraded tomorrow against the final scores.\n\n#CFB`,
+    id: `cfb-today:${today}`, sport: 'CFB', kind: 'tonight', date: today, picks, ...(flagged.length ? { flagged } : {}),
+    text: `🏈 College football: today's projected scores\n\n${picks.map(line).join('\n')}${left}\n\nGraded tomorrow against the final scores.\n\n#CFB`,
     image: { title: "Today's projected scores", subtitle: `College football · ${shortDate(today)}`, columns: ['Projected'],
       rows: picks.map(p => ({ name: p.winner === 'home' ? p.home : p.away, meta: `${p.away} at ${p.home}`, values: [p.winner === 'home' ? `${p.homeScore}-${p.awayScore}` : `${p.awayScore}-${p.homeScore}`] })),
-      footer: 'Projected from opponent-adjusted team ratings. Graded from final scores.' }
+      footer: flagged.length ? `Projected from opponent-adjusted team ratings. Left out: ${flagged.length} game${flagged.length > 1 ? 's' : ''} far from the betting line (likely opt-outs).` : 'Projected from opponent-adjusted team ratings. Graded from final scores.' }
   };
 }
 
@@ -365,14 +374,18 @@ export function cfbRecap(posted, finals) {
   const rows = out.map(r => ({ ...r, right: (r.final.homeScore > r.final.awayScore ? 'home' : 'away') === r.winner, miss: Math.abs(r.margin - (r.final.homeScore - r.final.awayScore)) }));
   const hits = rows.filter(r => r.right).length;
   const name = r => (r.winner === 'home' ? r.home : r.away);
+  // Flagged games weren't posted as picks, but their results are shown apart.
+  const done = (posted.flagged || []).map(p => ({ ...p, final: finals.get(p.gameId) })).filter(p => p.final?.completed);
+  const winnerLine = p => (p.final.homeScore > p.final.awayScore ? `${p.home} ${p.final.homeScore}-${p.final.awayScore}` : `${p.away} ${p.final.awayScore}-${p.final.homeScore}`);
+  const flagText = done.length ? `\n\nLeft out yesterday (far from the line): ${done.map(p => `${winnerLine(p)}, we had ${name(p)}`).join('; ')}` : '';
   const proj = r => (r.winner === 'home' ? `${r.homeScore}-${r.awayScore}` : `${r.awayScore}-${r.homeScore}`);
   const final = r => (r.winner === 'home' ? `${r.final.homeScore}-${r.final.awayScore}` : `${r.final.awayScore}-${r.final.homeScore}`);
   return {
     id: `cfb-recap:${posted.date}`, sport: 'CFB', kind: 'recap', date: posted.date,
-    text: `🏈 Yesterday's college football projections: ${hits} of ${rows.length} winners right\n\n${rows.map(r => `${r.right ? '✅' : '❌'} ${name(r)}: proj ${proj(r)}, final ${final(r)}`).join('\n')}\n\n#CFB`,
+    text: `🏈 Yesterday's college football projections: ${hits} of ${rows.length} winners right\n\n${rows.map(r => `${r.right ? '✅' : '❌'} ${name(r)}: proj ${proj(r)}, final ${final(r)}`).join('\n')}${flagText}\n\n#CFB`,
     image: { title: `${hits} of ${rows.length} winners right`, subtitle: `College football projections · ${shortDate(posted.date)}`, columns: ['Projected', 'Final'],
       rows: rows.map(r => ({ name: name(r), meta: `${r.away} at ${r.home}`, values: [proj(r), final(r)], mark: r.right })),
-      footer: 'Scores shown for the team we projected to win. Misses are posted too.' }
+      footer: done.length ? `Scores shown for the team we projected to win. Not counted: ${done.map(p => `${winnerLine(p)} (left out, far from the line)`).join('; ')}.` : 'Scores shown for the team we projected to win. Misses are posted too.' }
   };
 }
 

@@ -96,6 +96,12 @@ export function gameDetails(game, view) {
   return { moneyline, spread, total, why };
 }
 
+export function recordMeta(r) {
+  const f = r.flagged;
+  return `Winner picks saved before kickoff this postseason${r.pending ? `; ${r.pending} still to play` : ''}.`
+    + (f && f.wins + f.losses ? ` Not counted: ${f.wins + f.losses} game${f.wins + f.losses > 1 ? 's' : ''} flagged far from the line before kickoff (${f.wins}–${f.losses}).` : '');
+}
+
 export function testText(t) {
   const parts = [`In a ${t.season} test on ${t.games.toLocaleString()} games, each predicted using only earlier results, the model picked the winner ${t.modelWinnerRate}% of the time. The betting line picked ${t.lineWinnerRate}%: a bit better.`];
   const rec = (r, what) => `${what}, the model's side went ${r.wins.toLocaleString()}–${r.losses.toLocaleString()} (${r.rate}%)`;
@@ -148,6 +154,10 @@ function details(view, d) {
   ]);
 }
 
+// Dec 30 2026: in bowl season a big gap is usually players out, not a
+// chance the line missed. Said plainly so nobody reads it as a tip.
+export const farText = view => `Far from the betting line: the line gives ${view.favorite} ${pct(view.disagreement.market)}. Usually opt-outs or injuries our ratings can't see. Not counted in our record.`;
+
 function gameCard(view) {
   const ring = view.chance != null && view.state === 'pre'
     ? el('span', { class: 'tsl-ring', 'data-p': String(Math.round(view.chance * 100)) }, el('span', { class: 'tsl-ring__value', text: pct(view.chance) })) : null;
@@ -161,7 +171,7 @@ function gameCard(view) {
     view.state !== 'post' && view.projected ? el('p', { class: 'tsl-text', text: view.projected }) : null,
     view.result ? el('p', { class: 'tsl-text', text: view.result }) : null,
     view.limited && view.state === 'pre' ? el('p', { class: 'tsl-badge tsl-badge--warn', text: 'Limited data for one team: less reliable' }) : null,
-    view.disagreement ? el('p', { class: 'tsl-badge tsl-badge--warn', text: `Model and betting line disagree: line implies ${pct(view.disagreement.market)} for ${view.favorite}` }) : null,
+    view.disagreement ? el('p', { class: 'tsl-badge tsl-badge--warn', text: farText(view) }) : null,
     view.context ? el('p', { class: 'tsl-fine', text: view.context }) : null,
     view.details ? details(view, view.details) : null
   ]);
@@ -192,7 +202,7 @@ function render() {
 
   const r = page.record;
   $('recordCard').hidden = !(r?.graded >= 10);
-  if (r?.graded >= 10) { $('recordValue').textContent = `${r.wins}–${r.losses}`; $('recordMeta').textContent = `Winner picks saved before kickoff this postseason${r.pending ? `; ${r.pending} still to play` : ''}.`; }
+  if (r?.graded >= 10) { $('recordValue').textContent = `${r.wins}–${r.losses}`; $('recordMeta').textContent = recordMeta(r); }
   const t = page.test;
   $('testCard').hidden = !t;
   if (t) $('testMeta').textContent = testText(t);
