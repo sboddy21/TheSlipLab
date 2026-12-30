@@ -422,24 +422,29 @@
           "value": "/"
         }
       ]
+    },
+    {
+      "source": "/.well-known/(oauth-authorization-server|oauth-protected-resource/api/mcp)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/.well-known/oauth-protected-resource",
+      "source": "/oauth/protected-resource",
       "destination": "/api/oauth?op=resource"
-    },
-    {
-      "source": "/.well-known/oauth-protected-resource/api/mcp",
-      "destination": "/api/oauth?op=resource"
-    },
-    {
-      "source": "/.well-known/oauth-authorization-server",
-      "destination": "/api/oauth?op=server"
-    },
-    {
-      "source": "/.well-known/oauth-authorization-server/api/mcp",
-      "destination": "/api/oauth?op=server"
     },
     {
       "source": "/oauth/register",

@@ -61,7 +61,11 @@ export function serverMetadata() {
   };
 }
 
-export const challengeHeader = () => `Bearer resource_metadata="${SITE}/.well-known/oauth-protected-resource/api/mcp"`;
+// Vercel reserves /.well-known for static files (no rewrites), so the two
+// discovery documents are also saved as files in website/.well-known (a test
+// keeps them equal to these functions). The challenge points at a normal
+// address that always reaches the API.
+export const challengeHeader = () => `Bearer resource_metadata="${SITE}/oauth/protected-resource"`;
 
 // -------------------------------------------------------------- registration
 
