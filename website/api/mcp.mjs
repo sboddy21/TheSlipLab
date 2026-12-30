@@ -1,11 +1,12 @@
 // The Slip Lab connector for AI apps, step 1 (Dec 29 2026): an MCP server
 // (Streamable HTTP, JSON responses, no sessions) with read-only tools from
-// website/lib/mcp-tools.mjs. Test version: owner only, unlocked by the
-// MCP_TEST_KEY secret in Vercel, passed as ?key= in the connector address.
-// Member sign-in (OAuth) replaces the key in a later step.
+// website/lib/mcp-tools.mjs. Members sign in with their Slip Lab account
+// (OAuth, website/lib/mcp-auth.mjs, step 2, Dec 29 2026). The owner's test
+// key (MCP_TEST_KEY, ?key= in the address) still works.
 import { timingSafeEqual } from 'node:crypto';
 import { json } from '../lib/account-server.mjs';
 import { createPublishedDataReaderWithLocalLoader } from '../lib/published-data-core.mjs';
+import { readAccess, challengeHeader, secretOk } from '../lib/mcp-auth.mjs';
 import { TOOLS, FILES, INSTRUCTIONS, board, lookupPlayer, trackRecord, vulnerableDefense } from '../lib/mcp-tools.mjs';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -34,7 +35,7 @@ function reader(fetcher) {
 export async function callTool(name, args = {}, { load, now = Date.now() }) {
   if (name === 'get_board') { const files = FILES.get_board[args.sport]; if (!files) throw new Error('Pick a sport: NBA, NHL, NFL, NCAAM or CFB.'); return board(args.sport, await load(files), { now, limit: args.limit }); }
   if (name === 'lookup_player') { const sports = args.sport ? [args.sport] : ['NBA', 'NHL', 'NFL']; const data = await load(sports.map(s => FILES.lookup_player[s][0])); return lookupPlayer(args.name, data, { sport: args.sport }); }
-  if (name === 'get_track_record') return trackRecord((await load(FILES.get_track_record))['track_record.json'], { sport: args.sport });
+  if (name === 'get_track_record') { const d = await load(FILES.get_track_record); return trackRecord(d['track_record.json'], { sport: args.sport, calibration: d['nba_calibration.json'] }); }
   if (name === 'get_vulnerable_defense') { const f = FILES.get_vulnerable_defense[args.sport]?.[0]; if (!f) throw new Error('Pick a sport: NBA, NHL or NFL.'); return vulnerableDefense(args.sport, (await load([f]))[f], { now }); }
   throw new Error(`Unknown tool: ${name}`);
 }
@@ -60,9 +61,14 @@ async function answer(msg, ctx) {
 
 export function createMcpHandler({ fetcher = fetch, env = process.env, now = Date.now } = {}) {
   return async function handler(request, response) {
+    if (request.method === 'OPTIONS') { response.setHeader('Access-Control-Allow-Origin', '*'); response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id'); response.statusCode = 204; return response.end(); }
+    const bearer = String(request.headers?.authorization || '').replace(/^Bearer\s+/i, '');
+    const allowed = keyOk(request, env) || (secretOk(env.MCP_OAUTH_SECRET) && Boolean(readAccess(bearer, env.MCP_OAUTH_SECRET, now())));
+    if (!allowed) {
+      response.setHeader('WWW-Authenticate', challengeHeader());
+      return json(response, 401, { error: 'invalid_token', error_description: 'Sign in with your Slip Lab account.' });
+    }
     if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); return json(response, 405, { error: 'Use POST (MCP Streamable HTTP).' }); }
-    if (!(env.MCP_TEST_KEY || '').length) return json(response, 503, { error: 'The connector is not set up yet (MCP_TEST_KEY).' });
-    if (!keyOk(request, env)) return json(response, 401, { error: 'Missing or wrong key.' });
     let body = request.body;
     try { if (typeof body === 'string') body = JSON.parse(body || 'null'); } catch { return json(response, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
     const ctx = { load: reader(fetcher), now: now() };

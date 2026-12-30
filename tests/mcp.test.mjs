@@ -89,9 +89,9 @@ test('handler: initialize, list, call, notification, errors', async () => {
   r = res(); await h(req({ jsonrpc: '2.0', id: 2, method: 'tools/list' }), r); assert.equal(r.body.result.tools.length, 4);
   r = res(); await h(req({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_board', arguments: { sport: 'MLB' } } }), r); assert.equal(r.body.result.isError, true);
   r = res(); await h(req({ jsonrpc: '2.0', id: 4, method: 'nope' }), r); assert.equal(r.body.error.code, -32601);
-  r = res(); await h(req({}, 'wrong'), r); assert.equal(r.statusCode, 401);
+  r = res(); await h(req({}, 'wrong'), r); assert.equal(r.statusCode, 401); assert.match(r.headers['www-authenticate'], /resource_metadata/);
   r = res(); await h(req({}, KEY, 'GET'), r); assert.equal(r.statusCode, 405);
-  r = res(); await createMcpHandler({ env: {} })(req({}), r); assert.equal(r.statusCode, 503);
+  r = res(); await createMcpHandler({ env: {} })(req({}), r); assert.equal(r.statusCode, 401);
 });
 
 test('NBA board: posted stats only, best price for the side, started games left out', () => {
@@ -109,4 +109,17 @@ test('NBA board: posted stats only, best price for the side, started games left 
   assert.equal(out.plays[0].bet, 'Over 11.5 rebounds');
   assert.equal(out.plays[0].bestPrice, '+105 at FanDuel');
   assert.equal(out.plays[0].chance, '61%');
+});
+
+test('NBA board gives the price time and break-even; NBA record adds the by-stat misses', async () => {
+  const { breakEven, nbaByStat } = await import('../website/lib/mcp-tools.mjs');
+  assert.equal(breakEven(-110), 52.4); assert.equal(breakEven(150), 40);
+  const cards = { players: [{ id: '1', gameId: 'g', name: 'Big', start: LATER, stats: { rebounds: { line: 11.5, projection: 12.6, chance: { side: 'over', pct: 61 }, last10Over: 7 } } }] };
+  const lines = { lines: [{ gameId: 'g', playerId: '1', market: 'rebounds', line: 11.5, book: 'FanDuel', overOdds: -110, overDecimalOdds: 1.91, fetchedAt: '2026-12-29T23:55:00Z' }] };
+  const p = board('NBA', { 'nba_cards.json': cards, 'nba_market_lines.json': lines }, { now: NOW }).plays[0];
+  assert.equal(p.breakEven, '52.4%'); assert.match(p.priceAsOf, /6:55/);
+  const by = nbaByStat({ markets: { rebounds: { samples: 900, mae: 1.8, vsLine: { samples: 300, projectionMae: 2, lineMae: 2 } } } });
+  assert.deepEqual(by[0].vsSportsbookLine, { games: 300, ourMiss: 2, lineMiss: 2 });
+  const rec = trackRecord({ sports: [{ sport: 'NBA' }] }, { calibration: { markets: { rebounds: { samples: 1, mae: 1 } } } });
+  assert.equal(rec.sports[0].byStat[0].stat, 'rebounds');
 });

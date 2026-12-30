@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect an AI app · The Slip Lab</title>
+<meta name="description" content="Use The Slip Lab's board, player cards and track record inside Claude and other AI apps. Members sign in with their Slip Lab account.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/connect.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="connect">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-page">
+  <tsl-topbar active=""></tsl-topbar>
+
+  <main id="main" class="tsl-stack">
+    <div id="pageNotice" role="status" hidden></div>
+
+    <section class="tsl-card tsl-card--lg" id="approve" hidden>
+      <p class="tsl-label">Connect an AI app</p>
+      <h1 class="tsl-h1 tsl-mt-1"><span id="clientName">An AI app</span> wants to use The Slip Lab</h1>
+      <p class="tsl-meta tsl-mt-1">Signed in as <strong id="who"></strong>. After you allow it, you'll go back to <strong id="host"></strong>.</p>
+      <p class="tsl-mt-2">It will be able to read, with your membership:</p>
+      <div class="tsl-mt-1"><ul class="tsl-list">
+        <li>Tonight's boards: chances, projections and the best book prices</li>
+        <li>Player cards: last 10 games, lines and the reasons for and against</li>
+        <li>The track record, misses included</li>
+        <li>The most vulnerable defenses</li>
+      </ul></div>
+      <p class="tsl-fine tsl-mt-2">It can't see your email, payment details or slips, and it can't change anything. To stop it, remove the connector in the app. Access also ends if your membership does.</p>
+      <div class="tsl-row tsl-mt-2">
+        <button class="tsl-btn tsl-btn--primary" type="button" id="allow">Allow</button>
+        <button class="tsl-btn" type="button" id="deny">Deny</button>
+      </div>
+    </section>
+
+    <section class="tsl-card tsl-card--lg" id="signin" hidden>
+      <p class="tsl-label">Connect an AI app</p>
+      <h1 class="tsl-h1 tsl-mt-1">Sign in to connect <span id="signinClient">this app</span></h1>
+      <p class="tsl-mt-2">The Slip Lab connector is for members. Sign in, then you'll come straight back here to allow it.</p>
+      <div class="tsl-row tsl-mt-2"><a class="tsl-btn tsl-btn--primary" id="signinLink" href="/account.html">Sign in</a></div>
+    </section>
+
+    <section class="tsl-card tsl-card--lg" id="howto" hidden>
+      <p class="tsl-label">For members</p>
+      <h1 class="tsl-h1 tsl-mt-1">The Slip Lab in Claude and other AI apps</h1>
+      <p class="tsl-lead tsl-mt-2">Ask about tonight's board, a player or our record, and the app answers from The Slip Lab's own numbers.</p>
+      <div class="tsl-mt-2"><ol class="tsl-list">
+        <li>In Claude, open Plugins (or Settings, then Connectors), choose Add, then Add custom connector.</li>
+        <li>Paste this address: <strong>https://www.thesliplab.com/api/mcp</strong></li>
+        <li>Sign in with your Slip Lab account when it asks, and choose Allow.</li>
+        <li>In a chat, turn on The Slip Lab from the + menu and ask, for example, "What's on The Slip Lab's NBA board tonight?"</li>
+      </ol></div>
+      <p class="tsl-fine tsl-mt-2">Chances are our model's, saved before games and graded after. Nothing is a sure thing; confirm prices at the book.</p>
+    </section>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+</body>
+</html>

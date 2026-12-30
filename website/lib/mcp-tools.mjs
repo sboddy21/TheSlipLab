@@ -11,6 +11,8 @@ import { half } from './player-number.mjs';
 
 export const SPORTS = ['NBA', 'NHL', 'NFL', 'NCAAM', 'CFB'];
 const american = n => (n > 0 ? `+${n}` : String(n));
+// The win rate a price needs to break even, before the book's cut is removed.
+export const breakEven = price => (Number.isFinite(price) ? Math.round((price < 0 ? -price / (-price + 100) : 100 / (price + 100)) * 1000) / 10 : null);
 const r1 = v => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10) / 10);
 // Best book price per player, stat, line and side (same rule as the X bot:
 // the highest payout among the books PropLine returned).
@@ -19,8 +21,8 @@ function nbaRows(cards, lines, now) {
   for (const l of lines?.lines || []) {
     const key = `${l.gameId}:${l.playerId}:${l.market}:${l.line}`;
     const q = index.get(key) || index.set(key, { over: [], under: [] }).get(key);
-    if (Number.isFinite(l.overOdds)) q.over.push({ book: l.book, price: l.overOdds, decimal: l.overDecimalOdds });
-    if (Number.isFinite(l.underOdds)) q.under.push({ book: l.book, price: l.underOdds, decimal: l.underDecimalOdds });
+    if (Number.isFinite(l.overOdds)) q.over.push({ book: l.book, price: l.overOdds, decimal: l.overDecimalOdds, at: l.fetchedAt });
+    if (Number.isFinite(l.underOdds)) q.under.push({ book: l.book, price: l.underOdds, decimal: l.underDecimalOdds, at: l.fetchedAt });
   }
   const rows = [];
   for (const p of cards?.players || []) {
@@ -52,7 +54,7 @@ export const TOOLS = [
     description: "One player's card: tonight's opponent and start, our projection, line, calibrated chance (where we have one), his last 10 games against the line, and the reasons for and against. NBA, NHL and NFL.",
     inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'Player name, full or partial' }, sport: { type: 'string', enum: ['NBA', 'NHL', 'NFL'] } }, required: ['name'] } },
   { name: 'get_track_record', title: 'Track record',
-    description: 'How The Slip Lab has done: graded results by sport, including how often each chance level actually happened. Misses included.',
+    description: 'How The Slip Lab has done: graded results by sport, including how often each chance level actually happened, and for the NBA how far projections miss by stat next to the sportsbook line. Misses included.',
     inputSchema: { type: 'object', properties: { sport: { type: 'string', description: 'Optional: NBA, NHL, NFL, NCAAM, CFB, MLB, WNBA' } } } },
   { name: 'get_vulnerable_defense', title: 'Most vulnerable defense',
     description: "The defenses playing next that give up the most in one area, and the players our projection already backs against them. Context, not a pick: the line already prices in the matchup.",
@@ -61,7 +63,7 @@ export const TOOLS = [
 export const FILES = {
   get_board: { NBA: ['nba_cards.json', 'nba_market_lines.json'], NHL: ['nhl_cards.json'], NFL: ['nfl_td_decision_center.json', 'nfl_props.json'], NCAAM: ['ncaam_board.json'], CFB: ['cfb_board.json'] },
   lookup_player: { NBA: ['nba_cards.json'], NHL: ['nhl_cards.json'], NFL: ['nfl_cards.json'] },
-  get_track_record: ['track_record.json'],
+  get_track_record: ['track_record.json', 'nba_calibration.json'],
   get_vulnerable_defense: { NBA: ['nba_cards.json'], NHL: ['nhl_cards.json'], NFL: ['nfl_cards.json'] }
 };
 
@@ -72,7 +74,7 @@ export function board(sport, data, { now = Date.now(), limit = 10 } = {}) {
       .filter(r => NBA_POSTING[r.stat] && r.pct != null).sort((a, b) => b.pct - a.pct).slice(0, n);
     return { sport, asOf: data['nba_market_lines.json']?.fetchedAt || null, note: 'Rebounds only for now: our assists and threes chances are paused until they test better.',
       plays: rows.map(r => ({ player: r.player.name, team: r.player.team, opponent: r.player.opponent, start: timeET(r.player.start), bet: `${r.side === 'over' ? 'Over' : 'Under'} ${r.line} ${r.stat}`,
-        projection: half(r.projection), chance: `${Math.round(r.pct)}%`, lastTen: `${r.side === 'over' ? r.last10 : 10 - r.last10} of 10 went this way`, bestPrice: `${american(r.best.price)} at ${r.best.book}` })) };
+        projection: half(r.projection), chance: `${Math.round(r.pct)}%`, lastTen: `${r.side === 'over' ? r.last10 : 10 - r.last10} of 10 went this way`, bestPrice: `${american(r.best.price)} at ${r.best.book}`, priceAsOf: timeET(r.best.at), breakEven: `${breakEven(r.best.price)}%` })) };
   }
   if (sport === 'NHL') {
     const cards = data['nhl_cards.json'];
@@ -129,11 +131,22 @@ export function lookupPlayer(name, data, { sport } = {}) {
   }) };
 }
 
-export function trackRecord(record, { sport } = {}) {
+// NBA by stat: how far our projections miss, against how far the sportsbook's
+// own line misses on the same games. Closer than the line is the real test.
+export function nbaByStat(calibration) {
+  const m = calibration?.markets;
+  if (!m) return null;
+  return Object.entries(m).map(([stat, x]) => ({ stat, gradedPlayers: x.samples, typicalMiss: x.mae,
+    vsSportsbookLine: x.vsLine?.samples ? { games: x.vsLine.samples, ourMiss: x.vsLine.projectionMae, lineMiss: x.vsLine.lineMae } : null }));
+}
+
+export function trackRecord(record, { sport, calibration } = {}) {
   const want = sport ? String(sport).toUpperCase() : null;
   const sports = (record?.sports || []).filter(s => !want || String(s.sport).toUpperCase() === want);
   return { asOf: record?.generatedAt || null, sports: sports.map(s => ({ sport: s.sport, headline: s.headline ? `${s.headline.value} ${s.headline.label}` : null, detail: s.detail || null, note: s.note || null,
-    table: s.table ? { title: s.table.title, columns: s.table.columns, rows: s.table.rows } : null })), comingBack: record?.comingBack || [] };
+    table: s.table ? { title: s.table.title, columns: s.table.columns, rows: s.table.rows } : null,
+    ...(String(s.sport).toUpperCase() === 'NBA' && nbaByStat(calibration) ? { byStat: nbaByStat(calibration), byStatNote: 'Typical miss of our projection by stat, and on games with a sportsbook line, our miss next to the line\'s own miss.' } : {}) })),
+    comingBack: record?.comingBack || [] };
 }
 
 export function vulnerableDefense(sport, cards, { now = Date.now() } = {}) {
