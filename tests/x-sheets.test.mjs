@@ -153,8 +153,10 @@ test('runner: extras go to X and Discord, soonest window first, and leave room f
   const post = choosePost({ ledger: { posts: [] }, data, now });
   assert.equal(post.id, `nba-defense:${DATE}`, 'the defense sheet closes soonest of those open at 11 AM ET');
   const next = choosePost({ ledger: { posts: [{ ...post, postedAt: new Date(now).toISOString() }] }, data, now });
-  assert.equal(next.id, `nba-last10:${DATE}`);
+  assert.equal(next.id, `nba-cheat:${DATE}`, 'Last 10 sheets are Discord only (Dec 30 2026)');
   assert.equal(choosePost({ ledger: { posts: [] }, data, now, channel: 'Discord' }).id, `nba-defense:${DATE}`, 'Discord gets them too');
+  const dNext = choosePost({ ledger: { posts: [{ ...post, postedAt: new Date(now).toISOString() }] }, data, now, channel: 'Discord' });
+  assert.equal(dNext.id, `nba-last10:${DATE}`, 'Discord still gets the Last 10 sheet');
   assert.equal(DAILY_LIMIT, 16);
   const busy = { posts: Array.from({ length: EXTRA_LIMIT }, (_, i) => ({ id: `x${i}`, postedAt: new Date(now).toISOString() })) };
   assert.equal(choosePost({ ledger: busy, data, now }), null, 'extras stop at 13 a day');

@@ -331,10 +331,12 @@ export function withPlaybook(post, { link = true } = {}) {
   const tip = PLAYBOOK_POSTS.test(String(post?.id || '')) && !text.includes('@Playbook') ? PLAYBOOK_TIP : null;
   return addLines(text, [url && `Full board: ${url}`, tip].filter(Boolean));
 }
-// The text that goes to X: with the link and the Playbook line when they fit,
-// then the link alone, then as written.
+// The text that goes to X: with the Playbook line when it fits, else as written.
+// Dec 30 2026: no "Full board" link on X any more. Posts of the same type got
+// about half the views with a link, and 28 days of links brought 5 clicks. The
+// link lives in the bio; postLink stays for replies and Discord.
 export function xText(post) {
-  for (const t of [withPlaybook(post), addLines(String(post.text), [postLink(post) && `Full board: ${postLink(post)}`].filter(Boolean))]) {
+  for (const t of [withPlaybook(post, { link: false })]) {
     const fit = fitForX(t);
     if (xLength(fit) <= 280) return fit;
   }
@@ -389,4 +391,36 @@ export function weeklyScoreboard(track, now) {
       rows: sports.map(s => ({ name: s.sport, meta: s.headline.label.replace(/^(\w+):/, '$1'), values: [s.headline.value] })),
       footer: 'Saved before the game, graded after. Nothing deleted.' }
   };
+}
+
+// ------------------------------------------------------------- receipts
+
+// One post a day on X with every recap that is graded (Dec 30 2026): a line
+// per sport, then up to 4 of the recap images.
+const RECEIPT_ORDER = ['NBA', 'NHL', 'NFL', 'NCAAM', 'CFB'];
+export function receiptLine(recap, today) {
+  const t = recap.image && !Array.isArray(recap.image) ? recap.image.title : '';
+  const when = recap.date && recap.date !== previousDate(today) ? ` (${shortDate(recap.date)})` : '';
+  const id = String(recap.id);
+  if (id.startsWith('nba-parlay-recap:')) return `🎟️ Lotto tickets${when}: ${[...String(recap.text).matchAll(/(\d+ of \d+) hit/g)].map(m => m[1]).join(', ') || 'graded'}`;
+  if (id.startsWith('nba-recap:')) { const miss = String(recap.text).match(/Average miss: ([\d.]+)/); return `🏀 NBA scoring projections${when}: ${miss ? `average miss ${miss[1]} pts` : 'graded'}`; }
+  if (id.startsWith('nhl-recap:')) return `🏒 NHL top 5 goal picks${when}: ${t}`;
+  if (id.startsWith('nfl-recap:')) return `🏈 NFL Touchdown AI top 3${when}: ${t}`;
+  if (id.startsWith('ncaam-recap:')) return `🏀 College hoops top 5${when}: ${t}`;
+  if (id.startsWith('cfb-recap:')) return `🏈 College football${when}: ${t}`;
+  return null;
+}
+
+export function dailyReceipts(recaps, now) {
+  const today = easternDate(now);
+  const rank = r => (String(r.id).startsWith('nba-parlay-recap:') ? 9 : RECEIPT_ORDER.indexOf(r.sport) + 1 || 8);
+  const list = (recaps || []).map(r => ({ r, line: receiptLine(r, today) })).filter(x => x.line).sort((a, b) => rank(a.r) - rank(b.r));
+  if (!list.length) return null;
+  const images = list.flatMap(x => (Array.isArray(x.r.image) ? x.r.image : [x.r.image])).filter(Boolean).slice(0, 4);
+  const head = `🧾 Last night's receipts`;
+  const tail = 'Misses included. Full record in bio.';
+  let lines = list.map(x => x.line);
+  const build = ls => `${head}\n\n${ls.join('\n')}\n\n${tail}`;
+  while (lines.length > 1 && xLength(build(lines)) > 280) lines = lines.slice(0, -1);
+  return { id: `receipts:${today}`, sport: 'ALL', kind: 'receipts', date: today, covers: list.map(x => x.r.id), text: build(lines), image: images };
 }

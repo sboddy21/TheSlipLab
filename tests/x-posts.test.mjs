@@ -101,10 +101,20 @@ test('runner: one post per id, recaps first and quoted, daily cap', () => {
   const ledger = { posts: [{ ...first, tweetId: '111', postedAt: new Date(now).toISOString() }] };
   assert.equal(choosePost({ ledger, data, now }), null, 'never twice');
   const nbaHistory = { snapshots: first.picks.map((p, i) => ({ date: first.date, playerId: p.playerId, status: 'graded', actual: { points: 10 + i } })) };
-  const morning = choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T14:00:00Z') });
+  // X: recaps wait for the one daily receipts post at 10:30 AM ET (Dec 30 2026).
+  assert.equal(choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T14:00:00Z') }), null, '9:00 AM: receipts not yet');
+  const receipts = choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T15:45:00Z') });
+  assert.equal(receipts.id, 'receipts:2026-12-21');
+  assert.deepEqual(receipts.covers, ['nba-recap:2026-12-20']);
+  assert.match(receipts.text, /^🧾 Last night's receipts\n\n🏀 NBA scoring projections: average miss [\d.]+ pts/);
+  assert.equal(receipts.quote, undefined);
+  const after = { posts: [...ledger.posts, { ...receipts, image: undefined, tweetId: '222', postedAt: '2026-12-21T15:45:00Z' }] };
+  assert.equal(choosePost({ ledger: after, data: { ...data, nbaHistory }, now: at('2026-12-21T18:00:00Z') }), null, 'covered recaps never post again');
+  // Discord: one post per recap, quoting the original, from 8 AM.
+  const morning = choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T14:00:00Z'), channel: 'Discord' });
   assert.equal(morning.id, 'nba-recap:2026-12-20');
   assert.equal(morning.quote, '111');
-  assert.equal(choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T06:00:00Z') }), null, 'no recaps overnight');
+  assert.equal(choosePost({ ledger, data: { ...data, nbaHistory }, now: at('2026-12-21T06:00:00Z'), channel: 'Discord' }), null, 'no recaps overnight');
   const full = { posts: Array.from({ length: DAILY_LIMIT }, (_, i) => ({ id: `x${i}`, postedAt: new Date(now).toISOString() })) };
   assert.equal(choosePost({ ledger: full, data, now }), null);
 });
@@ -251,14 +261,14 @@ test('Playbook line: on posts with picks, before the hashtags, dropped if it wou
     assert.match(P.xText({ id, text: 'Picks\n\n#X' }), /@Playbook/, id);
 });
 
-test('X links: sport page with a tag on posts with picks or a board; dropped before a post would not fit', async () => {
+test('X posts carry no link (Dec 30 2026), keep the Playbook line; postLink stays for replies', async () => {
   const P = await import('../scripts/x/posts.mjs');
   const out = P.xText({ id: 'nba-cheat:2026-12-29', sport: 'NBA', text: 'NBA Cheat Sheet\n\nA o5.5 reb\n\n#NBA' });
-  assert.match(out, /Full board: https:\/\/www\.thesliplab\.com\/nba\.html\?utm_source=x&utm_campaign=nba-cheat\n\nPut it on your slip/);
-  assert.match(out, /#NBA$/);
+  assert.doesNotMatch(out, /Full board|thesliplab\.com/);
+  assert.match(out, /Put it on your slip: reply @Playbook \+ your sportsbook\n\n#NBA$/);
   assert.equal(P.postLink({ id: 'nba-recap:d', sport: 'NBA' }), null, 'no link on recaps');
   assert.equal(P.postLink({ id: 'vulnerable:NHL:d', sport: 'NHL' }), 'https://www.thesliplab.com/nhl.html?utm_source=x&utm_campaign=vulnerable');
-  assert.equal(P.xLength(out), P.xLength(out.replace(/https:\S+/, 'x'.repeat(23))), 'a link counts as 23 characters');
+  assert.equal(P.xLength('a https://www.thesliplab.com/nba.html b'), P.xLength(`a ${'x'.repeat(23)} b`), 'a link counts as 23 characters');
   const long = { id: 'nfl-td:d', sport: 'NFL', text: `Top\n\n${'x'.repeat(240)}\n\n#NFL` };
   assert.ok(P.xLength(P.xText(long)) <= 280);
 });
@@ -274,4 +284,27 @@ test('a recap that posts late names the day instead of "last night"', async () =
   const onTime = P.datedRecap(recap, Date.parse('2026-12-27T14:00:00Z'));
   assert.match(onTime.text, /^Last night's/);
   assert.match(P.datedRecap({ ...recap, text: "Yesterday's picks" }, Date.parse('2027-01-09T14:00:00Z')).text, /^Dec 26's picks/);
+});
+
+test('receipts: one line per sport in order, dated when late, up to 4 images, fits X', async () => {
+  const P = await import('../scripts/x/posts.mjs');
+  const now = Date.parse('2026-12-30T16:00:00Z');
+  const img = t => ({ title: t, rows: [] });
+  const recaps = [
+    { id: 'cfb-recap:2026-12-29', sport: 'CFB', date: '2026-12-29', text: '', image: img('3 of 3 winners right') },
+    { id: 'nhl-recap:2026-12-29', sport: 'NHL', date: '2026-12-29', text: '', image: img('2 of 5 scored') },
+    { id: 'nba-recap:2026-12-28', sport: 'NBA', date: '2026-12-28', text: 'Average miss: 8.2 points.', image: img('Last night, graded') },
+    { id: 'nba-parlay-recap:2026-12-29', sport: 'NBA', date: '2026-12-29', text: 'Ticket #1 (6 legs, +1360): 5 of 6 hit\nTicket #2: 1 of 6 hit', image: [img('t1'), img('t2')] },
+    { id: 'ncaam-recap:2026-12-29', sport: 'NCAAM', date: '2026-12-29', text: '', image: img('5 of 5 right') }
+  ];
+  const r = P.dailyReceipts(recaps, now);
+  assert.equal(r.id, 'receipts:2026-12-30');
+  assert.deepEqual(r.text.split('\n').slice(2, 7), [
+    '🏀 NBA scoring projections (Dec 28): average miss 8.2 pts', '🏒 NHL top 5 goal picks: 2 of 5 scored',
+    '🏀 College hoops top 5: 5 of 5 right', '🏈 College football: 3 of 3 winners right', '🎟️ Lotto tickets: 5 of 6, 1 of 6']);
+  assert.equal(r.image.length, 4);
+  assert.equal(r.covers.length, 5);
+  assert.ok(P.xLength(P.xText(r)) <= 280);
+  assert.doesNotMatch(P.xText(r), /thesliplab\.com|@Playbook/);
+  assert.equal(P.dailyReceipts([], now), null);
 });

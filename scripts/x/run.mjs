@@ -1,7 +1,8 @@
 // Posts to @TheSlip_Lab without approval. Run every 15 minutes by
 // .github/workflows/x-posts.yml. Each run posts at most one thing:
-//   1. a recap of an earlier pregame post once its games are graded (08:00–22:00 ET),
-//      quoting the original post so people can see the pick came first;
+//   1. graded recaps of earlier pregame posts (08:00–22:00 ET): on X one
+//      "receipts" post a day covering them all; on Discord one post each,
+//      quoting the original so people can see the pick came first;
 //   2. otherwise a pregame post when a slate starts in 20–100 minutes;
 //   3. otherwise the Monday scoreboard (12:00–15:00 ET).
 // data/x/ledger.json records every post. A post id is never sent twice.
@@ -19,6 +20,7 @@ import { altText, renderImages } from './render.mjs';
 export const DAILY_LIMIT = 16, EXTRA_LIMIT = 13;
 export const LIMITS = { X: { daily: DAILY_LIMIT, extras: EXTRA_LIMIT, perRun: 1 }, Discord: { daily: 30, extras: 30, perRun: 3 } };
 const RECAP_DAYS = 3;
+export const RECEIPTS_FROM = 10.5 * 60;
 const root = new URL('../../', import.meta.url);
 const readJson = async (path, fallback = null) => { try { return JSON.parse(await fs.readFile(new URL(path, root), 'utf8')); } catch { return fallback; } };
 
@@ -26,13 +28,13 @@ const readJson = async (path, fallback = null) => { try { return JSON.parse(awai
 // Standout plays go to Discord only; everything else goes to both.
 export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
   const limit = LIMITS[channel] || LIMITS.X;
-  const posted = new Set(ledger.posts.map(p => p.id));
+  const posted = new Set(ledger.posts.flatMap(p => [p.id, ...(p.covers || [])]));
   const today = P.easternDate(now);
   const postedToday = ledger.posts.filter(p => P.easternDate(Date.parse(p.postedAt)) === today).length;
   if (postedToday >= limit.daily) return null;
   const fresh = post => (post && !posted.has(post.id) ? P.datedRecap(post, now) : null);
   const { minutes } = P.easternParts(now);
-  const candidates = [];
+  const candidates = [], recaps = [];
   if (minutes >= 8 * 60 && minutes <= 22 * 60) {
     const recent = ledger.posts.filter(p => p.kind === 'tonight' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const original of recent) {
@@ -42,26 +44,38 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
         : original.sport === 'NCAAM' ? P.ncaamRecap(original, data.ncaamPicks)
         : original.sport === 'CFB' ? P.cfbRecap(original, data.cfbFinals) : null;
       const ready = fresh(recap);
-      if (ready) candidates.push({ ...ready, quote: original.tweetId });
+      if (ready) recaps.push({ ...ready, quote: original.tweetId });
     }
     const tickets = ledger.posts.filter(p => p.kind === 'parlay' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const date of new Set(tickets.map(t => t.date))) {
       const recap = S.nbaParlayRecap(tickets.filter(t => t.date === date).sort((a, b) => a.number - b.number), data.nbaHistory);
       const ready = fresh(recap);
-      if (ready) candidates.push(ready);
+      if (ready) recaps.push(ready);
     }
     const plays = ledger.posts.filter(p => p.kind === 'standout' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const date of new Set(plays.map(t => t.date))) {
       const recap = S.standoutRecap(plays.filter(t => t.date === date), data.nbaHistory, data.nhlResults);
       const ready = fresh(recap);
-      if (ready) candidates.push(ready);
+      if (ready) recaps.push(ready);
     }
   }
-  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)].filter(fresh));
+  // X: the graded recaps go out together as one "receipts" post a day, from
+  // RECEIPTS_FROM ET (Dec 30 2026: single-sport recaps averaged about 70 views
+  // each). A recap graded after it waits for the next day's receipts.
+  // Discord keeps one post per recap.
+  if (channel === 'X') {
+    const receipts = minutes >= RECEIPTS_FROM ? P.dailyReceipts(recaps, now) : null;
+    if (receipts && !posted.has(receipts.id)) candidates.push(receipts);
+  } else candidates.push(...recaps);
+  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now),
+    // First basket was the best X post type (Dec 2026), so it no longer waits behind the extras cap.
+    S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now)].filter(fresh));
   if (postedToday < limit.extras) {
-    const extras = [S.nbaDefenseSheet(data.nbaCards, data.nbaPage, now), S.nbaLastTen(data.nbaCards, data.nbaPage, now), S.nbaCheatSheet(data.nbaCards, data.nbaPage, data.nbaLines, now),
-      S.nbaSits(data.nbaCards, data.nbaPage, now), S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now), ...S.nbaParlays(data.nbaCards, data.nbaPage, data.nbaLines, ledger, now),
-      S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlTopGoals(data.nhlBoard, now),
+    // Last 10 sheets and Board Bites: Discord only (about 40 views each on X, Dec 2026).
+    const discordOnly = channel === 'Discord' ? [S.nbaLastTen(data.nbaCards, data.nbaPage, now), S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now)] : [];
+    const extras = [S.nbaDefenseSheet(data.nbaCards, data.nbaPage, now), ...discordOnly, S.nbaCheatSheet(data.nbaCards, data.nbaPage, data.nbaLines, now),
+      S.nbaSits(data.nbaCards, data.nbaPage, now), ...S.nbaParlays(data.nbaCards, data.nbaPage, data.nbaLines, ledger, now),
+      S.nhlTopGoals(data.nhlBoard, now),
       S.nbaPlayerCards(data.nbaCards, data.nbaPage, data.nbaLines, now), S.nhlPlayerCards(data.nhlCards, now),
       ...['NBA', 'NHL', 'NFL'].map(sport => S.vulnerablePost(sport, { NBA: data.nbaCards, NHL: data.nhlCards, NFL: data.nflCards }[sport], now)),
       ...(channel === 'Discord' ? S.standouts({ cards: data.nbaCards, page: data.nbaPage, lines: data.nbaLines, board: data.nhlBoard, ledger, now }) : [])].filter(fresh);

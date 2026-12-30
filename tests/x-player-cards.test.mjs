@@ -28,7 +28,7 @@ test('NBA player cards: top rebound sides by our chance, healthy players, best p
   assert.match(post.text, /Jackson Jr\. o9\.5 reb \(57%\)/);
   const x = xText(post);
   assert.ok(xLength(x) <= 280);
-  assert.match(x, /nba\.html\?utm_source=x&utm_campaign=nba-players/);
+  assert.doesNotMatch(x, /thesliplab\.com/, 'no link on X posts (Dec 30 2026)');
   assert.doesNotMatch(x + JSON.stringify(post.image), /\bedge\b|\bvalue\b|\block\b|A\+/i);
   assert.equal(nbaPlayerCards(cards, page, lines, Date.parse(START) - 30 * 60_000), null, 'closed 75 minutes before the first game');
 });
