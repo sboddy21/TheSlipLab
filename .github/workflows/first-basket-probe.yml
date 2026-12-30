@@ -1,0 +1,32 @@
+name: Check PropLine first-basket odds
+# One-off, run by hand (Dec 30 2026): asks PropLine whether it carries NBA
+# first-basket odds for the next game and saves a summary to
+# data/probe/propline_first_basket.json. Uses at most 5 PropLine requests.
+# Changes nothing on the site.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Ask PropLine
+        run: node scripts/probe/first-basket-odds.mjs
+        env:
+          PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
+      - name: Save the summary
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/probe/propline_first_basket.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record PropLine first-basket check"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
