@@ -1,8 +1,6 @@
 // OAuth endpoints for The Slip Lab connector (see website/lib/mcp-auth.mjs).
-// vercel.json rewrites the public addresses here:
-//   /.well-known/oauth-protected-resource[/api/mcp]  -> ?op=resource
-//   /.well-known/oauth-authorization-server[/api/mcp] -> ?op=server
-//   /oauth/register -> ?op=register      /oauth/token -> ?op=token
+// Every endpoint is this function's own address (?op=resource, server,
+// register, token); the discovery files live in website/.well-known.
 // connect.html (the approval page) calls ?op=check and ?op=approve.
 import { json, readJson, authenticatedUser, serviceFetch } from '../lib/account-server.mjs';
 import { isAdmin } from './funnel-report.mjs';

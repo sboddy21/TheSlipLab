@@ -51,8 +51,8 @@ export function serverMetadata() {
   return {
     issuer: SITE,
     authorization_endpoint: `${SITE}/connect.html`,
-    token_endpoint: `${SITE}/oauth/token`,
-    registration_endpoint: `${SITE}/oauth/register`,
+    token_endpoint: `${SITE}/api/oauth?op=token`,
+    registration_endpoint: `${SITE}/api/oauth?op=register`,
     scopes_supported: [SCOPE],
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
@@ -61,11 +61,11 @@ export function serverMetadata() {
   };
 }
 
-// Vercel reserves /.well-known for static files (no rewrites), so the two
-// discovery documents are also saved as files in website/.well-known (a test
-// keeps them equal to these functions). The challenge points at a normal
-// address that always reaches the API.
-export const challengeHeader = () => `Bearer resource_metadata="${SITE}/oauth/protected-resource"`;
+// Vercel reserves /.well-known for static files, and this project's
+// vercel.json rewrites don't reach the API (seen Dec 29 2026), so: the two
+// discovery documents are saved as files in website/.well-known (a test keeps
+// them equal to these functions), and every endpoint is the API's own address.
+export const challengeHeader = () => `Bearer resource_metadata="${SITE}/api/oauth?op=resource"`;
 
 // -------------------------------------------------------------- registration
 

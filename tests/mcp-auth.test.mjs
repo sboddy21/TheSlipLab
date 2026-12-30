@@ -33,8 +33,8 @@ test('discovery documents point at the site', () => {
   assert.equal(s.authorization_endpoint, 'https://www.thesliplab.com/connect.html');
   assert.deepEqual(s.code_challenge_methods_supported, ['S256']);
   const v = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
-  for (const src of ['/oauth/protected-resource', '/oauth/register', '/oauth/token'])
-    assert.ok(v.rewrites.some(r => r.source === src && r.destination.startsWith('/api/oauth?op=')), src);
+  assert.equal(s.token_endpoint, 'https://www.thesliplab.com/api/oauth?op=token');
+  assert.equal(s.registration_endpoint, 'https://www.thesliplab.com/api/oauth?op=register');
   assert.ok(!v.rewrites.some(r => r.source.startsWith('/.well-known')), 'Vercel does not allow rewrites under /.well-known');
   assert.deepEqual(JSON.parse(fs.readFileSync('website/.well-known/oauth-authorization-server', 'utf8')), s);
   assert.deepEqual(JSON.parse(fs.readFileSync('website/.well-known/oauth-protected-resource/api/mcp', 'utf8')), A.resourceMetadata());
@@ -81,7 +81,7 @@ test('full sign-in: register, check, approve as a member, swap code, use token, 
   let r = res(); await mcp({ method: 'POST', url: '/api/mcp', headers: { authorization: `Bearer ${tok.body.access_token}` }, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } }, r);
   assert.equal(r.body.result.tools.length, 4);
   r = res(); await mcp({ method: 'POST', url: '/api/mcp', headers: {}, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } }, r);
-  assert.equal(r.statusCode, 401); assert.match(r.headers['www-authenticate'], /resource_metadata="https:\/\/www\.thesliplab\.com\/oauth\/protected-resource"/);
+  assert.equal(r.statusCode, 401); assert.match(r.headers['www-authenticate'], /resource_metadata="https:\/\/www\.thesliplab\.com\/api\/oauth\?op=resource"/);
   r = res(); await mcp({ method: 'POST', url: '/api/mcp', headers: { authorization: `Bearer ${tok.body.refresh_token}` }, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } }, r);
   assert.equal(r.statusCode, 401);
 
