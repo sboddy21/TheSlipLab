@@ -6,7 +6,7 @@
 // Touchdown AI top 3 (before games), each graded the next morning, and a
 // Monday scoreboard from the track record.
 
-import { topScorers } from '../nfl/build_nfl_touchdown_ai.mjs';
+import { topScorers } from '../nfl/touchdown_ai_core.mjs';
 import { half } from '../../website/lib/player-number.mjs';
 
 // Post text never contains a link: X charges about 13x more for a post with a

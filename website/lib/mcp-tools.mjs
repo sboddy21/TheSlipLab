@@ -5,14 +5,35 @@
 // Honesty rules are part of every answer: chances are our calibrated model's,
 // prices are the books' (via PropLine), nothing is a lock, and the track record
 // includes the misses.
-import { nbaRows } from '../../scripts/x/sheets.mjs';
-import { topScorers } from '../../scripts/nfl/build_nfl_touchdown_ai.mjs';
+import { topScorers } from '../../scripts/nfl/touchdown_ai_core.mjs';
 import { NBA_POSTING } from './nba-prop-chance.mjs';
 import { half } from './player-number.mjs';
 
 export const SPORTS = ['NBA', 'NHL', 'NFL', 'NCAAM', 'CFB'];
 const american = n => (n > 0 ? `+${n}` : String(n));
 const r1 = v => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10) / 10);
+// Best book price per player, stat, line and side (same rule as the X bot:
+// the highest payout among the books PropLine returned).
+function nbaRows(cards, lines, now) {
+  const index = new Map();
+  for (const l of lines?.lines || []) {
+    const key = `${l.gameId}:${l.playerId}:${l.market}:${l.line}`;
+    const q = index.get(key) || index.set(key, { over: [], under: [] }).get(key);
+    if (Number.isFinite(l.overOdds)) q.over.push({ book: l.book, price: l.overOdds, decimal: l.overDecimalOdds });
+    if (Number.isFinite(l.underOdds)) q.under.push({ book: l.book, price: l.underOdds, decimal: l.underDecimalOdds });
+  }
+  const rows = [];
+  for (const p of cards?.players || []) {
+    if (p.injury || !(Date.parse(p.start) > now)) continue;
+    for (const [stat, s] of Object.entries(p.stats || {})) {
+      if (s.line == null || s.projection == null || !s.chance) continue;
+      const list = index.get(`${p.gameId}:${p.id}:${stat}:${s.line}`)?.[s.chance.side] || [];
+      if (!list.length) continue;
+      rows.push({ player: p, stat, side: s.chance.side, line: s.line, projection: s.projection, pct: s.chance.pct, last10: s.last10Over, best: list.reduce((a, b) => (b.decimal > a.decimal ? b : a)) });
+    }
+  }
+  return rows;
+}
 const timeET = iso => (iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit' }) + ' ET' : null);
 
 export const INSTRUCTIONS = `The Slip Lab: sports betting research (NBA, NHL, NFL, college basketball, college football).
@@ -38,7 +59,7 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { sport: { type: 'string', enum: ['NBA', 'NHL', 'NFL'] } }, required: ['sport'] } }
 ];
 export const FILES = {
-  get_board: { NBA: ['nba_cards.json', 'nba_page.json', 'nba_market_lines.json'], NHL: ['nhl_cards.json'], NFL: ['nfl_td_decision_center.json', 'nfl_props.json'], NCAAM: ['ncaam_board.json'], CFB: ['cfb_board.json'] },
+  get_board: { NBA: ['nba_cards.json', 'nba_market_lines.json'], NHL: ['nhl_cards.json'], NFL: ['nfl_td_decision_center.json', 'nfl_props.json'], NCAAM: ['ncaam_board.json'], CFB: ['cfb_board.json'] },
   lookup_player: { NBA: ['nba_cards.json'], NHL: ['nhl_cards.json'], NFL: ['nfl_cards.json'] },
   get_track_record: ['track_record.json'],
   get_vulnerable_defense: { NBA: ['nba_cards.json'], NHL: ['nhl_cards.json'], NFL: ['nfl_cards.json'] }
@@ -47,7 +68,7 @@ export const FILES = {
 export function board(sport, data, { now = Date.now(), limit = 10 } = {}) {
   const n = Math.max(1, Math.min(25, Number(limit) || 10));
   if (sport === 'NBA') {
-    const rows = nbaRows(data['nba_cards.json'], data['nba_page.json'], data['nba_market_lines.json'], now)
+    const rows = nbaRows(data['nba_cards.json'], data['nba_market_lines.json'], now)
       .filter(r => NBA_POSTING[r.stat] && r.pct != null).sort((a, b) => b.pct - a.pct).slice(0, n);
     return { sport, asOf: data['nba_market_lines.json']?.fetchedAt || null, note: 'Rebounds only for now: our assists and threes chances are paused until they test better.',
       plays: rows.map(r => ({ player: r.player.name, team: r.player.team, opponent: r.player.opponent, start: timeET(r.player.start), bet: `${r.side === 'over' ? 'Over' : 'Under'} ${r.line} ${r.stat}`,

@@ -93,3 +93,20 @@ test('handler: initialize, list, call, notification, errors', async () => {
   r = res(); await h(req({}, KEY, 'GET'), r); assert.equal(r.statusCode, 405);
   r = res(); await createMcpHandler({ env: {} })(req({}), r); assert.equal(r.statusCode, 503);
 });
+
+test('NBA board: posted stats only, best price for the side, started games left out', () => {
+  const cards = { players: [
+    { id: '1', gameId: 'g', name: 'Big', team: 'DEN', opponent: 'LAL', start: LATER, stats: {
+      rebounds: { line: 11.5, projection: 12.6, chance: { side: 'over', pct: 61 }, last10Over: 7 },
+      assists: { line: 9.5, projection: 11, chance: { side: 'over', pct: 70 } } } },
+    { id: '2', gameId: 'h', name: 'Early', start: EARLIER, stats: { rebounds: { line: 5.5, projection: 7, chance: { side: 'over', pct: 66 } } } }] };
+  const lines = { fetchedAt: EARLIER, lines: [
+    { gameId: 'g', playerId: '1', market: 'rebounds', line: 11.5, book: 'DraftKings', overOdds: -120, overDecimalOdds: 1.83 },
+    { gameId: 'g', playerId: '1', market: 'rebounds', line: 11.5, book: 'FanDuel', overOdds: 105, overDecimalOdds: 2.05 },
+    { gameId: 'g', playerId: '1', market: 'assists', line: 9.5, book: 'FanDuel', overOdds: 100, overDecimalOdds: 2 }] };
+  const out = board('NBA', { 'nba_cards.json': cards, 'nba_market_lines.json': lines }, { now: NOW });
+  assert.equal(out.plays.length, 1);
+  assert.equal(out.plays[0].bet, 'Over 11.5 rebounds');
+  assert.equal(out.plays[0].bestPrice, '+105 at FanDuel');
+  assert.equal(out.plays[0].chance, '61%');
+});
