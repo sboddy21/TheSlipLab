@@ -35,8 +35,8 @@ export async function refreshSport(sport,{props=proplineRequest,now=Date.now(),i
  if(!SPORTS[sport])throw new Error('Unsupported sport');
  const out={schemaVersion:1,sport,retrievedAt:new Date(now).toISOString(),events:[],quotes:[],errors:[],coverage:{},maxQuoteAgeMinutes:20};
  if(!inSeason(sport,now)){out.coverage={events:0,gameQuotes:0,propQuotes:0};out.status='out_of_season';return out;}
+ let previous;
  if(includeProps && MARKETS[sport]){try{
-  let previous;
   try{previous=JSON.parse(await fs.readFile(new URL(`../../website/data/odds_${sport.toLowerCase()}.json`,import.meta.url),'utf8'));}catch{}
   const keep=(q,ms)=>q.provider==='PropLine'&&fresh(q.quotedAt,now)&&now-Date.parse(previous.retrievedAt||0)<ms&&Date.parse(q.kickoff)>now;
   if(!proplineSettings().key)throw new Error('PropLine key is not configured');
@@ -59,13 +59,17 @@ export async function refreshSport(sport,{props=proplineRequest,now=Date.now(),i
     addQuotes(out,sport,one.data,now);
    }
   }
- }catch(error){out.errors.push({provider:'PropLine',message:error.message});}}
+ }catch(error){out.errors.push({provider:'PropLine',message:error.message});
+  // A failed PropLine call keeps the last prices that are still fresh, so one bad
+  // request doesn't blank the board until the next run (Dec 29 2026).
+  if(!out.quotes.length){const kept=(previous?.quotes||[]).filter(q=>q.provider==='PropLine'&&fresh(q.quotedAt,now)&&Date.parse(q.kickoff)>now);if(kept.length){out.quotes.push(...kept);out.kept=kept.length;}}
+ }}
  out.coverage={events:out.events.length,gameQuotes:out.quotes.filter(q=>!q.player).length,propQuotes:out.quotes.filter(q=>q.player).length};
  out.status=out.quotes.length?'available':out.errors.length?'unavailable':'no_upcoming_markets';return out;
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
  const sports=process.argv.slice(2).filter(s=>SPORTS[s]);
  for(const sport of sports.length?sports:Object.keys(SPORTS)){
-  const data=await refreshSport(sport);const path=new URL(`../../website/data/odds_${sport.toLowerCase()}.json`,import.meta.url);await fs.writeFile(new URL(path.href+'.tmp'),JSON.stringify(data)+'\n');await fs.rename(new URL(path.href+'.tmp'),path);console.log(sport,JSON.stringify({status:data.status,...data.coverage,errors:data.errors.length,quota:data.quota}));
+  const data=await refreshSport(sport);const path=new URL(`../../website/data/odds_${sport.toLowerCase()}.json`,import.meta.url);await fs.writeFile(new URL(path.href+'.tmp'),JSON.stringify(data)+'\n');await fs.rename(new URL(path.href+'.tmp'),path);console.log(sport,JSON.stringify({status:data.status,...data.coverage,errors:data.errors.length,...(data.errors.length?{why:[...new Set(data.errors.map(e=>e.message))].slice(0,3)}:{}),...(data.kept?{keptFromLastRun:data.kept}:{}),quota:data.quota}));
  }
 }

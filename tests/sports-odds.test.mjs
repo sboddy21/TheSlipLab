@@ -108,3 +108,25 @@ test('PropLine budget: no calls out of season, one bulk call when it carries pro
   const sixPm=Date.parse('2026-12-27T18:00:00Z');assert.equal(paceAllows({limit:1000,used:500},sixPm),true);assert.equal(paceAllows({limit:1000,used:900},sixPm),false);
  }finally{if(previous===undefined)delete process.env.PROPLINE_API_KEY;else process.env.PROPLINE_API_KEY=previous;}
 });
+
+test('a failed PropLine call keeps last run\'s still-fresh prices', async () => {
+  const { refreshSport } = await import('../scripts/odds/refresh.mjs');
+  const fs = await import('node:fs/promises');
+  const file = new URL('../website/data/odds_nba.json', import.meta.url);
+  let had = null; try { had = await fs.readFile(file, 'utf8'); } catch {}
+  const now = Date.parse('2026-12-30T00:30:00Z');
+  const q = { provider: 'PropLine', providerEventId: 'e1', player: 'A', quotedAt: new Date(now - 5 * 60000).toISOString(), kickoff: new Date(now + 3600000).toISOString() };
+  const old = { provider: 'PropLine', providerEventId: 'e1', player: 'B', quotedAt: new Date(now - 6 * 3600000).toISOString(), kickoff: new Date(now + 3600000).toISOString() };
+  await fs.writeFile(file, JSON.stringify({ retrievedAt: new Date(now - 10 * 60000).toISOString(), quotes: [q, old] }));
+  const prev = process.env.PROPLINE_API_KEY; process.env.PROPLINE_API_KEY = 'test';
+  try {
+    const out = await refreshSport('NBA', { now, props: async () => { throw new Error('PropLine HTTP 503'); } });
+    assert.equal(out.kept, 1);
+    assert.equal(out.quotes[0].player, 'A');
+    assert.equal(out.status, 'available');
+    assert.deepEqual(out.errors.map(e => e.message), ['PropLine HTTP 503']);
+  } finally {
+    if (prev === undefined) delete process.env.PROPLINE_API_KEY; else process.env.PROPLINE_API_KEY = prev;
+    if (had === null) await fs.rm(file, { force: true }); else await fs.writeFile(file, had);
+  }
+});
