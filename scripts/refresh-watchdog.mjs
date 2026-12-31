@@ -12,7 +12,8 @@ export const targets = [
  ['cfb','cfb-refresh.yml','cfb_board.json',30],
  ['mlb','mlb-refresh.yml','mlb_games_today.json',30],
  ['wnba','wnba-refresh.yml','wnba_projection_board.json',30],
- ['ncaam','ncaam-refresh.yml','ncaam_board.json',45],
+ // NCAAM carries its own game prices, which the site hides after 20 minutes (Dec 31 2026).
+ ['ncaam','ncaam-refresh.yml','ncaam_board.json',10],
  ['odds','sports-odds-refresh.yml','odds_nba.json',15]
 ];
 // Watch the boards members actually consume, not just one successful output.
@@ -28,8 +29,11 @@ export const recoveryFiles = {
 export function needsRecovery(payload, run, {now=Date.now(),maxAgeMinutes=45}={}) {
  if(run && ['queued','in_progress','waiting','requested','pending'].includes(run.status))return false;
  const lastAttempt=Date.parse(run?.created_at||'');
- // A provider outage must not create an unbounded workflow-dispatch loop.
- if(Number.isFinite(lastAttempt)&&now>=lastAttempt&&now-lastAttempt<20*60000)return false;
+ // A provider outage must not create an unbounded workflow-dispatch loop: wait
+ // 20 minutes after a failed run. After a good run, wait no longer than the
+ // board's own refresh age, so 10- and 15-minute boards can keep their pace.
+ const waitMinutes=run?.conclusion==='success'?Math.min(20,maxAgeMinutes):20;
+ if(Number.isFinite(lastAttempt)&&now>=lastAttempt&&now-lastAttempt<waitMinutes*60000)return false;
  const evidence=['dataAsOf','sourceFetchedAt','fetchedAt','retrievedAt','generatedAt','updatedAt'].map(key=>Date.parse(payload?.[key]||'')).filter(Number.isFinite);
  const timestamp=evidence.length?Math.min(...evidence):NaN;
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));

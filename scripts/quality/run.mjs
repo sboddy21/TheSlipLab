@@ -56,8 +56,12 @@ export async function runChecks({ now = Date.now(), fetcher = fetch, offline = f
   if (nhlResults) {
     const snapshots = nhlResults.snapshots || [];
     findings.push(checkUngraded('NHL', snapshots, { now, isPending: s => s.status === 'pending', kickoffOf: s => s.kickoff }));
-    findings.push(checkCalibration('NHL', 'goal predictions', snapshots
-      .filter(s => s.status === 'graded' && Number.isFinite(s.projections?.goalProbability))
+    // Since Dec 26 2026 the shown goal chances are corrected (goal-calibration.mjs);
+    // those snapshots carry goalModel. Grade those, like NCAAM's corrected picks,
+    // so chances shown before the correction don't keep failing the check.
+    const gradedGoals = snapshots.filter(s => s.status === 'graded' && Number.isFinite(s.projections?.goalProbability));
+    const correctedGoals = gradedGoals.filter(s => s.projections.goalModel);
+    findings.push(checkCalibration('NHL', correctedGoals.length ? 'goal predictions (corrected)' : 'goal predictions', (correctedGoals.length ? correctedGoals : gradedGoals)
       .map(s => ({ probability: s.projections.goalProbability, hit: Number(s.actual?.scored) > 0 }))));
   }
 
