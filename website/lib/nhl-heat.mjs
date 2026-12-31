@@ -43,10 +43,11 @@ export function heatAt(values, x, y) {
 }
 
 // RGBA pixels for a width × height picture of the zone (net at the top).
+// Seen from the shooter's skates: NHL +y is the attacker's left, so it is drawn on the left.
 export function heatPixels(values, width, height) {
   const px = new Uint8ClampedArray(width * height * 4);
   for (let py = 0; py < height; py++) for (let pxi = 0; pxi < width; pxi++) {
-    const x = RINK.x1 - ((py + 0.5) / height) * (RINK.x1 - RINK.x0), y = RINK.y0 + ((pxi + 0.5) / width) * (RINK.y1 - RINK.y0);
+    const x = RINK.x1 - ((py + 0.5) / height) * (RINK.x1 - RINK.x0), y = RINK.y1 - ((pxi + 0.5) / width) * (RINK.y1 - RINK.y0);
     const [r, g, b] = heatColor(heatAt(values, x, y) * 1.15), k = (py * width + pxi) * 4;
     px[k] = r; px[k + 1] = g; px[k + 2] = b; px[k + 3] = 255;
   }
@@ -55,7 +56,7 @@ export function heatPixels(values, width, height) {
 
 // Rink markings and goal dots as SVG, sized width × height (same mapping).
 export function rinkOverlay(width, height, goals = [], { stroke = '#C8102E', blue = '#2B5BD7' } = {}) {
-  const sc = width / (RINK.y1 - RINK.y0), X = y => (y - RINK.y0) * sc, Y = x => (RINK.x1 - x) * sc, r = 28 * sc;
+  const sc = width / (RINK.y1 - RINK.y0), X = y => (RINK.y1 - y) * sc, Y = x => (RINK.x1 - x) * sc, r = 28 * sc;
   const edge = `M0 ${height} V${r} Q0 0 ${r} 0 H${width - r} Q${width} 0 ${width} ${r} V${height}`;
   return {
     clip: `M0 ${height} V${r} Q0 0 ${r} 0 H${width - r} Q${width} 0 ${width} ${r} V${height} Z`,
@@ -63,8 +64,8 @@ export function rinkOverlay(width, height, goals = [], { stroke = '#C8102E', blu
 <circle cx="${X(-22)}" cy="${Y(69)}" r="${15 * sc}"/><circle cx="${X(22)}" cy="${Y(69)}" r="${15 * sc}"/></g>
 <circle cx="${X(-22)}" cy="${Y(69)}" r="${sc * 0.7}" fill="${stroke}"/><circle cx="${X(22)}" cy="${Y(69)}" r="${sc * 0.7}" fill="${stroke}"/>
 <line x1="${sc * 3}" x2="${width - sc * 3}" y1="${Y(89)}" y2="${Y(89)}" stroke="${stroke}" stroke-width="${Math.max(2, sc * 0.5)}"/>
-<path d="M${X(-4)} ${Y(89)} A ${4 * sc} ${4 * sc} 0 0 0 ${X(4)} ${Y(89)}" fill="rgba(80,150,230,.25)" stroke="${stroke}" stroke-width="${Math.max(1.5, sc * 0.4)}"/>
-<rect x="${X(-3)}" y="${Y(89) - 3.3 * sc}" width="${6 * sc}" height="${3.3 * sc}" fill="none" stroke="${stroke}" stroke-width="${Math.max(2, sc * 0.5)}"/>
+<path d="M${X(4)} ${Y(89)} A ${4 * sc} ${4 * sc} 0 0 0 ${X(-4)} ${Y(89)}" fill="rgba(80,150,230,.25)" stroke="${stroke}" stroke-width="${Math.max(1.5, sc * 0.4)}"/>
+<rect x="${X(3)}" y="${Y(89) - 3.3 * sc}" width="${6 * sc}" height="${3.3 * sc}" fill="none" stroke="${stroke}" stroke-width="${Math.max(2, sc * 0.5)}"/>
 <line x1="0" x2="${width}" y1="${height - sc}" y2="${height - sc}" stroke="${blue}" stroke-width="${sc * 2}"/>
 ${goals.map(([x, y]) => `<circle cx="${X(y)}" cy="${Y(x)}" r="${Math.max(3.5, sc * 0.75)}" fill="#FFE29A" stroke="#1A1F2E" stroke-width="1.5"/>`).join('')}
 <path d="${edge}" fill="none" stroke="${stroke}" stroke-width="${Math.max(3, sc * 0.65)}"/>`

@@ -46,3 +46,14 @@ test('X: shot-map card when tonight\'s maps are in, the old card otherwise', asy
   assert.deepEqual(img.tiles.map(t => t.label), ['Goals / 60', 'Shots / 60', 'Shooting %', 'PP goals / game', 'Ice time', 'Slot + net front']);
   assert.equal(S.nhlHeatImage({ ...p, id: '2' }, heat, 1, 3), null, 'no map for him: old card');
 });
+
+test('heat maps face the right way: the attacker\'s left (NHL +y) is drawn on the left', () => {
+  const v = new Float32Array(GRID.nx * GRID.ny);
+  for (let j = 0; j < GRID.ny; j++) for (let i = 0; i < GRID.nx; i++) v[j * GRID.nx + i] = GRID.y0 + j * GRID.step > 0 ? 1 : -1;
+  const w = 40, h = Math.round(rinkHeight(w)), px = heatPixels(v, w, h), row = Math.round(h / 2);
+  const red = c => px[(row * w + c) * 4] > px[(row * w + c) * 4 + 2];
+  assert.ok(red(3) && !red(w - 4), 'left side hot');
+  const svg = rinkOverlay(400, rinkHeight(400), [[69, 22]]).svg;
+  const cx = Number(svg.match(/<circle cx="([\d.]+)"[^>]+fill="#FFE29A"/)[1]);
+  assert.ok(cx < 200, 'a goal from the left circle sits on the left');
+});
