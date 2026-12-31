@@ -11,6 +11,7 @@ import { posGroup } from '../nba/shot_zones.mjs';
 import { half } from '../../website/lib/player-number.mjs';
 import { NBA_POSTING } from '../../website/lib/nba-prop-chance.mjs';
 import { TILES, ordinal as nth } from '../../website/lib/nhl-heat.mjs';
+import { TILES as NBA_TILES } from '../../website/lib/nba-heat.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const f1 = v => Number(v).toFixed(1);
@@ -521,7 +522,28 @@ export function lineLadder(lines, p, stat, side, mainLine) {
   return main ? [main, ...alts] : alts;
 }
 
-export function nbaPlayerCards(cards, page, lines, now) {
+// The NBA shot-chart card (Dec 30 2026), when tonight's charts are built (nba_heat.json):
+// the pick and our chance on the left, his shot chart, percentile tiles.
+const NBA_ZONE_WORD = { rim: 'at the rim', paint: 'in the paint', mid: 'from mid-range', corner3: 'from the corners', above3: 'from above-the-break three' };
+export function nbaHeatImage(r, heat) {
+  const h = heat?.players?.[r.player.id];
+  if (!h) return null;
+  const p = r.player, s = p.stats[r.stat];
+  const top = Object.entries(p.zones || {}).filter(([, z]) => z?.rank && z.oppPct != null && z.share >= 20).sort((a, b) => b[1].share - a[1].share)[0];
+  const note = top ? (() => { const [k, z] = top, soft = z.rank <= z.of / 2;
+    return `Tonight vs ${p.opponent}: ${Math.round(z.share)}% of his shots come ${NBA_ZONE_WORD[k]}. Teams make ${f1(z.oppPct)}% there against ${p.opponent}, ${nth(soft ? z.rank : z.of - z.rank + 1)} ${soft ? 'highest' : 'lowest'} in the league.`; })() : null;
+  const hit = g => (r.side === 'over' ? g.v > r.line : g.v < r.line);
+  return { kind: 'heat', sport: 'NBA', team: p.team, name: p.name, meta: `${p.position ? `${p.position} · ` : ''}${p.team} · this season`,
+    game: `Tonight: ${matchupText(p.team, p.opponent, p.home, p.start)}`,
+    box: { label: `${cap(r.side)} ${r.line} ${STAT_WORD[r.stat]}`, value: `${Math.round(r.pct)}%`, sub: `Our chance · projection ${half(r.projection)}` },
+    last10Label: `LAST ${Math.min(10, s.last10.length)} · ${STAT_SHORT[r.stat].toUpperCase()} VS ${r.line}`, last10: s.last10.slice(-10).map(g => g.v), hits: s.last10.slice(-10).map(hit),
+    heat: h.heat, shots: h.shots, mapSub: `${h.shots} shots vs. the league average · red = more often`,
+    tilesTitle: 'PERCENTILES · NBA PLAYERS', tiles: NBA_TILES.map(([k, label, fmt]) => ({ label, value: fmt(h.values[k]), pct: h.pct[k] })),
+    season: [['GP', h.season.gp], ['PTS', h.season.pts], ['REB', h.season.reb], ['AST', h.season.ast]], note,
+    fine: `Percentiles among ${heat.pool} players with 15+ games and 20+ minutes. Chance: our model, saved before tip-off.` };
+}
+
+export function nbaPlayerCards(cards, page, lines, now, heat = null) {
   const slate = nbaSlate(page, now);
   if (!slate || !inPregameWindow(slate.first, now, PLAYERS_OPEN, PLAYERS_CLOSE)) return null;
   const seen = new Set();
@@ -531,7 +553,10 @@ export function nbaPlayerCards(cards, page, lines, now) {
   if (rows.length < 2) return null;
   const stats = [...new Set(rows.map(r => r.stat))];
   const what = stats.length === 1 ? STAT_WORD[stats[0]].replace(/s$/, '') : 'prop';
+  const maps = heat?.sport === 'NBA' && heat.date === page.date ? heat : null;
   const image = rows.map(r => {
+    const chart = maps && nbaHeatImage(r, maps);
+    if (chart) return chart;
     const s = r.player.stats[r.stat], n = s.last10.length, over = s.last10.filter(g => g.v > r.line).length;
     const hit = r.side === 'over' ? over : n - over;
     return { kind: 'player', sport: 'NBA', team: r.player.team, name: r.player.name, subtitle: `NBA · ${shortDate(page.date)}`,

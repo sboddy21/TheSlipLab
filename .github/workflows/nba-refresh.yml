@@ -52,6 +52,10 @@ jobs:
         continue-on-error: true
         run: node scripts/nba/build_nba_cards.mjs
 
+      - name: Build the NBA shot charts
+        continue-on-error: true
+        run: node scripts/nba/heat.mjs
+
       - name: Build the NBA results page file
         run: node scripts/nba/build_nba_results_page.mjs
 

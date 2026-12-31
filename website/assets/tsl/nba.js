@@ -6,6 +6,7 @@ import { half } from '../../lib/player-number.mjs';
 import { renderVulnerable } from './vulnerable.js';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem, easternDate } from './board.js';
 import { ordinal, svg, tile, section, barsView, lastTenChart, caseBox, zoneLegend, cardFrame } from './scout.js';
+import { decodeHeat, heatPixels, courtOverlay, courtHeight, tileColor, TILES, ordinal as pctOrdinal } from '../../lib/nba-heat.mjs';
 export { barsView, ordinal };
 
 export const PROJECTIONS_MAX_AGE_MS = 75 * 60_000; // NBA refresh runs every 30 minutes
@@ -117,6 +118,27 @@ function courtChart(card) {
   ]);
 }
 
+// Shot chart (Dec 30 2026): where he shoots against the average player, from
+// nba_heat.json. Drawn on a canvas; the court lines sit on top as SVG.
+export function shotChart(h, name) {
+  const W = 440, H = Math.round(courtHeight(W)), wrap = el('div', { class: 'tsl-heat', role: 'img', 'aria-label': `Shot chart for ${name}: where his ${h.shots} shots come from compared with the average player.` });
+  wrap.style.aspectRatio = `${W} / ${H}`;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'tsl-heat__canvas'; canvas.width = W * 2; canvas.height = H * 2;
+  canvas.getContext('2d').putImageData(new ImageData(heatPixels(decodeHeat(h.heat), W * 2, H * 2), W * 2, H * 2), 0, 0);
+  const marks = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  marks.setAttribute('class', 'tsl-heat__marks'); marks.setAttribute('viewBox', `0 0 ${W} ${H}`); marks.innerHTML = courtOverlay(W, H).svg;
+  wrap.append(canvas, marks);
+  return wrap;
+}
+export function pctTiles(h) {
+  return el('div', { class: 'tsl-pct' }, TILES.map(([k, label, fmt]) => {
+    const node = el('div', { class: 'tsl-pct__tile' }, [el('div', { class: 'tsl-pct__label', text: label }), el('div', { class: 'tsl-pct__rank', text: pctOrdinal(h.pct[k]) }), el('div', { class: 'tsl-pct__value', text: fmt(h.values[k]) })]);
+    node.style.setProperty('--tile', tileColor(h.pct[k]));
+    return node;
+  }));
+}
+
 export function cardSummary(stat) {
   if (!stat) return [];
   const out = [['Projection', fixed(stat.projection)], ['Line', stat.line == null ? 'None yet' : String(stat.line)]];
@@ -133,6 +155,7 @@ function openCard(playerId, stat = state.cardStat) {
   if (!p.stats[stat]) stat = Object.keys(p.stats)[0];
   state.cardStat = stat;
   const c = card?.stats?.[stat], name = p.name;
+  const heat = state.heat?.sport === 'NBA' && state.heat.date === state.cards?.date ? state.heat.players?.[String(playerId)] : null;
   const dialog = $('playerCard');
   const body = !state.cards ? [el('p', { class: 'tsl-meta', text: 'Loading the scouting report…' })] : !c ? [el('p', { class: 'tsl-meta', text: 'No scouting report for this player yet.' })] : [
     section('This game', el('div', { class: 'tsl-tiles' }, cardSummary(c).map(([k, v]) => tile(k, v))),
@@ -141,7 +164,12 @@ function openCard(playerId, stat = state.cardStat) {
       el('p', { class: 'tsl-text', text: c.line == null ? `Over our projection of ${fixed(c.projection)} in ${c.last10.filter(g => g.v > c.projection).length} of his last ${c.last10.length}.` : `Over ${c.line} in ${c.last10Over} of his last ${c.last10.length}.${c.seasonOver ? ` ${c.seasonOver.over} of ${c.seasonOver.games} this season.` : ''}` }),
       lastTenChart(c.last10, c.line ?? c.projection, name),
       c.line == null ? el('p', { class: 'tsl-fine', text: 'No sportsbook line yet, so the dashed line is our projection.' }) : null) : null,
-    card.zones && (stat === 'points' || stat === 'threes') ? section('Where he shoots from',
+    heat && (stat === 'points' || stat === 'threes') ? section('Where he shoots from',
+      el('p', { class: 'tsl-text', text: `His ${heat.shots} shots this season against the average player's. Red is where he shoots more often, blue less. He's made ${heat.made} of them (${heat.values.fgpct.toFixed(1)}%).` }),
+      shotChart(heat, name),
+      el('div', { class: 'tsl-heat__key' }, [el('span', { text: 'Less often' }), el('span', { class: 'tsl-heat__bar' }), el('span', { text: 'More often' })])) : null,
+    heat ? section('Among NBA players', pctTiles(heat), el('p', { class: 'tsl-fine', text: `Percentiles among ${state.heat.pool} players with 15+ games and 20+ minutes a game. Per game, field goal % from his shots (no free throws).` })) : null,
+    card.zones && (stat === 'points' || stat === 'threes') ? section(heat ? `Tonight's matchup by zone` : 'Where he shoots from',
       el('p', { class: 'tsl-text', text: `Share of his shots from each zone this season. Color and rank show how teams shoot against ${p.opponent} from there: 1st is the softest defense.` }),
       courtChart({ ...card, name }),
       zoneLegend(),
@@ -201,7 +229,9 @@ function renderImpact(now) {
 }
 
 async function loadCards() {
-  try { state.cards = await getJson('nba_cards.json'); } catch { state.cards = { players: [] }; }
+  const [cards, heat] = await Promise.allSettled([getJson('nba_cards.json'), getJson('nba_heat.json')]);
+  state.cards = cards.status === 'fulfilled' ? cards.value : { players: [] };
+  state.heat = heat.status === 'fulfilled' ? heat.value : null;
 }
 
 const empty = (title, text) => el('div', { class: 'tsl-card tsl-empty' }, [el('h3', { class: 'tsl-h3', text: title }), el('p', { class: 'tsl-meta', text })]);
