@@ -83,6 +83,7 @@ test('live goals API: owner only; NHL read on the server; page wired like the ot
   const page = await import('../website/assets/tsl/nhl-live-goals.js');
   const g = out.goals.find(x => x.scorer.name === 'Brayden Point');
   assert.equal(page.chanceText(g), '34% · No. 2 tonight');
+  assert.equal(page.chanceText({ board: { chance: 8, nightRank: 143 } }), '8%', 'no rank outside the top 10');
   assert.equal(page.tagText(g), 'GOAL · ON OUR BOARD');
   assert.equal(page.assistText(g), 'Unassisted');
 });

@@ -10,7 +10,8 @@ const state = { feed: null, game: '', filter: 'all', seen: null, timer: null, fo
 export function chanceText(g) {
   if (!g.board) return null;
   if (g.board.chance == null) return 'Not on our board';
-  return `${g.board.chance}% · No. ${g.board.nightRank} tonight`;
+  // The rank only means something near the top: No. 143 read as "we ignored him" (Dec 30 2026).
+  return onBoard(g) ? `${g.board.chance}% · No. ${g.board.nightRank} tonight` : `${g.board.chance}%`;
 }
 export const topText = g => (g.board?.top && g.board.chance == null ? `${g.board.top.name} ${g.board.top.chance}%` : null);
 export const tagText = g => `${g.goalInGame > 1 ? `GOAL #${g.goalInGame}` : 'GOAL'}${onBoard(g) ? ' · ON OUR BOARD' : ''}`;
