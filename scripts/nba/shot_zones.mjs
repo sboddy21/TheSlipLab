@@ -35,6 +35,14 @@ export function zoneOf(play) {
   return 'mid';
 }
 
+// Where a shot was taken, for the shot charts (Dec 30 2026): ESPN's court
+// coordinates, x 0-50 across, y feet from the rim, half-court shots only.
+export function shotSpot(play) {
+  const x = Number(play?.coordinate?.x), y = Number(play?.coordinate?.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 50 || y < -4 || y > 40) return null;
+  return [Math.round(x * 2) / 2, Math.round(y * 2) / 2];
+}
+
 const blank = () => Object.fromEntries(ZONES.map(z => [z, [0, 0]]));
 
 // One game's shots: by shooter and by the defense that faced them.
@@ -51,13 +59,15 @@ export function gameShots(summary) {
     const team = String(play.team?.id || '');
     if (!zone || !shooter || !teams[team]) continue;
     const made = play.scoringPlay ? 1 : 0;
-    const p = players[shooter] || (players[shooter] = { team: teams[team], z: blank() });
+    const p = players[shooter] || (players[shooter] = { team: teams[team], z: blank(), s: [] });
     p.z[zone][0]++; p.z[zone][1] += made;
+    const spot = shotSpot(play);
+    if (spot) p.s.push([...spot, made]);
     const d = defense[teams[ids.find(id => id !== team)]];
     d[zone][0]++; d[zone][1] += made;
     shots++;
   }
-  return shots >= 60 ? { date: String(comp?.date || '').slice(0, 10), teams: Object.values(teams), players, defense } : null;
+  return shots >= 60 ? { date: String(comp?.date || '').slice(0, 10), teams: Object.values(teams), players, defense, spots: 1 } : null;
 }
 
 // Box score lines for every player who played: [team, position group, minutes,
@@ -175,10 +185,23 @@ async function main() {
     if (game.box !== undefined || added + boxed >= MAX_NEW_GAMES) continue;
     try { game.box = boxFromSummary(await get(`${SITE}/summary?event=${id}`)); boxed++; } catch { failed++; }
   }
+  // Games saved before shot spots were kept (Dec 30 2026): fetch them again for the spots.
+  let spotted = 0;
+  const unspotted = Object.entries(store.games).filter(([, g]) => !g.spots);
+  for (const [id, game] of unspotted) {
+    if (added + boxed + spotted >= MAX_NEW_GAMES) break;
+    try {
+      const again = gameShots(await get(`${SITE}/summary?event=${id}`));
+      if (!again) continue;
+      for (const [pid, p] of Object.entries(game.players)) p.s = again.players[pid]?.s || [];
+      game.spots = 1; spotted++;
+    } catch { failed++; }
+  }
+  const left = Object.values(store.games).filter(g => !g.spots).length;
   store.updatedAt = new Date().toISOString();
   fs.mkdirSync(new URL('.', STORE), { recursive: true });
   fs.writeFileSync(STORE, `${JSON.stringify(store)}\n`);
-  console.log(`NBA shot zones: ${added} new games, ${boxed} box scores added, ${Object.keys(store.games).length} total, ${failed} failed fetches`);
+  console.log(`NBA shot zones: ${added} new games, ${boxed} box scores added, ${spotted} shot charts added (${left} still to do), ${Object.keys(store.games).length} total, ${failed} failed fetches`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

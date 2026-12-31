@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { zoneOf, gameShots, aggregate, datesToCheck, ZONES } from '../scripts/nba/shot_zones.mjs';
+import { zoneOf, gameShots, aggregate, datesToCheck, ZONES, shotSpot } from '../scripts/nba/shot_zones.mjs';
 import { buildCards, caseFacts, withoutSplit, outGroups, zoneLevel, ordinal } from '../scripts/nba/build_nba_cards.mjs';
 import { seasonGameLog } from '../scripts/nba/build_nba_history.js';
 import { barsView, cardSummary } from '../website/assets/tsl/nba.js';
@@ -32,6 +32,18 @@ test('a game counts each shooter and the defense that faced him', () => {
   assert.deepEqual(g.defense.DAL.mid, [40, 20], 'Dallas defended the Phoenix shots');
   assert.deepEqual(g.defense.PHX.rim, [30, 20]);
   assert.equal(gameShots(summary('2026-12-20', plays.slice(0, 20))), null, 'a thin play-by-play is skipped');
+  assert.equal(g.players.booker.s.length, 40, 'every spot kept for the shot chart');
+  assert.deepEqual(g.players.booker.s.slice(0, 2), [[10, 15, 1], [10, 15, 0]]);
+  assert.equal(g.spots, 1);
+});
+
+test('shot spots for the charts: ESPN half-court coordinates, real Knicks-Spurs shots (Dec 30 2026)', () => {
+  const spot = t => shotSpot(real.find(p => p.text.startsWith(t)));
+  assert.deepEqual(spot('Karl-Anthony Towns makes layup'), [24, 0]);
+  assert.deepEqual(spot('OG Anunoby misses 22-foot three'), [48, 0], 'corner three on the baseline');
+  assert.deepEqual(spot('Jalen Brunson makes 21-foot'), [11, 17]);
+  assert.equal(shotSpot({ coordinate: { x: 25, y: 70 } }), null, 'heaves from past half court left off');
+  assert.equal(shotSpot({ coordinate: { x: -214748340, y: -214748365 } }), null, 'ESPN placeholder coordinates left off');
 });
 
 test('season zones: shares per player, defenses ranked 1st = softest', () => {
