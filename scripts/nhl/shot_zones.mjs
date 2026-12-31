@@ -33,6 +33,26 @@ export function zoneOf(details) {
 const blank = () => Object.fromEntries(ZONES.map(z => [z, [0, 0]]));
 const minutes = toi => { const [m, s] = String(toi || '').split(':').map(Number); return Number.isFinite(m) ? Math.round((m + (s || 0) / 60) * 10) / 10 : 0; };
 
+// Each unblocked shot's spot (Dec 30 2026), for the smooth heatmaps on the
+// player cards: [x, y, goal] in whole feet, turned to face the net at x = +89,
+// offensive zone only (x >= 25). Saved per skater as "s".
+export function shotSpot(details) {
+  let x = Number(details?.xCoord), y = Number(details?.yCoord);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (x < 0) { x = -x; y = -y; }
+  return x >= 25 ? [Math.round(x), Math.round(y)] : null;
+}
+export function shotSpots(pbp) {
+  const out = {};
+  for (const play of pbp?.plays || []) {
+    if (!['shot-on-goal', 'missed-shot', 'goal'].includes(play.typeDescKey) || play.periodDescriptor?.periodType === 'SO') continue;
+    const d = play.details || {}, shooter = d.shootingPlayerId || d.scoringPlayerId, spot = shotSpot(d);
+    if (!shooter || !spot) continue;
+    (out[String(shooter)] ||= []).push([...spot, play.typeDescKey === 'goal' ? 1 : 0]);
+  }
+  return out;
+}
+
 // One game: each skater's zones and box line, and each defense's zones.
 export function gameShots(pbp, box) {
   const teams = { [pbp?.homeTeam?.id]: pbp?.homeTeam?.abbrev, [pbp?.awayTeam?.id]: pbp?.awayTeam?.abbrev };
@@ -60,7 +80,8 @@ export function gameShots(pbp, box) {
       Object.assign(p, { g: s.goals || 0, a: s.assists || 0, sog: s.sog ?? s.shots ?? 0, toi: minutes(s.toi), ppg: s.powerPlayGoals || 0 });
     }
   }
-  return shots >= 40 ? { date: String(pbp.gameDate || '').slice(0, 10), home, away, players, defense } : null;
+  for (const [id, spots] of Object.entries(shotSpots(pbp))) if (players[id]) players[id].s = spots;
+  return shots >= 40 ? { date: String(pbp.gameDate || '').slice(0, 10), home, away, players, defense, spots: 1 } : null;
 }
 
 // Season totals: each skater's shot share by zone; each defense's goals per
@@ -136,10 +157,22 @@ async function main() {
     }
     if (complete) store.datesDone.push(date);
   }
+  // Games saved before Dec 30 2026 have zones but no shot spots: fill them in
+  // with the budget left (play-by-play only), oldest first.
+  let filled = 0;
+  for (const [id, game] of Object.entries(store.games).sort((a, b) => a[1].date.localeCompare(b[1].date))) {
+    if (game.spots || added + filled >= MAX_NEW_GAMES) continue;
+    try {
+      const spots = shotSpots(await get(`${API}/gamecenter/${id}/play-by-play`));
+      for (const [pid, list] of Object.entries(spots)) if (game.players[pid]) game.players[pid].s = list;
+      game.spots = 1; filled++;
+    } catch { failed++; }
+  }
   store.updatedAt = new Date().toISOString();
   fs.mkdirSync(new URL('.', STORE), { recursive: true });
   fs.writeFileSync(STORE, `${JSON.stringify(store)}\n`);
-  console.log(`NHL shot zones: ${added} new games, ${Object.keys(store.games).length} total, ${failed} failed fetches`);
+  const missing = Object.values(store.games).filter(g => !g.spots).length;
+  console.log(`NHL shot zones: ${added} new games, ${filled} older games given shot spots (${missing} still to do), ${Object.keys(store.games).length} total, ${failed} failed fetches`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

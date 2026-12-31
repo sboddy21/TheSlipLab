@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { zoneOf, gameShots, aggregate, gameLogs, datesToCheck, ZONES } from '../scripts/nhl/shot_zones.mjs';
+import { zoneOf, gameShots, aggregate, gameLogs, datesToCheck, ZONES, shotSpot, shotSpots } from '../scripts/nhl/shot_zones.mjs';
 import { buildCards, caseFacts, markFor, zoneLevel } from '../scripts/nhl/build_nhl_cards.mjs';
 import { cardLabels, cardTiles } from '../website/assets/tsl/nhl.js';
 
@@ -34,6 +34,15 @@ test('a game: zones from unblocked shots, box lines from the box score', () => {
   assert.equal(g.defense.TBL.crease[1], 1, 'Tampa Bay allowed it');
   assert.ok(Object.values(g.players).every(p => ZONES.every(z => p.z[z][0] >= p.z[z][1])));
   assert.equal(gameShots({ ...real, plays: real.plays.slice(0, 5) }, box), null, 'a thin play-by-play is skipped');
+});
+
+test('shot spots for the heatmaps: facing the net at +89, offensive zone only, goals marked (Dec 30 2026)', () => {
+  assert.deepEqual(shotSpot({ xCoord: -84, yCoord: 2 }), [84, -2], 'turned to face +89');
+  assert.equal(shotSpot({ xCoord: 10, yCoord: 0 }), null, 'from outside the zone');
+  const spots = shotSpots(real);
+  assert.deepEqual(spots['8480459'].find(s => s[2] === 1), [84, -2, 1]);
+  assert.ok(Object.values(spots).flat().every(([x, y, g]) => x >= 25 && Math.abs(y) <= 43 && (g === 0 || g === 1)));
+  assert.ok(!real.plays.some(p => p.typeDescKey === 'blocked-shot' && Object.values(spots).flat().length === 0));
 });
 
 const zoneGame = (date, home, away, players, defense) => ({ date, home, away, players, defense });
