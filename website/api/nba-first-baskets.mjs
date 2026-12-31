@@ -15,6 +15,8 @@ const summaries = new Map();
 let boardCache = null;
 
 export const easternDay = now => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+// Last night's slate stays up until 6 AM ET, so late games aren't dropped at midnight (Dec 31 2026).
+export const slateDay = now => easternDay(Number(now) - 6 * 3600_000);
 
 async function getJson(fetcher, url) {
   const r = await fetcher(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000) });
@@ -24,7 +26,7 @@ async function getJson(fetcher, url) {
 
 async function scoreboard(fetcher, now) {
   if (boardCache && now - boardCache.at < 30_000) return boardCache.data;
-  const data = await getJson(fetcher, `${ESPN}/scoreboard?dates=${easternDay(now).replaceAll('-', '')}`);
+  const data = await getJson(fetcher, `${ESPN}/scoreboard?dates=${slateDay(now).replaceAll('-', '')}`);
   boardCache = { at: now, data };
   return data;
 }
@@ -71,7 +73,7 @@ export function createNbaLiveHandler({ fetcher = fetch, checkAccess = ownerOnly,
         publishedFile('nba_first_basket_record.json', fetcher, t).catch(() => null)
       ]);
       // Only today's sheet: an old one would put yesterday's chances on tonight's players.
-      const today = fb?.date === easternDay(t) ? fb : null;
+      const today = fb?.date === slateDay(t) ? fb : null;
       return json(response, 200, buildFirstBasketFeed({ games, summaries: new Map(got.filter(([, s]) => s)), sheet: today, record, now: t, colorFor: abbr => teamColor('NBA', abbr) }));
     } catch (error) {
       console.error('nba-first-baskets', error);

@@ -20,8 +20,12 @@ async function getJson(fetcher, url) {
   return r.json();
 }
 
+// Last night's slate stays up until 6 AM ET, so late games aren't dropped at midnight (Dec 31 2026).
+export const SLATE_ROLLOVER_MS = 6 * 3600_000;
+export const slateDate = now => easternDate(new Date(now - SLATE_ROLLOVER_MS));
+
 async function tonight(fetcher, now) {
-  const date = easternDate(new Date(now));
+  const date = slateDate(now);
   if (scheduleCache && scheduleCache.date === date && now - scheduleCache.at < 60_000) return scheduleCache.games;
   const data = await getJson(fetcher, `${NHL_API}/schedule/${date}`);
   const games = ((data.gameWeek || []).find(d => d.date === date)?.games || []).map(normalizeGame).map(g => ({

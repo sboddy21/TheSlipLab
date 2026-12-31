@@ -106,3 +106,11 @@ test('goals sort newest first across games, by estimated clock time (Dec 30 2026
   const fin = goalClockTime(gameSeconds(3, '10:00'), { start: '2026-12-30T00:00:00Z', state: 'post' }, null, now);
   assert.equal(new Date(fin).toISOString(), '2026-12-30T02:16:30.000Z');
 });
+
+test('last night\'s games stay up past midnight, until 6 AM ET (Dec 31 2026)', async () => {
+  const { slateDate } = await import('../website/api/nhl-live-goals.mjs');
+  assert.equal(slateDate(Date.parse('2026-12-31T05:12:00Z')), '2026-12-30', '12:12 AM ET: still last night');
+  assert.equal(slateDate(Date.parse('2026-12-31T10:59:00Z')), '2026-12-30', '5:59 AM ET');
+  assert.equal(slateDate(Date.parse('2026-12-31T11:00:00Z')), '2026-12-31', '6 AM ET: today');
+  assert.equal(slateDate(Date.parse('2026-12-31T23:30:00Z')), '2026-12-31', '6:30 PM ET: tonight');
+});

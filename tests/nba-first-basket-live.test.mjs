@@ -109,3 +109,11 @@ test('Live page: best price from the frozen record, and the record line', async 
   assert.equal(recordText(feed.recordSummary), 'First-basket record: 3 games graded · our top pick scored first in 1 · 4 priced chances cleared break-even, 1 hit, +3.4 units at the best price.');
   assert.match(recordText(null), /nothing graded yet/);
 });
+
+test('last night\'s games stay up past midnight, until 6 AM ET (Dec 31 2026)', async () => {
+  const { slateDay } = await import('../website/api/nba-first-baskets.mjs');
+  assert.equal(slateDay(Date.parse('2026-12-31T05:12:00Z')), '2026-12-30', '12:12 AM ET: still last night');
+  assert.equal(slateDay(Date.parse('2026-12-31T10:59:00Z')), '2026-12-30', '5:59 AM ET');
+  assert.equal(slateDay(Date.parse('2026-12-31T11:00:00Z')), '2026-12-31', '6 AM ET: today');
+  assert.equal(slateDay(Date.parse('2026-12-31T23:30:00Z')), '2026-12-31', '6:30 PM ET: tonight');
+});
