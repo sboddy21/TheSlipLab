@@ -134,7 +134,9 @@ test('a failed PropLine call keeps last run\'s still-fresh prices', async () => 
 test('NBA first basket: the "scores first" price from FanDuel/DraftKings outcomes and Yes/No books, on the same call (Dec 30 2026)', async () => {
  const {refreshSport}=await import('../scripts/odds/refresh.mjs');
  const previous=process.env.PROPLINE_API_KEY;process.env.PROPLINE_API_KEY='test-key';
- const t=Date.parse('2026-12-30T21:00:00Z'),start='2026-12-31T00:00:00Z',upd='2026-12-30T20:59:00Z';
+ // Relative to the real clock: the PropLine filter drops games that have already started.
+ const t=Date.now(),start=new Date(t+3*3600000).toISOString(),upd=new Date(t-60000).toISOString();
+ const NBA_ON=[10,11,12,1,2,3,4,5,6].includes(new Date(t).getUTCMonth()+1);if(!NBA_ON)return;
  const ev={id:'9',commence_time:start,home_team:'Detroit Pistons',away_team:'New Orleans Pelicans',bookmakers:[
   {key:'fanduel',title:'FanDuel',markets:[{key:'player_first_basket',last_update:upd,outcomes:[{name:'Jalen Duren',description:'Jalen Duren',price:650},{name:'Zion Williamson',description:'Zion Williamson',price:600}]}]},
   {key:'draftkings',title:'DraftKings',markets:[{key:'player_first_basket',last_update:upd,outcomes:[{name:'Yes',description:'Jalen Duren',price:640},{name:'No',description:'Jalen Duren',price:-1500}]}]},

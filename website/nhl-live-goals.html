@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NHL Live Goals · The Slip Lab</title>
+<meta name="description" content="Every NHL goal as it happens: the play, the score, the scorer’s season, and the chance The Slip Lab gave him before puck drop.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2348C7">
+<link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/assets/tsl/tsl.css">
+<script src="/assets/member-data.js"></script>
+<script type="module" src="/assets/tsl/shell.js"></script>
+<script type="module" src="/assets/account-client.js"></script>
+<script type="module" src="/assets/tsl/nhl-live-goals.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body data-page="nhl-live-goals">
+<a class="tsl-skip" href="#main">Skip to content</a>
+<div class="tsl-app">
+  <tsl-sidebar active="nhl"></tsl-sidebar>
+  <main id="main" class="tsl-app__main">
+    <section class="tsl-card tsl-row tsl-row--between">
+      <div>
+        <p class="tsl-meta"><a href="/nhl.html">NHL</a> · Live Goals · Only you can see this page</p>
+        <h1 class="tsl-h1">Live Goals <span class="tsl-live-dot" id="liveDot" hidden>LIVE</span></h1>
+      </div>
+      <div class="tsl-row">
+        <span class="tsl-badge" id="updatedBadge">Loading…</span>
+        <button class="tsl-btn" type="button" id="refresh">Refresh</button>
+      </div>
+    </section>
+
+    <div id="pageNotice" role="status" hidden></div>
+    <div class="tsl-skeleton" id="skeleton" aria-hidden="true"></div>
+
+    <div class="tsl-stack" id="content" hidden>
+      <section class="tsl-card tsl-stack" aria-label="Tonight's games">
+        <div class="tsl-ltd-games" role="group" aria-label="Choose a game" id="gameStrip"></div>
+        <div class="tsl-row">
+          <button class="tsl-pill" type="button" data-filter="all" aria-pressed="true">Every goal</button>
+          <button class="tsl-pill" type="button" data-filter="board" aria-pressed="false" id="boardFilter" hidden>On our board</button>
+          <p class="tsl-meta" id="feedMeta"></p>
+        </div>
+      </section>
+
+      <ol class="tsl-ltd-feed" id="feed" aria-live="polite"></ol>
+      <p class="tsl-fine">Goals come from the NHL’s live play-by-play and update every 45 seconds while games are on. Shootout goals don’t count. “On our board” shows goals by players in our top 10 goal chances of the night. Chances are the ones saved before puck drop. Tap “Image” to turn a card into a picture sized for an X post.</p>
+    </div>
+
+    <tsl-footer></tsl-footer>
+  </main>
+</div>
+<div class="tsl-ltd-focus" id="focus" hidden>
+  <div class="tsl-ltd-focus__stage" id="focusStage"></div>
+  <div class="tsl-row tsl-ltd-focus__bar">
+    <a class="tsl-btn tsl-btn--primary" id="focusDownload" href="#" download hidden>Download image</a>
+    <button class="tsl-btn" type="button" id="focusCopy">Copy post text</button>
+    <button class="tsl-btn" type="button" id="focusClose">Close</button>
+  </div>
+</div>
+</body>
+</html>
