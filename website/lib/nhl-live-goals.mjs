@@ -22,6 +22,22 @@ export function strength(code, scoredHome) {
 
 const SHOT = { 'wrist': 'wrister', 'snap': 'snap shot', 'slap': 'slap shot', 'backhand': 'backhand', 'tip-in': 'tip-in', 'deflected': 'deflection', 'wrap-around': 'wraparound', 'bat': 'batted in', 'poke': 'poke', 'between-legs': 'between the legs', 'cradle': 'lacrosse goal' };
 
+// The NHL feed has no wall-clock time on a goal, so estimate one to sort goals
+// across games. A 20-minute period takes about 37 real minutes; intermissions about 18.
+const PACE = 37 / 20, INTERMISSION = 18 * 60, PUCK_DROP = 8 * 60;
+const mmss = t => { const [m, s] = String(t || '0:0').split(':').map(Number); return (m || 0) * 60 + (s || 0); };
+export const gameSeconds = (period, timeInPeriod) => ((Number(period) || 1) - 1) * 1200 + mmss(timeInPeriod);
+const realSeconds = sec => sec * PACE + Math.floor(Math.max(0, sec - 1) / 1200) * INTERMISSION;
+export function goalClockTime(goalSec, game, pbp, nowMs) {
+  const live = game?.state === 'in' && pbp?.clock && pbp?.periodDescriptor?.number;
+  if (live) {   // count back from where the game is right now
+    const c = pbp.clock, n = pbp.periodDescriptor.number;
+    const cur = c.inIntermission ? n * 1200 : (n - 1) * 1200 + (1200 - (Number(c.secondsRemaining) || 0));
+    return nowMs - Math.max(0, realSeconds(cur) - realSeconds(goalSec)) * 1000;
+  }
+  return (Date.parse(game?.start) || 0) + (PUCK_DROP + realSeconds(goalSec)) * 1000;
+}
+
 // game: { gameId, start, away:{abbreviation,id}, home:{abbreviation,id} }; pbp: NHL gamecenter play-by-play.
 export function goalsFromPbp(pbp, game) {
   const roster = new Map((pbp?.rosterSpots || []).map(s => [String(s.playerId), `${s.firstName?.default || ''} ${s.lastName?.default || ''}`.trim()]));
@@ -37,7 +53,7 @@ export function goalsFromPbp(pbp, game) {
       team: home ? game.home.abbreviation : game.away.abbreviation, opponent: home ? game.away.abbreviation : game.home.abbreviation,
       scorer: { id, name: roster.get(id) || 'Unknown' }, goalInGame: inGame.get(id), seasonGoals: Number(d.scoringPlayerTotal) || null,
       play: `${kind ? `${kind[0].toUpperCase()}${kind.slice(1)} ` : ''}${kind ? shot : `${shot[0].toUpperCase()}${shot.slice(1)}`}`, strength: kind, assists,
-      period: p.periodDescriptor?.number || 1, when: `${periodText(p.periodDescriptor)}${p.timeInPeriod ? ` · ${p.timeInPeriod}` : ''}`,
+      period: p.periodDescriptor?.number || 1, gameSeconds: gameSeconds(p.periodDescriptor?.number, p.timeInPeriod), when: `${periodText(p.periodDescriptor)}${p.timeInPeriod ? ` · ${p.timeInPeriod}` : ''}`,
       score: { away: game.away.abbreviation, home: game.home.abbreviation, awayScore: Number(d.awayScore) || 0, homeScore: Number(d.homeScore) || 0 }
     };
   });
@@ -67,9 +83,13 @@ export function buildGoalFeed({ games = [], pbps = new Map(), snapshots = null, 
         board: idx ? { ...(b || { chance: null }), top: idx.topByGame.get(String(game.gameId)) || null } : null });
     }
   }
-  // Newest first: latest game start, then latest goal in the game.
-  const order = new Map(games.map(g => [String(g.gameId), Date.parse(g.start) || 0]));
-  goals.reverse().sort((a, b) => (order.get(b.gameId) || 0) - (order.get(a.gameId) || 0));
+  // Newest first across every game, by the estimated clock time of each goal.
+  const nowMs = Number(now) || Date.parse(now) || Date.now();
+  for (const g of goals) {
+    const game = games.find(x => String(x.gameId) === g.gameId);
+    g.at = goalClockTime(g.gameSeconds, game, pbps.get(g.gameId), nowMs);
+  }
+  goals.sort((a, b) => b.at - a.at || b.gameSeconds - a.gameSeconds);
   return { generatedAt: new Date(now).toISOString(), live: games.some(g => g.state === 'in'), members: Boolean(idx),
     games: games.map(g => ({ ...g, goals: goals.filter(x => x.gameId === String(g.gameId)).length })), goals };
 }

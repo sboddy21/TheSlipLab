@@ -90,3 +90,19 @@ test('live goals API: owner only; NHL read on the server; page wired like the ot
   assert.equal(page.tagText(g), 'GOAL · ON OUR BOARD');
   assert.equal(page.assistText(g), 'Unassisted');
 });
+
+test('goals sort newest first across games, by estimated clock time (Dec 30 2026)', async () => {
+  const { goalClockTime, gameSeconds } = await import('../website/lib/nhl-live-goals.mjs');
+  const now = Date.parse('2026-12-31T01:45:00Z');
+  // FLA at BUF started 7:00 ET and is live in the 2nd at 16:55 left... EDM at BOS started 7:30 and is in the 1st.
+  const buf = { gameId: 1, start: '2026-12-31T00:00:00Z', state: 'in' }, bos = { gameId: 2, start: '2026-12-31T00:30:00Z', state: 'in' };
+  const bufPbp = { periodDescriptor: { number: 2 }, clock: { secondsRemaining: 180, inIntermission: false } };
+  const bosPbp = { periodDescriptor: { number: 1 }, clock: { secondsRemaining: 600, inIntermission: false } };
+  const tkachuk = goalClockTime(gameSeconds(2, '16:55'), buf, bufPbp, now);   // two game-minutes ago
+  const brazeau = goalClockTime(gameSeconds(1, '08:59'), bos, bosPbp, now);   // about a game-minute before that game's clock
+  assert.ok(tkachuk > brazeau, 'the goal just scored in the earlier game is on top');
+  assert.ok(now - tkachuk < 5 * 60e3);
+  // Final games: start + puck drop + periods and intermissions.
+  const fin = goalClockTime(gameSeconds(3, '10:00'), { start: '2026-12-30T00:00:00Z', state: 'post' }, null, now);
+  assert.equal(new Date(fin).toISOString(), '2026-12-30T02:16:30.000Z');
+});
