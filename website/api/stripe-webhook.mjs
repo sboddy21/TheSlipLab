@@ -1,4 +1,5 @@
 import { rewardReferral } from "../lib/referrals.mjs";
+import { sendMemberWelcome } from "../lib/member-welcome-email.mjs";
 import crypto from "node:crypto";
 
 export const config = {
@@ -156,6 +157,8 @@ async function handleCheckoutCompleted(session) {
   };
   await upsertSubscription(row);
   await markReferralConversion(row.user_id, row.status);
+  // One-time member welcome (Dec 31 2026). Never throws.
+  await sendMemberWelcome({ userId: row.user_id, email: session.customer_details?.email || session.customer_email, plan: row.plan, status: row.status, config: supabaseConfig() });
 }
 
 async function handleSubscriptionEvent(subscription) {

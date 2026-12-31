@@ -59,20 +59,35 @@ function render(data) {
   $('recordList').replaceChildren(...data.record.flatMap(r => [el('dt', { text: r.sport }), el('dd', { text: `${r.value} ${r.label}` })]));
 }
 
+// The top-of-page email prompt (Dec 31 2026: nobody had ticked the signup box
+// or the sidebar one). Shown to accounts under a week old that haven't opted in.
+// One button; the person chooses, nothing is on by default.
+export function showEmailPrompt({ preferences, user, now = Date.now(), welcome = false }) {
+  if (optedIn(preferences, user)) return false;
+  const created = Date.parse(user?.created_at || '');
+  return welcome || (Number.isFinite(created) && now - created <= 7 * 86400000);
+}
+
 async function wireEmail(session) {
   const box = $('emailOptIn'), message = $('emailMessage');
+  const prompt = $('emailPrompt'), promptButton = $('emailPromptButton'), promptMessage = $('emailPromptMessage');
   let prefs = {};
   try { prefs = await account().getPreferences(); } catch { /* shown as off */ }
   box.checked = optedIn(prefs, session.user);
+  prompt.hidden = !showEmailPrompt({ preferences: prefs, user: session.user, welcome: new URLSearchParams(location.search).has('welcome') });
+  const save = async on => {
+    prefs = await account().savePreferences({
+      notifyLineups: prefs.notify_lineups ?? true, notifyScratches: prefs.notify_scratches ?? true,
+      notifyModelMoves: prefs.notify_model_moves ?? true, notifyResults: prefs.notify_results ?? true,
+      emailFrequency: on ? 'daily' : 'off', communicationConsent: on
+    });
+    if (on) requestWelcome();
+  };
   box.addEventListener('change', async () => {
     box.disabled = true;
     try {
-      prefs = await account().savePreferences({
-        notifyLineups: prefs.notify_lineups ?? true, notifyScratches: prefs.notify_scratches ?? true,
-        notifyModelMoves: prefs.notify_model_moves ?? true, notifyResults: prefs.notify_results ?? true,
-        emailFrequency: box.checked ? 'daily' : 'off', communicationConsent: box.checked
-      });
-      if (box.checked) requestWelcome();
+      await save(box.checked);
+      if (box.checked) prompt.hidden = true;
       message.textContent = box.checked ? "You're in. The free picks arrive every afternoon." : 'Done. No more free-picks emails.';
       message.className = 'tsl-msg tsl-msg--good tsl-mt-1';
     } catch {
@@ -80,6 +95,20 @@ async function wireEmail(session) {
       message.textContent = "That didn't save. Please try again.";
       message.className = 'tsl-msg tsl-msg--error tsl-mt-1';
     } finally { box.disabled = false; }
+  });
+  promptButton.addEventListener('click', async () => {
+    promptButton.disabled = true;
+    try {
+      await save(true);
+      box.checked = true;
+      promptButton.hidden = true;
+      promptMessage.textContent = "You're in. The free picks arrive every afternoon. Turn it off anytime in the email card.";
+      promptMessage.className = 'tsl-msg tsl-msg--good tsl-mt-1';
+    } catch {
+      promptMessage.textContent = "That didn't save. Please try again.";
+      promptMessage.className = 'tsl-msg tsl-msg--error tsl-mt-1';
+      promptButton.disabled = false;
+    }
   });
 }
 
