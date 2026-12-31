@@ -157,9 +157,9 @@ test('runner: extras go to X and Discord, soonest window first, and leave room f
   assert.equal(choosePost({ ledger: { posts: [] }, data, now, channel: 'Discord' }).id, `nba-defense:${DATE}`, 'Discord gets them too');
   const dNext = choosePost({ ledger: { posts: [{ ...post, postedAt: new Date(now).toISOString() }] }, data, now, channel: 'Discord' });
   assert.equal(dNext.id, `nba-last10:${DATE}`, 'Discord still gets the Last 10 sheet');
-  assert.equal(DAILY_LIMIT, 16);
+  assert.equal(DAILY_LIMIT, 12);
   const busy = { posts: Array.from({ length: EXTRA_LIMIT }, (_, i) => ({ id: `x${i}`, postedAt: new Date(now).toISOString() })) };
-  assert.equal(choosePost({ ledger: busy, data, now }), null, 'extras stop at 13 a day');
+  assert.equal(choosePost({ ledger: busy, data, now }), null, 'extras stop at 9 a day');
 });
 
 test('box scores: positions grouped G/F/C, defenses ranked 1st = allows the most per 48', () => {
@@ -247,4 +247,15 @@ test('Discord: up to 3 posts a run, every image attached', async () => {
   await sendDiscord(defense, [Buffer.from('1'), Buffer.from('2')], { DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/abc' }, async (u, init) => { form = init.body; return { ok: true, json: async () => ({ id: 'm' }) }; });
   assert.ok(form.get('files[0]') && form.get('files[1]'));
   assert.equal(JSON.parse(form.get('payload_json')).attachments.length, 2);
+});
+
+test('X trim (Dec 31 2026): low-reach posts are Discord only; one lotto ticket a day on X', () => {
+  const board = { sport: 'NHL', date: DATE, generatedAt: '2026-12-20T20:00:00Z', games: [{ gameId: 1, state: 'FUT', startTimeUTC: '2026-12-21T00:00:00Z' }],
+    players: Array.from({ length: 20 }, (_, i) => ({ playerName: `Skater ${i}`, team: 'MIN', opponent: 'WPG', gameId: 1, goalProbability: 30 + i })) };
+  const now = at('2026-12-20T21:00:00Z');
+  const ids = channel => { const out = []; let ledger = { posts: [] };
+    for (let i = 0; i < 20; i++) { const p = choosePost({ ledger, data: { nhlBoard: board }, now, channel }); if (!p) break; out.push(p.id); ledger = { posts: [...ledger.posts, { ...p, postedAt: new Date(now).toISOString() }] }; }
+    return out; };
+  assert.ok(!ids('X').some(id => id.startsWith('nhl-top')), 'NHL top 15 image: not on X');
+  assert.ok(ids('Discord').some(id => id.startsWith('nhl-top')), 'still on Discord');
 });

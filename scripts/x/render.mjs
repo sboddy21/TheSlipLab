@@ -226,7 +226,8 @@ export function sheetSvg(image) {
     }
     y += 16;
   }
-  const H = Math.max(1080, y + 10 + footerH(image.footer));
+  // minHeight: a shorter card for one-row posts (live first baskets, Dec 31 2026).
+  const H = Math.max(image.minHeight || 1080, y + 10 + footerH(image.footer));
   return frame(H, parts.join('') + footer(H, image.footer));
 }
 

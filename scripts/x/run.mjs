@@ -4,7 +4,9 @@
 //      "receipts" post a day covering them all; on Discord one post each,
 //      quoting the original so people can see the pick came first;
 //   2. otherwise a pregame post when a slate starts in 20–100 minutes;
-//   3. otherwise the Monday scoreboard (12:00–15:00 ET).
+//   3. otherwise the Monday scoreboard (12:00–15:00 ET, Discord only since Dec 31 2026).
+// Before all of that, a live first basket from a game that tipped off in the
+// last 45 minutes (scripts/x/live.mjs), outside the daily limit.
 // data/x/ledger.json records every post. A post id is never sent twice.
 // X_DRY_RUN=1 writes the text and image to tmp/x/ and posts nothing.
 import fs from 'node:fs/promises';
@@ -12,12 +14,14 @@ import { fileURLToPath } from 'node:url';
 import * as P from './posts.mjs';
 import * as S from './sheets.mjs';
 import { altText, renderImages } from './render.mjs';
+import { LIVE_LIMIT, liveFirstBasketPosts, loadLiveFirstBaskets, weeklyTool } from './live.mjs';
 
-// X: 16 a day (owner, Dec 26 2026). The sheets, tickets and other extras stop
-// at 13 so the pregame picks posts always have room. Discord has no X-style
+// X: 12 a day (owner, Dec 31 2026: "cut down on posts that don't really matter";
+// was 16). The sheets, tickets and other extras stop at 9 so the pregame picks
+// posts always have room. Discord has no X-style
 // cost, so it gets everything X gets plus the standout plays, up to 30 a day
 // and 3 a run (owner: "post more in Discord, even single plays").
-export const DAILY_LIMIT = 16, EXTRA_LIMIT = 13;
+export const DAILY_LIMIT = 12, EXTRA_LIMIT = 9;
 export const LIMITS = { X: { daily: DAILY_LIMIT, extras: EXTRA_LIMIT, perRun: 1 }, Discord: { daily: 30, extras: 30, perRun: 3 } };
 const RECAP_DAYS = 3;
 export const RECEIPTS_FROM = 10.5 * 60;
@@ -30,7 +34,13 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
   const limit = LIMITS[channel] || LIMITS.X;
   const posted = new Set(ledger.posts.flatMap(p => [p.id, ...(p.covers || [])]));
   const today = P.easternDate(now);
-  const postedToday = ledger.posts.filter(p => P.easternDate(Date.parse(p.postedAt)) === today).length;
+  const todays = ledger.posts.filter(p => P.easternDate(Date.parse(p.postedAt)) === today);
+  // Live first baskets go out right away and don't count against the daily
+  // limit: they're only worth anything in the first minutes (Dec 31 2026).
+  const liveToday = todays.filter(p => p.kind === 'live').length;
+  const live = liveToday < (channel === 'X' ? LIVE_LIMIT : 30) ? liveFirstBasketPosts(data.nbaLive, now).find(p => !posted.has(p.id)) : null;
+  if (live) return live;
+  const postedToday = todays.length - liveToday;
   if (postedToday >= limit.daily) return null;
   const fresh = post => (post && !posted.has(post.id) ? P.datedRecap(post, now) : null);
   const { minutes } = P.easternParts(now);
@@ -67,18 +77,28 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
     const receipts = minutes >= RECEIPTS_FROM ? P.dailyReceipts(recaps, now) : null;
     if (receipts && !posted.has(receipts.id)) candidates.push(receipts);
   } else candidates.push(...recaps);
-  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now),
+  // Discord only since Dec 31 2026 (X export, Dec 25-31): the college hoops
+  // picks (about 110 views), the Monday scoreboard (59) and the "who gets the
+  // points" roundup (about 105; the single-player "X is OUT" post does better).
+  const xToo = channel === 'X' ? [] : [P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)];
+  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), ...xToo,
     // First basket was the best X post type (Dec 2026), so it no longer waits behind the extras cap.
-    S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now)].filter(fresh));
+    S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now),
+    // Fridays: a betting-math card worth saving (Dec 31 2026).
+    weeklyTool(ledger, now)].filter(fresh));
   if (postedToday < limit.extras) {
     // Last 10 sheets and Board Bites: Discord only (about 40 views each on X, Dec 2026).
     const discordOnly = channel === 'Discord' ? [S.nbaLastTen(data.nbaCards, data.nbaPage, now), S.nbaBoardBites(data.nbaCards, data.nbaPage, data.nbaLines, now)] : [];
     const extras = [S.nbaDefenseSheet(data.nbaCards, data.nbaPage, now), ...discordOnly, S.nbaCheatSheet(data.nbaCards, data.nbaPage, data.nbaLines, now),
       S.nbaSits(data.nbaCards, data.nbaPage, now), ...S.nbaParlays(data.nbaCards, data.nbaPage, data.nbaLines, ledger, now),
-      S.nhlTopGoals(data.nhlBoard, now),
+      // X keeps NFL's vulnerable-defense post (587 views) and drops the NBA/NHL ones
+      // (33-124) and the NHL top-15 image, which repeats the goal-chances post (42-86).
+      ...(channel === 'X' ? [] : [S.nhlTopGoals(data.nhlBoard, now)]),
       S.nbaPlayerCards(data.nbaCards, data.nbaPage, data.nbaLines, now, data.nbaHeat), S.nhlPlayerCards(data.nhlCards, now, data.nhlHeat),
-      ...['NBA', 'NHL', 'NFL'].map(sport => S.vulnerablePost(sport, { NBA: data.nbaCards, NHL: data.nhlCards, NFL: data.nflCards }[sport], now)),
-      ...(channel === 'Discord' ? S.standouts({ cards: data.nbaCards, page: data.nbaPage, lines: data.nbaLines, board: data.nhlBoard, ledger, now }) : [])].filter(fresh);
+      ...(channel === 'X' ? ['NFL'] : ['NBA', 'NHL', 'NFL']).map(sport => S.vulnerablePost(sport, { NBA: data.nbaCards, NHL: data.nhlCards, NFL: data.nflCards }[sport], now)),
+      ...(channel === 'Discord' ? S.standouts({ cards: data.nbaCards, page: data.nbaPage, lines: data.nbaLines, board: data.nhlBoard, ledger, now }) : [])].filter(fresh)
+      // X: one lotto ticket a day, not two.
+      .filter(post => channel !== 'X' || post.kind !== 'parlay' || !ledger.posts.some(p => p.kind === 'parlay' && P.easternDate(Date.parse(p.postedAt)) === today));
     // The one closing soonest goes first, so every window gets its turn.
     candidates.push(...extras.sort((a, b) => a.closesAt - b.closesAt));
   }
@@ -114,7 +134,8 @@ export async function loadData(ledger = { posts: [] }, now = Date.now()) {
     nbaPage: await readJson('website/data/nba_page.json'), nbaLines: await readJson('website/data/nba_market_lines.json'), nbaFirstBasket: await readJson('website/data/nba_first_basket.json'), nbaCards: await readJson('website/data/nba_cards.json'), nbaHeat: await readJson('website/data/nba_heat.json'), nbaHistory: await readJson('website/data/nba_projection_history.json'),
     nhlBoard: await readJson('website/data/nhl_board.json'), nhlResults: await readJson('website/data/nhl_results.json'), nhlCards: await readJson('website/data/nhl_cards.json'), nhlHeat: await readJson('website/data/nhl_heat.json'), nflCards: await readJson('website/data/nfl_cards.json'),
     nflTd: await readJson('website/data/nfl_td_decision_center.json'), nflHistory: await readJson('data/nfl/current_usage_games.json'),
-    track: await readJson('website/data/track_record.json')
+    track: await readJson('website/data/track_record.json'),
+    nbaLive: await loadLiveFirstBaskets(now, { sheet: await readJson('website/data/nba_first_basket.json') })
   };
 }
 
