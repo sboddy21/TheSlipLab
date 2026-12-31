@@ -10,6 +10,7 @@ import { easternDate, easternParts, inPregameWindow, shortDate, xLength } from '
 import { posGroup } from '../nba/shot_zones.mjs';
 import { half } from '../../website/lib/player-number.mjs';
 import { NBA_POSTING } from '../../website/lib/nba-prop-chance.mjs';
+import { TILES, ordinal as nth } from '../../website/lib/nhl-heat.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const f1 = v => Number(v).toFixed(1);
@@ -548,7 +549,25 @@ export function nbaPlayerCards(cards, page, lines, now) {
 }
 
 // NHL: tonight's most likely goal scorers (nhl_cards), with the matchup.
-export function nhlPlayerCards(cards, now) {
+// The shot-map card (Dec 30 2026) when tonight's maps are built (nhl_heat.json),
+// else the older trading card.
+const NHL_POS = { C: 'Center', L: 'Left wing', R: 'Right wing', D: 'Defense' };
+const ZONE_WORD = { crease: 'net-front', slot: 'slot', wide: 'sharp-angle', point: 'point' };
+export function nhlHeatImage(p, heat, rank, pool) {
+  const h = heat?.players?.[p.id];
+  if (!h) return null;
+  const top = Object.entries(p.zones || {}).filter(([, z]) => z?.rank && z.share >= 25).sort((a, b) => b[1].share - a[1].share)[0];
+  const note = top ? (() => { const [k, z] = top, soft = z.rank <= z.of / 2;
+    return `Tonight vs ${p.opponent}: ${p.opponent} allows a goal on ${f1(z.pct)}% of ${ZONE_WORD[k]} shots, ${nth(soft ? z.rank : z.of - z.rank + 1)} ${soft ? 'most' : 'fewest'} in the league. ${Math.round(z.share)}% of his shots come from there.`; })() : null;
+  return { kind: 'heat', sport: 'NHL', team: p.team, name: p.name, meta: `${NHL_POS[p.position] || p.position || 'Skater'} · ${p.team} · this season`,
+    game: `Tonight: ${matchupText(p.team, p.opponent, p.home, p.start)}`, chance: p.stats.goals.chance, rankText: `No. ${rank} on tonight's board`,
+    last10: (p.stats.goals.last10 || []).map(x => x.v), heat: h.heat, goals: h.goals, shots: h.shots,
+    tiles: TILES.map(([k, label, fmt]) => ({ label, value: fmt(h.values[k]), pct: h.pct[k] })),
+    season: [['GP', h.season.gp], ['GOALS', h.season.g], ['ASSISTS', h.season.a], ['SHOTS', h.season.sog]], note,
+    fine: `Percentiles among ${pool} skaters with 15+ games. Goal chance: our calibrated model, saved before puck drop.` };
+}
+
+export function nhlPlayerCards(cards, now, heat = null) {
   if (cards?.sport !== 'NHL' || cards.date !== easternDate(now) || !(now - Date.parse(cards.generatedAt) <= 4 * HOUR)) return null;
   const seen = new Set();
   const picks = (cards.players || []).filter(p => p.start && Date.parse(p.start) > now && Number(p.stats?.goals?.chance) >= 25 && (p.stats.goals.last10 || []).length >= 5)
@@ -556,7 +575,11 @@ export function nhlPlayerCards(cards, now) {
   if (picks.length < 2) return null;
   const first = Math.min(...picks.map(p => Date.parse(p.start)));
   if (!inPregameWindow(first, now, PLAYERS_OPEN, PLAYERS_CLOSE)) return null;
+  const ranked = [...(cards.players || [])].filter(p => p.stats?.goals?.chance != null).sort((a, b) => b.stats.goals.chance - a.stats.goals.chance).map(p => p.id);
+  const maps = heat?.date === cards.date ? heat : null;
   const image = picks.map(p => {
+    const card = maps && nhlHeatImage(p, maps, ranked.indexOf(p.id) + 1, maps.pool);
+    if (card) return card;
     const g = p.stats.goals, games = g.seasonOver?.games || 0, goals = Math.round((g.avg?.season || 0) * games);
     const d = cards.teamDefense?.[p.opponent] || {};
     return { kind: 'player', sport: 'NHL', team: p.team, name: p.name, subtitle: `NHL · ${shortDate(cards.date)}`,

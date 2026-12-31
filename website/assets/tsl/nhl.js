@@ -6,6 +6,7 @@ import { half } from '../../lib/player-number.mjs';
 import { renderVulnerable } from './vulnerable.js';
 import { $, el, timeET, getJson, setNotice, paintHeader, loadProblem } from './board.js';
 import { svg, tile, section, lastTenChart, caseBox, zoneLegend, cardFrame, ordinal as nth } from './scout.js';
+import { decodeHeat, heatPixels, rinkOverlay, rinkHeight, tileColor, TILES, ordinal as pctOrdinal } from '../../lib/nhl-heat.mjs';
 
 export const BOARD_MAX_AGE_MS = 75 * 60_000; // hourly refresh, plus scheduling delay
 export const MIN_GAMES = 5;                   // too little to go on below this
@@ -96,7 +97,7 @@ const COLUMNS = {
 };
 const POS = { C: 'C', L: 'LW', R: 'RW', D: 'D' };
 
-const state = { board: null, report: null, record: null, view: 'goals', gameId: 'all', query: '', showAll: false, loading: false, cards: null, cardStat: 'goals', cardId: null };
+const state = { board: null, report: null, record: null, view: 'goals', gameId: 'all', query: '', showAll: false, loading: false, cards: null, heat: null, cardStat: 'goals', cardId: null };
 
 function playerTable(rows) {
   const columns = COLUMNS[state.view];
@@ -205,6 +206,31 @@ function rinkChart(card) {
   ]);
 }
 
+// Infrared shot map (Dec 30 2026): his shot density against the league's, the
+// same picture as the X post. nhl_heat.json covers skaters with 40+ shots.
+export function heatMap(h, name) {
+  const W = 440, H = Math.round(rinkHeight(W)), wrap = el('div', { class: 'tsl-heat', role: 'img', 'aria-label': `Shot map for ${name}: where he shoots compared with the league average, with his ${h.goals.length} goals marked.` });
+  wrap.style.aspectRatio = `${W} / ${H}`;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'tsl-heat__canvas'; canvas.width = W * 2; canvas.height = H * 2;
+  const ctx = canvas.getContext('2d'), ov = rinkOverlay(W, H, h.goals || []);
+  // Pixels drawn off-screen, then copied in through the rink's outline (it scales with the canvas).
+  const off = document.createElement('canvas'); off.width = W * 2; off.height = H * 2;
+  off.getContext('2d').putImageData(new ImageData(heatPixels(decodeHeat(h.heat), W * 2, H * 2), W * 2, H * 2), 0, 0);
+  ctx.scale(2, 2); ctx.clip(new Path2D(ov.clip)); ctx.drawImage(off, 0, 0, W, H);
+  const marks = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  marks.setAttribute('class', 'tsl-heat__marks'); marks.setAttribute('viewBox', `0 0 ${W} ${H}`); marks.innerHTML = ov.svg;
+  wrap.append(canvas, marks);
+  return wrap;
+}
+export function pctTiles(h) {
+  return el('div', { class: 'tsl-pct' }, TILES.map(([k, label, fmt]) => {
+    const node = el('div', { class: 'tsl-pct__tile' }, [el('div', { class: 'tsl-pct__label', text: label }), el('div', { class: 'tsl-pct__rank', text: pctOrdinal(h.pct[k]) }), el('div', { class: 'tsl-pct__value', text: fmt(h.values[k]) })]);
+    node.style.setProperty('--tile', tileColor(h.pct[k]));
+    return node;
+  }));
+}
+
 function openCard(playerId, stat = state.cardStat) {
   const board = state.board, p = (board?.players || []).find(x => String(x.playerId) === String(playerId));
   if (!p) return;
@@ -213,6 +239,7 @@ function openCard(playerId, stat = state.cardStat) {
   const home = game?.home.abbreviation === p.team;
   const card = state.cards?.players?.find(x => x.id === String(playerId)), c = card?.stats?.[stat];
   const labels = cardLabels(stat, c?.mark ?? 0.5);
+  const heat = state.heat?.date === board.date ? state.heat.players?.[String(playerId)] : null;
   const body = !state.cards ? [el('p', { class: 'tsl-meta', text: 'Loading the scouting report…' })] : !c ? [el('p', { class: 'tsl-meta', text: 'No scouting report for this skater yet.' })] : [
     section('This game', el('div', { class: 'tsl-tiles' }, cardTiles(stat, c).map(([k, v]) => tile(k, v))),
       card.toi?.season != null ? el('p', { class: 'tsl-meta', text: `Ice time: ${card.toi.last5?.toFixed(1)} minutes a game over his last 5, ${card.toi.season.toFixed(1)} on the season.` }) : null),
@@ -220,7 +247,12 @@ function openCard(playerId, stat = state.cardStat) {
       el('p', { class: 'tsl-text', text: `${labels.hit} in ${c.last10Over} of his last ${c.last10.length}.${c.seasonOver ? ` ${c.seasonOver.over} of ${c.seasonOver.games} this season.` : ''}` }),
       lastTenChart(c.last10, c.mark, p.playerName),
       stat === 'shots' ? el('p', { class: 'tsl-fine', text: `The dashed line is ${c.mark} shots, the half-number closest to our projection. There's no sportsbook line on the board for NHL shots.` }) : null) : null,
-    card.zones && stat !== 'points' ? section('Where he shoots from',
+    heat && stat !== 'points' ? section('Where he shoots from',
+      el('p', { class: 'tsl-text', text: `His ${heat.shots} unblocked shots this season against the average skater's. Red is where he shoots more often, blue less. Gold dots are his ${heat.goals.length} goals.` }),
+      heatMap(heat, p.playerName),
+      el('div', { class: 'tsl-heat__key' }, [el('span', { text: 'Less often' }), el('span', { class: 'tsl-heat__bar' }), el('span', { text: 'More often' })])) : null,
+    heat ? section('Among NHL skaters', pctTiles(heat), el('p', { class: 'tsl-fine', text: `Percentiles among ${state.heat.pool} skaters with 15+ games and 12+ minutes a game.` })) : null,
+    card.zones && stat !== 'points' ? section(heat ? `Tonight's matchup by area` : 'Where he shoots from',
       el('p', { class: 'tsl-text', text: `Share of his unblocked shots from each area this season. Color and rank show how often ${p.opponent} gives up a goal on shots from there: 1st allows the most.` }),
       rinkChart({ ...card, name: p.playerName }), zoneLegend(),
       el('p', { class: 'tsl-fine', text: `From ${card.zoneShots} shots this season, placed by the NHL's shot locations.` })) : null,
@@ -236,7 +268,8 @@ function openCard(playerId, stat = state.cardStat) {
 }
 
 async function loadCards() {
-  try { state.cards = await getJson('nhl_cards.json'); } catch { state.cards = { players: [] }; }
+  const [cards, heat] = await Promise.all([getJson('nhl_cards.json').catch(() => ({ players: [] })), getJson('nhl_heat.json').catch(() => null)]);
+  state.cards = cards; state.heat = heat;
 }
 
 const empty = (title, text) => el('div', { class: 'tsl-card tsl-empty' }, [el('h3', { class: 'tsl-h3', text: title }), el('p', { class: 'tsl-meta', text })]);

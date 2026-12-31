@@ -20,6 +20,7 @@ if (!process.env.FONTCONFIG_FILE) {
   fs.writeFileSync(path.join(dir, 'fonts.conf'), `<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><dir>${FONT_DIR}</dir><dir>/usr/share/fonts</dir><dir>/usr/local/share/fonts</dir><cachedir>${dir}/cache</cachedir></fontconfig>`);
   process.env.FONTCONFIG_FILE = path.join(dir, 'fonts.conf');
 }
+import { decodeHeat, heatPixels, rinkOverlay, rinkHeight, tileColor, ordinal } from '../../website/lib/nhl-heat.mjs';
 const sharp = (await import('sharp')).default;
 
 const W = 1080, P = 64;
@@ -332,12 +333,89 @@ export function playerSvg(image) {
 ${parts.join('')}</svg>`;
 }
 
+// ---------------------------------------------------------------- NHL shot-map card
+
+// Statpede-style card (owner's pick, Dec 30 2026), 1600×900: goal chance in a
+// big green box, an infrared shot map built from every shot's spot (red = he
+// shoots there more than the average skater), percentile tiles. The map's
+// pixels come in as a PNG (heatImage) because SVG can't draw them itself.
+export const HW = 1600, HH = 900;
+export const HEAT_W = 520, HEAT_H = Math.round(rinkHeight(HEAT_W));
+export function heatCardSvg(image, heatPng) {
+  const c = teamColor('NHL', image.team) || { fill: '#2A1F4A', ink: '#FFFFFF' };
+  const stops = HOLO.map((h, i) => `<stop offset="${i / (HOLO.length - 1)}" stop-color="${h}"/>`).join('');
+  const { first, last } = splitName(image.name);
+  const parts = [], L = 70, MX = 560, RX = 1130;
+  // left: chip, name, game, goal chance, last 10
+  const chipW = wTitle(image.team, 34) + 40;
+  parts.push(`<rect x="${L}" y="58" width="${chipW}" height="52" rx="10" fill="${c.fill}" stroke="#FFFFFF" stroke-opacity=".35" stroke-width="2"/>`,
+    t(L + chipW / 2, 97, image.team, { size: 34, font: TITLE, weight: 400, fill: c.ink, anchor: 'middle', spacing: 2 }));
+  const fs1 = fitSize(up(first), 92, 440, 52), fs2 = fitSize(up(last), 104, 440, 56);
+  parts.push(first ? t(L, 200, up(first), { size: fs1, font: TITLE, weight: 400, spacing: 1 }) : '', t(L, 200 + fs2 * 0.92, up(last), { size: fs2, font: TITLE, weight: 400, spacing: 1 }),
+    t(L, 345, fitW(image.meta, 26, 440), { size: 26, weight: 600, fill: '#C9D0DF' }),
+    t(L, 382, fitW(up(image.game), 24, 440), { size: 24, weight: 700, fill: '#FFE29A', spacing: 0.5 }));
+  parts.push(`<rect x="${L}" y="418" width="300" height="250" rx="18" fill="#1F6B2E" stroke="#3FAF56" stroke-width="3"/>`,
+    t(L + 150, 462, 'GOAL CHANCE TONIGHT', { size: 22, weight: 700, fill: '#CFEBD3', anchor: 'middle', spacing: 3 }),
+    t(L + 150, 608, `${image.chance}%`, { size: 150, font: TITLE, weight: 400, anchor: 'middle' }),
+    t(L + 150, 646, fitW(image.rankText || '', 20, 270), { size: 20, weight: 600, fill: '#CFEBD3', anchor: 'middle' }));
+  parts.push(t(L, 718, 'LAST 10 GAMES · GOALS', { size: 18, weight: 700, fill: '#A9B3C9', spacing: 3 }));
+  (image.last10 || []).slice(-10).forEach((v, i) => {
+    const x = L + i * 39;
+    parts.push(`<rect x="${x}" y="732" width="30" height="30" rx="7" fill="${v ? '#FFE29A' : '#FFFFFF'}" fill-opacity="${v ? 1 : 0.08}"/>`,
+      t(x + 15, 754, v ? String(v) : '–', { size: 18, weight: 800, fill: v ? '#1A1F2E' : '#5E6780', anchor: 'middle' }));
+  });
+  // middle: the map
+  const ov = rinkOverlay(HEAT_W, HEAT_H, image.goals || []);
+  parts.push(t(MX + HEAT_W / 2, 92, 'WHERE HE SHOOTS FROM', { size: 32, weight: 800, anchor: 'middle', spacing: 1 }),
+    t(MX + HEAT_W / 2, 122, `${image.shots} unblocked shots vs. the league average · gold dots = his goals`, { size: 19, weight: 600, fill: '#8FB4E0', anchor: 'middle' }),
+    `<clipPath id="rinkClip"><path transform="translate(${MX} 140)" d="${ov.clip}"/></clipPath>`,
+    `<image x="${MX}" y="140" width="${HEAT_W}" height="${HEAT_H}" preserveAspectRatio="none" clip-path="url(#rinkClip)" href="data:image/png;base64,${heatPng}"/>`,
+    `<g transform="translate(${MX} 140)">${ov.svg}</g>`,
+    t(MX + 120, 650, 'Less often', { size: 16, weight: 600, fill: '#A9B3C9', anchor: 'end' }),
+    `<linearGradient id="ir" x1="0" x2="1"><stop offset="0" stop-color="#2152A0"/><stop offset=".33" stop-color="#A0C8E8"/><stop offset=".5" stop-color="#F2F2F4"/><stop offset=".67" stop-color="#F2AA8C"/><stop offset="1" stop-color="#800824"/></linearGradient>`,
+    `<rect x="${MX + 130}" y="638" width="260" height="14" rx="7" fill="url(#ir)"/>`, t(MX + 400, 650, 'More often', { size: 16, weight: 600, fill: '#A9B3C9' }));
+  // right: percentile tiles, season, tonight's matchup
+  parts.push(t(RX, 92, 'PERCENTILES · NHL SKATERS', { size: 32, weight: 800, spacing: 1 }));
+  (image.tiles || []).slice(0, 6).forEach((tl, i) => {
+    const x = RX + (i % 2) * 212, y = 110 + Math.floor(i / 2) * 132;
+    parts.push(`<rect x="${x}" y="${y}" width="198" height="118" rx="14" fill="${tileColor(tl.pct)}" stroke="#FFFFFF" stroke-opacity=".08"/>`,
+      t(x + 18, y + 30, up(tl.label), { size: 17, weight: 700, fill: '#DCE7D8', spacing: 1 }),
+      t(x + 18, y + 80, ordinal(tl.pct).toUpperCase(), { size: 50, font: TITLE, weight: 400 }),
+      t(x + 18, y + 106, tl.value, { size: 18, weight: 600, fill: '#E6EAF3' }));
+  });
+  (image.season || []).slice(0, 4).forEach(([k, n], i) => {
+    const x = RX + i * 106;
+    parts.push(`<rect x="${x}" y="510" width="96" height="78" rx="12" fill="#FFFFFF" fill-opacity=".05" stroke="#FFFFFF" stroke-opacity=".08"/>`,
+      t(x + 12, 534, k, { size: 15, weight: 700, fill: '#A9B3C9', spacing: 1.5 }), t(x + 12, 576, String(n), { size: 42, font: TITLE, weight: 400 }));
+  });
+  if (image.note) {
+    const lines = wrapW(image.note, 19, 380, 4);
+    parts.push(`<rect x="${RX}" y="604" width="410" height="${28 + lines.length * 25}" rx="12" fill="#FFB81C" fill-opacity=".10" stroke="#FFB81C" stroke-opacity=".35"/>`,
+      ...lines.map((ln, i) => t(RX + 16, 632 + i * 25, ln, { size: 19, weight: 600, fill: '#F1E3C0' })));
+  }
+  // footer
+  parts.push(t(L, 862, 'THE SLIP LAB', { size: 26, weight: 800, spacing: 5 }),
+    t(MX + HEAT_W / 2, 860, fitW(image.fine || '', 15, 700), { size: 15, weight: 500, fill: '#7D879E', anchor: 'middle' }),
+    t(HW - 60, 862, 'THESLIPLAB.COM', { size: 24, weight: 800, fill: '#A9B3C9', anchor: 'end', spacing: 5 }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${HW}" height="${HH}" viewBox="0 0 ${HW} ${HH}">
+<defs><linearGradient id="holoV" x1="0" y1="0" x2="0" y2="1">${stops}</linearGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#121827"/><stop offset="1" stop-color="#0B0F1A"/></linearGradient>
+<radialGradient id="glow" cx="0" cy="0" r="0.75"><stop offset="0" stop-color="${c.fill}" stop-opacity=".55"/><stop offset="1" stop-color="${c.fill}" stop-opacity="0"/></radialGradient></defs>
+<rect width="${HW}" height="${HH}" fill="url(#bg)"/><rect width="${HW}" height="${HH}" fill="url(#glow)"/><rect width="14" height="${HH}" fill="url(#holoV)"/>
+${parts.join('')}</svg>`;
+}
+async function heatPng(heat) {
+  const px = heatPixels(decodeHeat(heat), HEAT_W * 2, HEAT_H * 2);
+  return (await sharp(Buffer.from(px.buffer), { raw: { width: HEAT_W * 2, height: HEAT_H * 2, channels: 4 } }).png().toBuffer()).toString('base64');
+}
+
 // ---------------------------------------------------------------- entry points
 
 // Words for the image's alt text (screen readers).
 export function altText(image) {
   if (image.kind === 'sheet') return `${image.title}. ${(image.sections || []).map(s => [s.heading, s.sub, ...(s.lines || []).map(l => `${l.text}${l.right ? ` ${l.right}` : ''}`)].filter(Boolean).join('. ')).join('. ')}`;
   if (image.kind === 'ticket') return `${image.title}. ${image.legs.map(l => `${l.name} ${l.pick} ${l.price}`).join('. ')}. ${image.book} ${image.odds}.`;
+  if (image.kind === 'heat') return `${image.name}, ${image.team}. ${image.chance}% chance to score tonight. Shot map: where he shoots compared with the league average. ${(image.tiles || []).map(t => `${t.label}: ${t.value}, ${ordinal(t.pct)} percentile`).join('. ')}. ${image.note || ''}`;
   if (image.kind === 'player') return `${image.name}, ${image.team}. ${image.pick}. ${image.say} ${(image.numbers || []).map(([v, l]) => `${l}: ${v}`).join('. ')}. Last 10 games: ${(image.last10 || []).map(g => g.v).join(', ')} against a line of ${image.line}. ${(image.rows || []).map(r => [r.label, r.book, r.price].filter(Boolean).join(' ')).join('. ')}`;
   return `${image.title}. ${(image.rows || []).map(r => `${r.name}: ${(r.values || []).join(', ')}`).join('. ')}`;
 }
@@ -350,6 +428,8 @@ export function cardSvg(image) {
   return tableSvg(image);
 }
 
-export const renderCard = image => sharp(Buffer.from(cardSvg(image))).png().toBuffer();
+export const renderCard = async image => (image.kind === 'heat'
+  ? sharp(Buffer.from(heatCardSvg(image, await heatPng(image.heat)))).png().toBuffer()
+  : sharp(Buffer.from(cardSvg(image))).png().toBuffer());
 // A post can carry up to 4 images (defense sheet, first basket): renders each.
 export const renderImages = async image => Promise.all((Array.isArray(image) ? image : [image]).slice(0, 4).map(renderCard));
