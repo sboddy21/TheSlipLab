@@ -57,6 +57,9 @@ test('live first-basket API: owner only; ESPN read on the server; today\'s sheet
   const { createNbaLiveHandler } = await import('../website/api/nba-first-baskets.mjs');
   const calls = [];
   const fetcher = async url => { calls.push(String(url));
+    // No encrypted copy here, as on GitHub when the data key is set (Dec 30 2026 fix:
+    // returning plain text for the .enc URL failed decryption in the NHL refresh).
+    if (String(url).includes('.json.enc')) return { ok: false, status: 404 };
     if (String(url).includes('scoreboard')) return { ok: true, status: 200, json: async () => scoreboard };
     if (String(url).includes('summary')) return { ok: true, status: 200, json: async () => summary };
     if (String(url).includes('nba_first_basket')) return { ok: true, status: 200, json: async () => sheet, text: async () => JSON.stringify(sheet) };

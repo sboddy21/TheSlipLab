@@ -51,6 +51,9 @@ test('live goals API: owner only; NHL read on the server; page wired like the ot
   const { createNhlLiveGoalsHandler } = await import('../website/api/nhl-live-goals.mjs');
   const calls = [];
   const fetcher = async url => { calls.push(String(url));
+    // No encrypted copy here, as on GitHub when the data key is set (Dec 30 2026 fix:
+    // returning plain text for the .enc URL failed decryption in the NHL refresh).
+    if (String(url).includes('.json.enc')) return { ok: false, status: 404 };
     if (String(url).includes('/schedule/')) return { ok: true, status: 200, json: async () => ({ gameWeek: [{ date: '2026-12-30', games: [
       { id: 2025020601, startTimeUTC: '2026-12-31T00:00:00Z', gameState: 'LIVE', awayTeam: { id: 19, abbrev: 'STL' }, homeTeam: { id: 14, abbrev: 'TBL' } },
       { id: 2025020602, startTimeUTC: '2026-12-31T03:00:00Z', gameState: 'FUT', awayTeam: { id: 22, abbrev: 'EDM' }, homeTeam: { id: 6, abbrev: 'BOS' } }] }] }) };
