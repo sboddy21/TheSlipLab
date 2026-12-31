@@ -34,9 +34,9 @@ test('heat maps: stored as signed bytes, red where he shoots more than the leagu
   assert.match(rinkOverlay(400, rinkHeight(400), p.goals).svg, /circle[^>]+fill="#FFE29A"/);
 });
 
-test('X: shot-map card when tonight\'s maps are in, the old card otherwise; renders 1600x900', async () => {
+// The image render itself is checked in x-heat-card.test.mjs: it needs sharp, which the NHL job doesn't install.
+test('X: shot-map card when tonight\'s maps are in, the old card otherwise', async () => {
   const S = await import('../scripts/x/sheets.mjs');
-  const { renderCard, altText } = await import('../scripts/x/render.mjs');
   const heat = buildHeat({ board: { date: '2026-12-30', players: [{ playerId: 1 }] }, shots: store });
   const p = { id: '1', name: 'Leon Draisaitl', team: 'EDM', opponent: 'BOS', home: false, position: 'C', start: '2026-12-31T00:30:00Z',
     zones: { slot: { share: 48.8, pct: 10, rank: 25, of: 32 }, wide: { share: 23.2, pct: 3.4, rank: 14, of: 32 } }, stats: { goals: { chance: 39, last10: [1, 0, 2].map(v => ({ v })) } } };
@@ -45,8 +45,4 @@ test('X: shot-map card when tonight\'s maps are in, the old card otherwise; rend
   assert.equal(img.note, 'Tonight vs BOS: BOS allows a goal on 10.0% of slot shots, 8th fewest in the league. 49% of his shots come from there.');
   assert.deepEqual(img.tiles.map(t => t.label), ['Goals / 60', 'Shots / 60', 'Shooting %', 'PP goals / game', 'Ice time', 'Slot + net front']);
   assert.equal(S.nhlHeatImage({ ...p, id: '2' }, heat, 1, 3), null, 'no map for him: old card');
-  const png = await renderCard(img);
-  const sharp = (await import('sharp')).default, meta = await sharp(png).metadata();
-  assert.deepEqual([meta.width, meta.height], [1600, 900]);
-  assert.match(altText(img), /39% chance to score tonight/);
 });
