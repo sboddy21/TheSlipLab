@@ -115,10 +115,19 @@ test("unavailable NBA history cannot publish generated boards", async () => {
   assert.equal(checkDataFreshness("nba_history.json", { ...history, date: "2026-10-23" }, { now }).available, false);
 });
 
-test("sports refresh commits deploy immediately through the ignore command", () => {
-  for (const subject of ["Refresh NBA data", "Refresh MLB data", "Refresh NFL data", "Refresh WNBA data", "Refresh college football board", "Refresh sportsbook prices across sports", "Update HR results"]) {
-    assert.equal(spawnSync(process.execPath, ["scripts/vercel-ignore-build.mjs"], { env: { ...process.env, VERCEL_GIT_COMMIT_MESSAGE: subject } }).status, 1, subject);
-  }
+test("builds (Dec 31 2026): code builds right away; data-only commits build once an hour; bookkeeping never", async () => {
+  const { decide } = await import("../scripts/vercel-ignore-build.mjs");
+  const t = Date.parse("2026-12-31T15:20:00Z") / 1000;
+  const data = ["website/data/nba_cards.json.enc", "data/nba/shot_zones.json"];
+  assert.equal(decide({ subject: "Refresh NBA data", changed: data, time: t, previousTime: t - 600 }).build, false, "same hour: already live through the API");
+  assert.equal(decide({ subject: "Refresh NBA data", changed: data, time: t, previousTime: t - 1500 }).build, true, "first data commit of the hour builds");
+  assert.equal(decide({ subject: "Refresh NBA data", changed: [...data, "scripts/nba/heat.mjs"], time: t, previousTime: t - 60 }).build, true, "code builds right away");
+  assert.equal(decide({ subject: "Fix the NHL page", changed: ["website/nhl.html"], time: t, previousTime: t - 60 }).build, true);
+  assert.equal(decide({ subject: "Refresh NBA data", changed: null, time: t, previousTime: t - 60 }).build, true, "git can't tell: build");
+  assert.equal(decide({ subject: "Record X post", changed: ["data/x/ledger.json"], time: t, previousTime: t - 3600 }).build, false);
+  // The live data really is read from GitHub, not the deployment.
+  assert.match(fs.readFileSync("website/middleware.js", "utf8"), /\/api\/member-data/);
+  assert.match(fs.readFileSync("website/lib/published-data-core.mjs", "utf8"), /fetchPublishedDataset\(ORIGIN,file/);
   assert.equal(spawnSync(process.execPath, ["scripts/vercel-ignore-build.mjs"], { env: { ...process.env, VERCEL_GIT_COMMIT_MESSAGE: "Automated X posting update" } }).status, 0);
 });
 
