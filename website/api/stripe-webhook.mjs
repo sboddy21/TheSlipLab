@@ -1,5 +1,6 @@
 import { rewardReferral } from "../lib/referrals.mjs";
 import { sendMemberWelcome } from "../lib/member-welcome-email.mjs";
+import { renderRecovery, RECOVERY_SUBJECT } from "../lib/recovery-email.mjs";
 import crypto from "node:crypto";
 
 export const config = {
@@ -188,28 +189,6 @@ async function checkoutUserEmail(session) {
   return user?.email || "";
 }
 
-function recoveryEmail(recoveryUrl) {
-  return `<!doctype html>
-  <html>
-    <body style="margin:0;background:#f4f0e4;color:#071d36;font-family:Arial,Helvetica,sans-serif">
-      <div style="display:none;max-height:0;overflow:hidden">Your Slip Lab access is one step away.</div>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f0e4">
-        <tr><td align="center" style="padding:36px 18px">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fffdf7;border:2px solid #071d36">
-            <tr><td style="padding:34px">
-              <div style="color:#d84320;font-size:11px;font-weight:900;letter-spacing:2px;text-transform:uppercase">The Slip Lab</div>
-              <h1 style="margin:18px 0 12px;font-size:40px;line-height:1;letter-spacing:-2px;text-transform:uppercase">You left something behind 👀</h1>
-              <p style="margin:0 0 24px;color:#536375;font-size:17px;line-height:1.6">Your Slip Lab access is almost unlocked. Finish signing up to get the data behind the calls, complete player rankings, matchup insights, and more.</p>
-              <a href="${recoveryUrl}" style="display:inline-block;padding:15px 20px;background:#d84320;color:#fff;font-size:12px;font-weight:900;letter-spacing:1px;text-decoration:none;text-transform:uppercase">Finish my sign-up</a>
-              <p style="margin:28px 0 0;color:#7b8793;font-size:11px;line-height:1.5">If you no longer want to complete your membership, ignore this one-time reminder.</p>
-            </td></tr>
-          </table>
-        </td></tr>
-      </table>
-    </body>
-  </html>`;
-}
-
 async function sendRecoveryEmail(session) {
   const apiKey = firstAvailable(["RESEND_API_KEY"]);
   const email = await checkoutUserEmail(session);
@@ -226,8 +205,8 @@ async function sendRecoveryEmail(session) {
     body: JSON.stringify({
       from: "The Slip Lab <access@thesliplab.com>",
       to: [email],
-      subject: "You left something behind 👀",
-      html: recoveryEmail(recoveryUrl)
+      subject: RECOVERY_SUBJECT,
+      ...renderRecovery({ recoveryUrl, session })
     })
   });
 
