@@ -1,0 +1,51 @@
+name: The Slip Lab NBA Lineups
+# Every 5 minutes on game days: when a game tips within 40 minutes and its
+# first-basket sheet isn't on confirmed lineups yet, re-read the NBA's box
+# score (starters are posted about 30 minutes before tip) and rebuild the
+# first-basket sheet. Each game's sheet freezes at tip-off.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 15-23,0-4 * 10-12,1-6 *"
+permissions:
+  contents: write
+concurrency:
+  group: nba-lineups
+  cancel-in-progress: false
+jobs:
+  lineups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
+      - name: Any game tipping soon?
+        id: window
+        run: node scripts/nba/lineup-window.mjs
+      - name: Re-read starters
+        if: steps.window.outputs.run == 'true'
+        run: node scripts/nba/build_nba_player_pool.js
+      - name: Rebuild the first-basket sheet
+        if: steps.window.outputs.run == 'true'
+        run: node scripts/nba/build_first_basket_model.mjs
+      - name: Check the first-basket math
+        if: steps.window.outputs.run == 'true'
+        run: node --test tests/nba-first-basket.test.mjs tests/nba-lineups.test.mjs
+      - name: Commit the sheet
+        if: steps.window.outputs.run == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          node scripts/data-vault.mjs lock
+          node scripts/data-vault.mjs stage website/data/nba_first_basket.json data/nba/first_basket_history.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Refresh NBA first-basket lineups"
+          node scripts/publish-refresh.mjs

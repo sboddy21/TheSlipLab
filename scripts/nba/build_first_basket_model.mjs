@@ -41,6 +41,17 @@ function lastFiveFirstBasket(historyGames, playerId) {
   const games = historyGames.filter(game => (game.starters || []).some(starter => String(starter.playerId) === String(playerId))).slice(-5).reverse();
   return { games: games.length, results: games.map(game => Number(String(game.firstBasketPlayerId) === String(playerId))), dates: games.map(game => game.date) };
 }
+// Each game's sheet is frozen at tip-off (Jan 1 2027): the chances graded and
+// posted live are the last ones saved before the game started, never a rebuild
+// made after it began. A game is frozen once the clock passes its tip time and
+// an earlier save exists.
+export function frozenGame(prior, game, now) {
+  const tip = Date.parse(game?.gameTimeUTC || prior?.gameTimeUTC || "");
+  if (!prior || !Number.isFinite(tip) || now < tip) return null;
+  if (Date.parse(prior.savedAt) >= tip && !prior.frozenAt) return null; // saved after tip: no honest sheet to keep
+  return { ...prior, frozenAt: prior.frozenAt || prior.savedAt };
+}
+
 async function main() {
   const slate = read(path.join(DATA_DIR, "nba_games_today.json"), { games: [], date: "" });
   const pool = read(path.join(DATA_DIR, "nba_player_pool.json"), { players: [] });
@@ -51,14 +62,21 @@ async function main() {
   const historyGames = [...cache.games, ...additions].sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-1600);
   const profiles = buildFirstBasketProfiles(historyGames); const candidates = selectCandidates(pool, profiles);
   const validation = backtestFirstBasketModel(historyGames);
+  const generatedAt = new Date().toISOString();
+  const previous = read(OUT, null);
+  const before = previous?.date === slate.date ? new Map((previous.games || []).map(game => [String(game.gameId), { ...game, savedAt: game.savedAt || previous.generatedAt }])) : new Map();
   const games = (slate.games || []).map(game => {
+    const kept = frozenGame(before.get(String(game.gameId)), game, Date.parse(generatedAt));
+    if (kept) return kept;
     const players = (scoreFirstBasketGame({ game, candidates, profiles }) || []).map(player => ({ ...player, lastFive: lastFiveFirstBasket(historyGames, player.playerId) }));
     const confirmed = players.length === 10 && players.every(player => player.lineupStatus === "CONFIRMED");
-    return { gameId: game.gameId, matchup: `${game.awayTeam?.abbreviation || ""} @ ${game.homeTeam?.abbreviation || ""}`, gameTimeUTC: game.gameTimeUTC, lineupStatus: confirmed ? "CONFIRMED" : "PROJECTED", publicationStatus: confirmed && players.some(player => player.publicationEligible) ? "PUBLISHED" : "WAITING_FOR_CONFIRMED_LINEUPS", players };
+    const prior = before.get(String(game.gameId));
+    return { gameId: game.gameId, matchup: `${game.awayTeam?.abbreviation || ""} @ ${game.homeTeam?.abbreviation || ""}`, gameTimeUTC: game.gameTimeUTC, lineupStatus: confirmed ? "CONFIRMED" : "PROJECTED",
+      lineupConfirmedAt: confirmed ? (prior?.lineupConfirmedAt || generatedAt) : null, savedAt: generatedAt,
+      publicationStatus: confirmed && players.some(player => player.publicationEligible) ? "PUBLISHED" : "WAITING_FOR_CONFIRMED_LINEUPS", players };
   });
-  const generatedAt = new Date().toISOString();
   const output = { sport: "NBA", market: "First Made Field Goal", version: "1.0", date: slate.date, generatedAt, source: "ESPN verified play-by-play and box-score starters", methodology: "Competing probability across ten starters using first-basket history, first-team-shot share, shooting efficiency, opening possession, tip history, and confirmed-lineup gating.", trainingGames: historyGames.length, addedTrainingGames: additions.length, validation, gameCount: games.length, publicationEligibleGames: validation.beatsUniformBaseline ? games.filter(game => game.publicationStatus === "PUBLISHED").length : 0, games: validation.beatsUniformBaseline ? games : games.map(game => ({ ...game, publicationStatus: "VALIDATION_GATE_CLOSED", players: game.players.map(player => ({ ...player, publicationEligible: false })) })) };
   fs.mkdirSync(path.dirname(CACHE_FILE), { recursive: true }); fs.writeFileSync(CACHE_FILE, JSON.stringify({ source: output.source, updatedAt: generatedAt, games: historyGames }, null, 2)); fs.writeFileSync(OUT, JSON.stringify(output, null, 2));
-  console.log(`NBA FIRST BASKET: ${historyGames.length} training games, ${games.length} slate games, ${output.publicationEligibleGames} published`);
+  console.log(`NBA FIRST BASKET: ${historyGames.length} training games, ${games.length} slate games, ${output.publicationEligibleGames} published, ${games.filter(g => g.lineupStatus === 'CONFIRMED').length} with confirmed lineups, ${games.filter(g => g.frozenAt).length} frozen at tip`);
 }
-main().catch(error => { console.error(error); process.exit(1); });
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch(error => { console.error(error); process.exit(1); });
