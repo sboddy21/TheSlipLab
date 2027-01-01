@@ -17,6 +17,13 @@ test('live first baskets: right after tip-off, hits on our sheet first, then nev
   assert.match(posts[0].text, /Our top pick in this game at 18%/);
   assert.deepEqual(posts[0].image.sections[0].lines[1], { text: 'Our chance · No. 1 of 10 on our sheet', right: '18%' });
   assert.deepEqual(posts[1].image.sections[0].lines[1], { text: 'Long shot · No. 7 of 10 on our sheet', right: '4%' });
+  // About 10% is not a long shot, whatever the rank; off the sheet, the % is our top pick's and says so.
+  const more = { games: [{ gameId: 'g3', start: '2027-01-01T01:10:00Z' }, { gameId: 'g4', start: '2027-01-01T01:10:00Z' }], baskets: [basket('g3', 8, 10), basket('g4', null)] };
+  const [ten, off] = ['g3', 'g4'].map(id => liveFirstBasketPosts(more, now).find(p => p.id === `nba-fb-live:${id}`));
+  assert.deepEqual(ten.image.sections[0].lines[1], { text: 'Our chance · No. 8 of 10 on our sheet', right: '10%' });
+  assert.match(ten.text, /We had him at 10% \(No\. 8 of 10\)/); assert.doesNotMatch(ten.text, /Long shot/);
+  assert.deepEqual(off.image.sections[0].lines[1], { text: 'Our top pick was Bam Adebayo · Gilgeous-Alexander was not on our sheet', right: '17%' });
+  assert.match(off.text, /Not on our sheet\. Our top pick was Bam Adebayo \(17%\)/);
   assert.equal(liveFirstBasketPosts(feed, at('2027-01-01T02:00:00Z')).length, 0, '50 minutes after tip-off: too late');
   for (const p of posts) assert.ok(xLength(xText(p)) <= 280);
   // The runner: live first, outside the daily limit, at most LIVE_LIMIT a day on X.

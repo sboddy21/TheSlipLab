@@ -5,7 +5,7 @@
 //     happens, with the chance our morning sheet gave the scorer;
 //   - a weekly betting-math tool card on Fridays: the copy-paste prompt post
 //     was the most saved post of the week.
-import { scoreboardGames, firstBasket, buildFirstBasketFeed, onBoard, xPostText } from '../../website/lib/nba-first-basket-live.mjs';
+import { scoreboardGames, firstBasket, buildFirstBasketFeed, onBoard, longShot, xPostText } from '../../website/lib/nba-first-basket-live.mjs';
 import { easternDate, easternParts } from './posts.mjs';
 
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
@@ -35,6 +35,8 @@ export async function loadLiveFirstBaskets(now, { sheet = null, fetcher = fetch 
 
 // One post per first basket of a game that tipped off in the last 45 minutes.
 // Hits on our sheet first. Ids are per game, so a game never posts twice.
+const lastName = n => String(n).trim().split(/\s+/).slice(1).join(' ') || String(n);
+
 export function liveFirstBasketPosts(feed, now) {
   if (!feed?.baskets?.length) return [];
   const start = id => Date.parse((feed.games || []).find(g => g.gameId === id)?.start || '');
@@ -43,8 +45,9 @@ export function liveFirstBasketPosts(feed, now) {
     .sort((a, b) => Number(onBoard(b)) - Number(onBoard(a)))
     .map(b => {
       const verdict = b.board?.chance != null
-        ? { text: `${onBoard(b) ? 'Our chance' : 'Long shot'} · No. ${b.board.rank} of ${b.board.of} on our sheet`, right: `${b.board.chance}%` }
-        : b.board?.top ? { text: `Not on our sheet · we had ${b.board.top.name}`, right: `${b.board.top.chance}%` } : null;
+        ? { text: `${longShot(b) ? 'Long shot' : 'Our chance'} · No. ${b.board.rank} of ${b.board.of} on our sheet`, right: `${b.board.chance}%` }
+        // Not on the sheet: the % belongs to our top pick, so his name sits beside it.
+        : b.board?.top ? { text: `Our top pick was ${b.board.top.name} · ${lastName(b.scorer.name)} was not on our sheet`, right: `${b.board.top.chance}%` } : null;
       return {
         id: `nba-fb-live:${b.gameId}`, sport: 'NBA', kind: 'live', date: slateDay(now),
         text: xPostText(b),

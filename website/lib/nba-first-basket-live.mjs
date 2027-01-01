@@ -84,13 +84,17 @@ export function buildFirstBasketFeed({ games = [], summaries = new Map(), sheet 
 }
 
 export const onBoard = b => b.board?.rank != null && b.board.rank <= ON_BOARD_RANK;
+// "Long shot" only when the chance really is low. Most first-basket chances
+// round to about 10%, so rank alone made a 10% player a "long shot" (Jan 1 2027).
+export const LONG_SHOT_PCT = 7;
+export const longShot = b => !onBoard(b) && b.board?.chance != null && b.board.chance < LONG_SHOT_PCT;
 
 // Text for an X post. No link (X posts carry none since Dec 30 2026).
 export function xPostText(b) {
   const s = b.score;
   const lines = [`🏀 FIRST BASKET: ${b.team}`, '', `${b.scorer.name}: ${b.shot}`, `${b.when} · ${s.away} ${s.awayScore}, ${s.home} ${s.homeScore}`, ''];
-  if (b.board?.chance != null) lines.push(b.board.rank === 1 ? `Our top pick in this game at ${b.board.chance}% 🧪` : onBoard(b) ? `We had him at ${b.board.chance}%, No. ${b.board.rank} in this game 🧪` : `Long shot: we had him at ${b.board.chance}% (No. ${b.board.rank} of ${b.board.of}) 🧪`);
-  else if (b.board?.top) lines.push(`Not on our sheet. We had ${b.board.top.name} at ${b.board.top.chance}% 🧪`);
+  if (b.board?.chance != null) lines.push(b.board.rank === 1 ? `Our top pick in this game at ${b.board.chance}% 🧪` : onBoard(b) ? `We had him at ${b.board.chance}%, No. ${b.board.rank} in this game 🧪` : longShot(b) ? `Long shot: we had him at ${b.board.chance}% (No. ${b.board.rank} of ${b.board.of}) 🧪` : `We had him at ${b.board.chance}% (No. ${b.board.rank} of ${b.board.of}) 🧪`);
+  else if (b.board?.top) lines.push(`Not on our sheet. Our top pick was ${b.board.top.name} (${b.board.top.chance}%) 🧪`);
   lines.push('', `#NBA #${b.team}`);
   return lines.join('\n');
 }

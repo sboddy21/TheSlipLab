@@ -49,7 +49,7 @@ test('feed: only started games with a basket, post text without links', () => {
   assert.match(text, /^🏀 FIRST BASKET: DET\n\nJalen Duren: driving dunk\n1st Q · 11:12 · NO 1, DET 2\n\nWe had him at 12%, No\. 2 in this game 🧪\n\n#NBA #DET$/);
   assert.doesNotMatch(text, /https?:|thesliplab\.com/);
   assert.match(xPostText({ ...b, board: { chance: 6, rank: 9, of: 10 } }), /Long shot: we had him at 6% \(No\. 9 of 10\)/);
-  assert.match(xPostText({ ...b, board: { chance: null, top: { name: 'Zion Williamson', chance: 15 } } }), /Not on our sheet\. We had Zion Williamson at 15%/);
+  assert.match(xPostText({ ...b, board: { chance: null, top: { name: 'Zion Williamson', chance: 15 } } }), /Not on our sheet\. Our top pick was Zion Williamson \(15%\)/);
 });
 
 test('live first-basket API: owner only; ESPN read on the server; today\'s sheet only', async () => {
