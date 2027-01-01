@@ -7,7 +7,7 @@ export const SPORT_NAMES = { nba: 'NBA', nfl: 'NFL', nhl: 'NHL', cfb: 'College f
 export const OTHER_JOBS = [
   ['x-posts.yml', 'X and Discord posts'], ['model-tests.yml', 'Model tests'], ['site-checks.yml', 'Site checks'],
   ['accuracy-check.yml', 'Accuracy report'], ['refresh-watchdog.yml', 'Stale-data watchdog'], ['seal-member-data.yml', 'Member data lock'],
-  ['nba-shot-zones.yml', 'NBA shot zones'], ['nhl-shot-zones.yml', 'NHL shot zones'], ['nfl-play-zones.yml', 'NFL play zones'], ['world-sports-refresh.yml', 'Golf, soccer, tennis']
+  ['nba-shot-zones.yml', 'NBA shot zones'], ['nhl-shot-zones.yml', 'NHL shot zones'], ['nhl-games.yml', 'NHL games and goalies'], ['nfl-play-zones.yml', 'NFL play zones'], ['world-sports-refresh.yml', 'Golf, soccer, tennis']
 ];
 const STAMPS = ['dataAsOf', 'sourceFetchedAt', 'fetchedAt', 'retrievedAt', 'generatedAt', 'updatedAt'];
 
