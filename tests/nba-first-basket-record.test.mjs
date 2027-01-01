@@ -30,7 +30,8 @@ test('saved before tip-off, frozen after, graded from play-by-play, summary in u
   const after = updateRecord(before, changed, { quotes: [] }, history, Date.parse('2026-12-31T00:30:00Z'));
   assert.equal(after.games[0].players[0].chance, 15.1);
   assert.deepEqual(after.games[0].result, { scorerId: '20', scorer: 'Duncan Robinson', hits: ['20'] });
-  const s = after.summary;
+  const s = after.summary.before; // a Dec 30 game: before the Jan 1 lineup fix
+  assert.equal(after.summary.games, 0);
   assert.equal(s.games, 1);
   assert.equal(s.topPickHits, 0);
   assert.equal(s.priced, 3);
@@ -44,5 +45,5 @@ test('a game with no play-by-play after 3 days is voided, not counted', () => {
   const before = updateRecord(null, sheet, odds, [], Date.parse('2026-12-30T23:30:00Z'));
   const later = updateRecord(before, null, null, [], Date.parse('2027-01-03T12:00:00Z'));
   assert.equal(later.games[0].result.void, 'no play-by-play found');
-  assert.equal(later.summary.games, 0);
+  assert.equal(later.summary.games + later.summary.before.games, 0);
 });

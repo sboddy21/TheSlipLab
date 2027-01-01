@@ -11,6 +11,11 @@ export const teamKey = a => ALIAS[String(a || '').toUpperCase()] || String(a || 
 export const breakEven = price => (price > 0 ? 100 / (price + 100) : -price / (-price + 100));
 const r1 = v => Math.round(v * 10) / 10;
 const HOUR = 3600_000;
+// Jan 1 2027: confirmed lineups lost every player's history (NBA vs ESPN ids)
+// and projected starters used most-starts-ever. Fixed before that night's
+// games; games that started earlier are kept, counted apart and labeled.
+export const FIXED_AT = '2027-01-01T20:00:00Z';
+export const beforeFix = g => Date.parse(g.start) < Date.parse(FIXED_AT);
 
 // Best "scores first" price per player for a game starting at `start`.
 export function bestPrices(odds, start) {
@@ -60,7 +65,8 @@ export function updateRecord(previous, sheet, odds, history, now = Date.now()) {
     else if (Date.parse(g.start) + 3 * 24 * HOUR < now) games.set(id, { ...g, result: { void: 'no play-by-play found' } });
   }
   const list = [...games.values()].sort((a, b) => Date.parse(b.start) - Date.parse(a.start)).slice(0, 1500);
-  return { schemaVersion: 1, sport: 'NBA', market: 'First made field goal', generatedAt: new Date(now).toISOString(), games: list, summary: summarize(list) };
+  return { schemaVersion: 1, sport: 'NBA', market: 'First made field goal', generatedAt: new Date(now).toISOString(), fixedAt: FIXED_AT, games: list,
+    summary: { ...summarize(list.filter(g => !beforeFix(g))), before: summarize(list.filter(beforeFix)) } };
 }
 
 // Over graded games: how often each chance level hit, and the priced chances

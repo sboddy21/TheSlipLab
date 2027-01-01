@@ -12,4 +12,5 @@ const record = updateRecord(read(out, null), read(new URL('nba_first_basket.json
 fs.writeFileSync(`${out.pathname}.tmp`, `${JSON.stringify(record)}\n`);
 fs.renameSync(`${out.pathname}.tmp`, out);
 const s = record.summary;
-console.log(`NBA first-basket record: ${record.games.length} games saved, ${s.games} graded; top pick scored first ${s.topPickHits}/${s.games}; ${s.cleared} priced chances cleared break-even (${s.clearedHits} hit, ${s.units >= 0 ? '+' : ''}${s.units} units)`);
+const b = s.before;
+console.log(`NBA first-basket record since the Jan 1 fix: ${s.games} graded; top pick scored first ${s.topPickHits}/${s.games}; ${s.cleared} priced chances cleared break-even (${s.clearedHits} hit, ${s.units >= 0 ? '+' : ''}${s.units} units). Before the fix: ${b.games} graded, top pick ${b.topPickHits}/${b.games}, ${b.units >= 0 ? '+' : ''}${b.units} units. ${record.games.length} games saved.`);

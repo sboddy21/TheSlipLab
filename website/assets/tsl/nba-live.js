@@ -14,9 +14,11 @@ export function chanceText(b) {
 }
 export const priceText = b => (b.price ? `${b.price.price > 0 ? '+' : ''}${b.price.price} ${b.price.book} · needs ${b.price.breakEven}%` : null);
 export function recordText(r) {
-  if (!r?.games) return 'First-basket record: nothing graded yet. Every chance and best price is saved before tip-off and graded after.';
+  const b = r?.before;
+  const before = b?.games ? ` Before the Jan 1 lineup fix (counted apart): ${b.games} game${b.games === 1 ? '' : 's'}, top pick scored first in ${b.topPickHits}, ${b.units >= 0 ? '+' : ''}${b.units} units.` : '';
+  if (!r?.games) return `First-basket record since the Jan 1 lineup fix: nothing graded yet. Every chance and best price is saved before tip-off and graded after.${before}`;
   const u = r.units >= 0 ? `+${r.units}` : String(r.units);
-  return `First-basket record: ${r.games} game${r.games === 1 ? '' : 's'} graded · our top pick scored first in ${r.topPickHits} · ${r.cleared} priced chance${r.cleared === 1 ? '' : 's'} cleared break-even, ${r.clearedHits} hit, ${u} units at the best price.`;
+  return `First-basket record since the Jan 1 lineup fix: ${r.games} game${r.games === 1 ? '' : 's'} graded · our top pick scored first in ${r.topPickHits} · ${r.cleared} priced chance${r.cleared === 1 ? '' : 's'} cleared break-even, ${r.clearedHits} hit, ${u} units at the best price.${before}`;
 }
 export const topText = b => (b.board?.top ? `${b.board.top.name} ${b.board.top.chance}%` : null);
 export const tagText = b => (b.board?.rank === 1 ? 'FIRST BASKET · OUR TOP PICK' : 'FIRST BASKET');

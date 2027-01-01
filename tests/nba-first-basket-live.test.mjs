@@ -102,11 +102,11 @@ test('Live page: best price from the frozen record, and the record line', async 
   const { priceText, recordText } = await import('../website/assets/tsl/nba-live.js');
   const games = scoreboardGames(scoreboard);
   const record = { games: [{ start: '2026-12-31T00:00Z', players: [{ playerId: '77', player: 'Jalen Duren', chance: 12.3, price: 650, book: 'FanDuel', breakEven: 13.3 }] }],
-    summary: { games: 3, topPickHits: 1, priced: 30, cleared: 4, clearedHits: 1, units: 3.4 } };
+    summary: { games: 3, topPickHits: 1, priced: 30, cleared: 4, clearedHits: 1, units: 3.4, before: { games: 24, topPickHits: 1, units: -5.6 } } };
   const feed = buildFirstBasketFeed({ games, summaries: new Map([['401', summary]]), sheet, record, now: Date.parse('2026-12-31T00:05Z') });
   assert.deepEqual(feed.baskets[0].price, { price: 650, book: 'FanDuel', breakEven: 13.3, cleared: false });
   assert.equal(priceText(feed.baskets[0]), '+650 FanDuel · needs 13.3%');
-  assert.equal(recordText(feed.recordSummary), 'First-basket record: 3 games graded · our top pick scored first in 1 · 4 priced chances cleared break-even, 1 hit, +3.4 units at the best price.');
+  assert.equal(recordText(feed.recordSummary), 'First-basket record since the Jan 1 lineup fix: 3 games graded · our top pick scored first in 1 · 4 priced chances cleared break-even, 1 hit, +3.4 units at the best price. Before the Jan 1 lineup fix (counted apart): 24 games, top pick scored first in 1, -5.6 units.');
   assert.match(recordText(null), /nothing graded yet/);
 });
 
@@ -116,4 +116,13 @@ test('last night\'s games stay up past midnight, until 6 AM ET (Dec 31 2026)', a
   assert.equal(slateDay(Date.parse('2026-12-31T10:59:00Z')), '2026-12-30', '5:59 AM ET');
   assert.equal(slateDay(Date.parse('2026-12-31T11:00:00Z')), '2026-12-31', '6 AM ET: today');
   assert.equal(slateDay(Date.parse('2026-12-31T23:30:00Z')), '2026-12-31', '6:30 PM ET: tonight');
+});
+
+test('the record splits at the Jan 1 lineup fix: earlier games kept, counted apart', async () => {
+  const { updateRecord, beforeFix } = await import('../website/lib/nba-first-basket-record.mjs');
+  const g = (id, start, hit) => ({ gameId: id, start, away: 'NY', home: 'PHX', players: [{ playerId: 'a', player: 'A', rank: 1, chance: 15 }], result: { hits: hit ? ['a'] : [] } });
+  const rec = updateRecord({ games: [g('1', '2026-12-31T02:00:00Z', false), g('2', '2026-12-31T03:00:00Z', true), g('3', '2027-01-02T00:30:00Z', true)] }, null, null, [], Date.parse('2027-01-02T06:00:00Z'));
+  assert.equal(beforeFix({ start: '2027-01-01T19:00:00Z' }), true);
+  assert.deepEqual([rec.summary.games, rec.summary.topPickHits, rec.summary.before.games, rec.summary.before.topPickHits], [1, 1, 2, 1]);
+  assert.equal(rec.games.length, 3, 'nothing deleted');
 });
