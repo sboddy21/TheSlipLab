@@ -98,3 +98,40 @@ export function weeklyTool(ledger, now) {
   return { id: `tool:${date}`, kind: 'tool', sport: 'ALL', date, closesAt: Date.parse(`${date}T21:00:00Z`), text: tool.text,
     image: { kind: 'sheet', sport: 'ALL', title: tool.title, subtitle: tool.subtitle, sections: tool.sections, footer: tool.footer, ...(tool.minHeight ? { minHeight: tool.minHeight } : {}) } };
 }
+
+// ---------------------------------------------------------------- goalie alerts
+// Backup in net (Jan 1 2027): when a team's usual starter sits and the goalie
+// in for him is confirmed (Daily Faceoff), from 4 hours to 10 minutes before
+// puck drop, with what it does to the other team's scorers. At most
+// GOALIE_ALERT_LIMIT a day on X. Ids are per game and team: never posted twice.
+export const GOALIE_ALERT_LIMIT = 2;
+const clock = iso => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+export function goalieAlerts(board, now) {
+  if (board?.sport !== 'NHL') return [];
+  const out = [];
+  for (const game of board.games || []) {
+    const start = Date.parse(game.startTimeUTC), until = start - now;
+    if (!game.goalies || !(until <= 4 * 60 * MIN && until >= 10 * MIN)) continue;
+    for (const [side, other] of [['away', 'home'], ['home', 'away']]) {
+      const g = game.goalies[side];
+      if (!g?.alert || g.status !== 'confirmed') continue;
+      const team = game[side].abbreviation, opp = game[other].abbreviation;
+      const shooters = (board.players || []).filter(p => String(p.gameId) === String(game.gameId) && p.team === opp && Number.isFinite(p.goalProbabilityVsUsual))
+        .sort((a, b) => b.goalProbability - a.goalProbability).slice(0, 3);
+      const effect = `+${g.effect.toFixed(1)}`;
+      out.push({
+        id: `nhl-goalie:${game.gameId}:${team}`, sport: 'NHL', kind: 'alert', date: easternDate(now), closesAt: start,
+        text: [`🥅 BACKUP IN NET: ${team}`, '', `${g.name} starts for ${team} ${side === 'home' ? 'vs' : 'at'} ${opp} tonight (confirmed). ${g.usualName ? `${g.usualName} sits.` : ''}`.trim(), '',
+          `With him in net, we add about ${g.effect.toFixed(1)} goals to ${opp}'s night.`,
+          ...(shooters.length ? ['', `${opp} goal chances tonight (with ${g.usualName || 'the usual starter'} in net):`, ...shooters.map(p => `${p.playerName} ${Math.round(p.goalProbability)}% (${Math.round(p.goalProbabilityVsUsual)}%)`)] : []),
+          '', `Puck drop ${clock(game.startTimeUTC)} ET`, '', `#NHL #${team} #${opp}`].join('\n'),
+        image: { kind: 'sheet', sport: 'NHL', title: 'Backup In Net', subtitle: `${game.away.abbreviation} @ ${game.home.abbreviation} · ${clock(game.startTimeUTC)} ET`,
+          sections: [{ heading: `${g.name} · ${team}`, lines: [
+            { text: `In for ${g.usualName || 'the usual starter'} · confirmed`, right: `${effect} GA` },
+            ...shooters.map(p => ({ text: `${p.playerName} · ${Math.round(p.goalProbabilityVsUsual)}% with ${g.usualName || 'the usual starter'} in net`, right: `${Math.round(p.goalProbability)}%` }))] }],
+          minHeight: 640, footer: 'GA: goals against added on a normal night of shots. Goal chances: our model.' }
+      });
+    }
+  }
+  return out.sort((a, b) => a.closesAt - b.closesAt);
+}

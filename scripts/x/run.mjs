@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import * as P from './posts.mjs';
 import * as S from './sheets.mjs';
 import { altText, renderImages } from './render.mjs';
-import { LIVE_LIMIT, liveFirstBasketPosts, loadLiveFirstBaskets, weeklyTool } from './live.mjs';
+import { LIVE_LIMIT, liveFirstBasketPosts, loadLiveFirstBaskets, weeklyTool, goalieAlerts, GOALIE_ALERT_LIMIT } from './live.mjs';
 
 // X: 12 a day (owner, Dec 31 2026: "cut down on posts that don't really matter";
 // was 16). The sheets, tickets and other extras stop at 9 so the pregame picks
@@ -45,6 +45,9 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
   const fresh = post => (post && !posted.has(post.id) ? P.datedRecap(post, now) : null);
   const { minutes } = P.easternParts(now);
   const candidates = [], recaps = [];
+  // Backup goalie confirmed: goes first, it only matters before puck drop (Jan 1 2027).
+  const alertsToday = todays.filter(p => p.kind === 'alert').length;
+  if (alertsToday < (channel === 'X' ? GOALIE_ALERT_LIMIT : 10)) candidates.push(...goalieAlerts(data.nhlBoard, now).filter(p => !posted.has(p.id)).slice(0, 1));
   if (minutes >= 8 * 60 && minutes <= 22 * 60) {
     const recent = ledger.posts.filter(p => p.kind === 'tonight' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const original of recent) {

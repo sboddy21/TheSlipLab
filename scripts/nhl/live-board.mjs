@@ -2,6 +2,27 @@ import { fetchNhlSeasonSkaters } from './stats.mjs';
 import { currentSeasonStart } from '../../website/lib/current-season.mjs';
 import { NHL_API, NHL_STATS, easternDate, normalizeGame, projectionFor, projectGameTotal, isLive, isFinal } from './core.mjs';
 import { correctGoalProbability, loadGoalCalibration } from './goal-calibration.mjs';
+import { adjustGoalChance } from './goalie-model.mjs';
+
+// Tonight's goalie for each team (Jan 1 2027; scripts/nhl/goalies.mjs picks
+// them), and each skater's goal chance against the goalie he faces. Only
+// before puck drop. goaliesByTeam: Map(team abbreviation -> goalie).
+export function applyGoalies({ matchups, players, goaliesByTeam }) {
+  if (!goaliesByTeam?.size) return { matchups, players };
+  const games = matchups.map(game => {
+    if (isLive(game.state) || isFinal(game.state)) return game;
+    const away = goaliesByTeam.get(game.away.abbreviation) || null, home = goaliesByTeam.get(game.home.abbreviation) || null;
+    return away || home ? { ...game, goalies: { away, home } } : game;
+  });
+  const byId = new Map(games.map(g => [String(g.gameId), g]));
+  const adjusted = players.map(player => {
+    const g = byId.get(String(player.gameId));
+    const facing = g?.goalies ? (g.home.abbreviation === player.team ? g.goalies.away : g.goalies.home) : null;
+    if (!facing || !Number.isFinite(player.goalProbability) || !Number.isFinite(facing.factor)) return player;
+    return { ...player, goalProbabilityBeforeGoalie: player.goalProbability, goalProbability: adjustGoalChance(player.goalProbability, facing.factor), facingGoalie: { name: facing.name, status: facing.status, factor: facing.factor }, goalProbabilityVsUsual: adjustGoalChance(player.goalProbability, facing.usualFactor ?? 1) };
+  });
+  return { matchups: games, players: adjusted };
+}
 
 // Scorer names come from the game's own roster list, so every scorer is named
 // (not only skaters with a projection). Unknown scorers stay unnamed.
@@ -40,7 +61,7 @@ export function lineupFromBox(box, team) {
   return ids.length >= 16 ? new Set(ids) : null;
 }
 
-export async function buildBoard({ date = easternDate(), fetcher = fetch } = {}) {
+export async function buildBoard({ date = easternDate(), fetcher = fetch, goalies = null } = {}) {
 async function json(url) {
   const response = await fetcher(url, { headers: { Accept: 'application/json', 'User-Agent': 'TheSlipLab/1.0' }, signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new Error(`${new URL(url).hostname} HTTP ${response.status}`);
@@ -153,13 +174,17 @@ async function liveDetails(games) {
   const calibration = loadGoalCalibration();
   const goalModel = calibration?.accepted ? calibration.version : 'raw';
   const shown = calibration?.accepted ? players.map(player => ({ ...player, goalProbabilityRaw: player.goalProbability, goalProbability: +(correctGoalProbability(player.goalProbability / 100, calibration) * 100).toFixed(1) })) : players;
+  // goalies(games): Map(team -> tonight's goalie), or nothing. Never stops the board.
+  const picked = games.length && goalies ? await Promise.resolve(goalies(games)).catch(error => ({ byTeam: new Map(), note: error.message })) : { byTeam: new Map(), note: null };
+  const withGoalies = applyGoalies({ matchups, players: shown, goaliesByTeam: picked.byTeam });
   const names = new Map(players.map(player => [String(player.playerId), player.playerName]));
   live.goals = live.goals.map(goal => ({ ...goal, playerName: goal.playerName || names.get(String(goal.playerId)) || null }));
   return {
-    schemaVersion: 2, sport: 'NHL', date, generatedAt, goalModel, source: 'NHL public schedule, roster, gamecenter and stats feeds; ESPN market totals',
+    schemaVersion: 2, sport: 'NHL', date, generatedAt, goalModel, source: 'NHL public schedule, roster, gamecenter and stats feeds; ESPN market totals; starting goalies from Daily Faceoff or our rotation guess',
     status: games.length ? 'available' : 'no_games', historySeason: history.seasonId, season: history.seasonId, baselineMode: 'current_season',
     freshness: { maxAgeHours: 1, refreshCadenceMinutes: 60, liveRefreshCadenceMinutes: 15, schedule: generatedAt, projections: generatedAt, live: generatedAt },
     counts: { sourceSkaters: history.rows.length, rosterSkaters: current.size, games: games.length, players: players.length, leftOut: leftOut.length, lineupsChecked: lineups.size, liveGames: games.filter(game => isLive(game.state)).length },
-    games: matchups, players: shown, leftOut, live, errors: []
+    goalieSource: picked.note || null,
+    games: withGoalies.matchups, players: withGoalies.players, leftOut, live, errors: []
   };
 }

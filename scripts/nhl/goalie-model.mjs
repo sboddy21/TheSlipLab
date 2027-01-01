@@ -147,3 +147,95 @@ export function backtest(games, { from, settings = SETTINGS } = {}) {
     dispersion: rows.length ? rows.reduce((n, r) => n + (r.actual - r.withGoalies) ** 2, 0) / rows.reduce((n, r) => n + r.withGoalies, 0) : null
   };
 }
+
+// ---------------------------------------------------------------- goalie book
+// What the live board needs for tonight (Jan 1 2027): each goalie's save rate,
+// each team's usual starter and shots against, and who is likely in net.
+//
+// Tested walk-forward on 1,909 games (2025-26 and this season, to Jan 1 2027):
+// goals a starting goalie allows, from his shots faced, were predicted better
+// by his own save rate (shrunk with 1,000 shots of league average, last season
+// counting half) than by the league rate: squared error 2.278 vs 2.296 last
+// season, 2.169 vs 2.223 this season. Backups allowed 2.92 goals a game last
+// season (starters 2.73) and 3.04 this season (starters 2.77).
+export const BOOK = { savePrior: 1000, lastSeasonWeight: 0.5, minFactor: 0.85, maxFactor: 1.2, alertGoals: 0.2 };
+const SEASON_SPLIT = '-07-01';
+export const USUAL_GAMES = 15;
+const seasonStart = date => { const y = Number(date.slice(0, 4)); return date.slice(5) >= '07-01' ? `${y}${SEASON_SPLIT}` : `${y - 1}${SEASON_SPLIT}`; };
+
+export function goalieBook(games, date, book = BOOK) {
+  const start = seasonStart(date), lastStart = `${Number(start.slice(0, 4)) - 1}${SEASON_SPLIT}`;
+  const past = games.filter(g => g.date < date && g.date >= lastStart).sort((a, b) => a.date.localeCompare(b.date));
+  const faced = new Map(), team = new Map();
+  let lf = 0, la = 0;
+  for (const g of past) {
+    const w = g.date >= start ? 1 : book.lastSeasonWeight;
+    for (const k of g.goalies || []) {
+      if (!Number.isFinite(k.sa) || !Number.isFinite(k.ga)) continue;
+      const x = faced.get(k.id) || faced.set(k.id, { id: k.id, name: k.name, team: k.team, sa: 0, ga: 0 }).get(k.id);
+      x.sa += w * k.sa; x.ga += w * k.ga;
+      if (g.date >= start) { x.team = k.team; x.name = k.name; }
+      lf += w * k.sa; la += w * k.ga;
+    }
+    if (g.date < start) continue;
+    for (const [t, sa] of [[g.home, g.asog], [g.away, g.hsog]]) {
+      const x = team.get(t) || team.set(t, { games: 0, shotsAgainst: 0, recent: [] }).get(t);
+      x.games++; x.shotsAgainst += Number(sa) || 0;
+      const s = starterOf(g, t);
+      if (s) x.recent.push(s.id);
+    }
+  }
+  const leagueRate = lf ? la / lf : 0.1; // goals per shot
+  const goalies = new Map([...faced].map(([id, x]) => [id, { ...x, rate: (x.ga + book.savePrior * leagueRate) / (x.sa + book.savePrior) }]));
+  const teams = new Map([...team].map(([t, x]) => {
+    // The usual starter: most starts in the team's last USUAL_GAMES games (an injured
+    // starter stops being the usual one after a few weeks out).
+    const counts = new Map();
+    for (const id of x.recent.slice(-USUAL_GAMES)) counts.set(id, (counts.get(id) || 0) + 1);
+    const usual = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    return [t, { usual, usualName: goalies.get(usual)?.name || null, shotsAgainst: x.games ? x.shotsAgainst / x.games : 30, games: x.games }];
+  }));
+  return { date, leagueRate, goalies, teams, book };
+}
+
+// Match a name like "Joel Hofer" to a goalie id we know for that team ("J. Hofer").
+const plain = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z .'-]/g, '').trim();
+export function findGoalie(book, team, fullName) {
+  const n = plain(fullName), parts = n.split(/\s+/), last = parts.slice(1).join(' ') || parts[0], first = parts[0]?.[0];
+  const mine = [...book.goalies.values()].filter(g => g.team === team);
+  const hit = mine.find(g => plain(g.name) === n) || mine.find(g => { const p = plain(g.name); return p.endsWith(` ${last}`) && p[0] === first; })
+    || [...book.goalies.values()].find(g => { const p = plain(g.name); return p.endsWith(` ${last}`) && p[0] === first; });
+  return hit || null;
+}
+
+// Tonight's goalie for one team: a confirmed or likely source first, our
+// rotation guess otherwise. effect = goals this goalie adds (or saves) against
+// the team's usual starter, over a normal night of shots.
+export function tonightsGoalie(book, games, team, date, source = null) {
+  const t = book.teams.get(team);
+  let pick = null;
+  if (source?.name) {
+    const known = findGoalie(book, team, source.name);
+    pick = { id: known?.id || null, name: source.name, status: source.status, source: 'Daily Faceoff' };
+  } else {
+    const p = projectStarter(games, team, date);
+    if (p) pick = { id: p.id, name: book.goalies.get(p.id)?.name || p.name, status: 'projected', source: 'rotation', reason: p.reason };
+  }
+  if (!pick) return null;
+  // A goalie with no NHL shots this season or last is rated as a backup would be.
+  const rate = book.goalies.get(pick.id)?.rate ?? book.leagueRate * 1.07;
+  const usualRate = book.goalies.get(t?.usual)?.rate ?? book.leagueRate;
+  const factor = Math.min(book.book.maxFactor, Math.max(book.book.minFactor, rate / book.leagueRate));
+  const effect = (rate - usualRate) * (t?.shotsAgainst || 30);
+  const usual = !t?.usual || pick.id === t.usual;
+  const usualFactor = Math.min(book.book.maxFactor, Math.max(book.book.minFactor, usualRate / book.leagueRate));
+  return { ...pick, usual, usualName: t?.usualName || null, savePct: +(1 - rate).toFixed(3), factor: +factor.toFixed(3), usualFactor: +usualFactor.toFixed(3), effect: +effect.toFixed(2), alert: !usual && effect >= book.book.alertGoals };
+}
+
+// A skater's goal chance against this goalie: the chance as an expected-goals
+// rate, scaled by how many more (or fewer) shots the goalie lets in.
+export function adjustGoalChance(pct, factor) {
+  if (!Number.isFinite(pct) || !Number.isFinite(factor) || factor === 1) return pct;
+  const p = Math.min(0.95, Math.max(0, pct / 100));
+  return +((1 - Math.exp(Math.log(1 - p) * factor)) * 100).toFixed(1);
+}

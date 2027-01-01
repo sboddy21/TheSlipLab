@@ -58,6 +58,13 @@ export function rankPlayers(board, { view = 'goals', gameId = 'all', query = '',
   }).sort((a, b) => b[sortKey] - a[sortKey] || a.playerName.localeCompare(b.playerName));
 }
 
+// "NYR: Jonathan Quick (confirmed) · backup, about +0.3 goals against"
+export function goalieLine(team, g) {
+  const status = g.status === 'confirmed' ? 'confirmed' : g.status === 'likely' ? 'likely' : 'projected';
+  const note = g.usual ? '' : ` · in for ${g.usualName || 'the usual starter'}${Math.abs(g.effect) >= 0.1 ? `, about ${g.effect > 0 ? '+' : ''}${g.effect.toFixed(1)} goals against` : ''}`;
+  return { team, text: `${g.name} (${status})${note}`, alert: Boolean(g.alert) };
+}
+
 export function gameCards(board, now) {
   const goals = board?.live?.goals || [];
   return (board?.games || []).map(game => {
@@ -71,6 +78,7 @@ export function gameCards(board, now) {
       shots: Number.isFinite(game.awayProjectedShots) && Number.isFinite(game.homeProjectedShots)
         ? `${game.away.abbreviation} ${half(game.awayProjectedShots)} · ${game.home.abbreviation} ${half(game.homeProjectedShots)}` : null,
       likeliest: [game.away.abbreviation, game.home.abbreviation].flatMap(likeliest),
+      goalies: state === 'pre' && game.goalies ? [[game.away.abbreviation, game.goalies.away], [game.home.abbreviation, game.goalies.home]].filter(([, g]) => g).map(([team, g]) => goalieLine(team, g)) : [],
       goals: state === 'pre' ? [] : goals.filter(goal => String(goal.gameId) === String(game.gameId))
         .sort((a, b) => a.eventId - b.eventId)
         .map(goal => `${ordinal(goal.period) || 'P?'} ${goal.timeInPeriod || ''} · ${goal.playerName || 'Goal'} (${goal.team || ''})`.replace(' ()', ''))
@@ -115,6 +123,7 @@ function gameCard(card) {
   return el('article', { class: 'tsl-card tsl-card--tight tsl-stack', id: `game-${card.id}` }, [
     el('div', {}, [el('h3', { class: 'tsl-h3', text: card.matchup }), el('p', { class: 'tsl-meta', text: card.status })]),
     card.state === 'pre' ? el('dl', { class: 'tsl-kv' }, [
+      ...card.goalies.map(g => el('div', {}, [el('dt', { text: `${g.team} goalie` }), el('dd', {}, [g.alert ? el('span', { class: 'tsl-badge tsl-badge--warn', text: 'Backup in net' }) : null, g.alert ? ' ' : null, g.text])])),
       card.shots ? el('div', {}, [el('dt', { text: 'Projected shots' }), el('dd', { text: card.shots })]) : null,
       ...card.likeliest.map(p => el('div', {}, [el('dt', { text: `${p.playerName} (${p.team})` }), el('dd', { text: `${percent(p.goalProbability)} to score` })]))
     ]) : null,
