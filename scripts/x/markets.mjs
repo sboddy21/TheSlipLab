@@ -114,7 +114,7 @@ const provenLabel = keys => (keys.every(k => PROVEN.has(k)) ? 'Proven market: gr
 //   assists  106-70 (60.2%)   threes 154-127 (54.8%)   rebounds 106-91 (53.8%)
 //   points: 45% on the same check, so points props are not picked; the line wins.
 export const NBA_PROP_MODEL = {
-  version: 'nba-props-prob1',
+  version: 'nba-props-gap1',
   dispersion: { rebounds: 1.71, assists: 1.58, threes: 1.63 },
   threshold: { rebounds: 0.62, assists: 0.62, threes: 0.58 }
 };
@@ -130,23 +130,30 @@ export function chanceOver(line, mean, d) {
   return Math.min(1, Math.max(0, 1 - cdf));
 }
 
-// Dec 27 2026: only stats in NBA_POSTING are picked (rebounds; assists and threes
-// paused), and the chance posted is the calibrated one. The bar is still the raw
-// chance above, as tested.
+// Jan 1 2027: picks are the site's projection at least this far from the
+// sportsbook line. Tested on every graded player-game with a saved line
+// (Dec 2026, scripts/analysis/nba-props-vs-line.mjs, best price across books):
+//   points 2+ off: 93 picks, 55%, +6%   (blind unders 50.5%)
+//   rebounds 1+ off: 88 picks, 64%, +13% (blind unders 57%)
+//   threes 0.5+ off: 111 picks, 68%, +8% (blind unders 53%)
+//   assists: negative at every gap, so not picked.
+// About a month of lines: posted as "not yet proven", reviewed Jan 20.
+export const NBA_PICK_GAPS = { points: 2, rebounds: 1, threes: 0.5 };
 export function nbaProps(page, now, limit = 10) {
   if (page?.sport !== 'NBA' || page.date !== easternDate(now) || !(now - Date.parse(page.projectionsAt || page.generatedAt) <= 3 * HOUR)) return [];
   const open = new Map((page.games || []).filter(g => Date.parse(g.start) > now).map(g => [String(g.id), g]));
   const picks = [];
   for (const p of page.players || []) {
     if (!open.has(String(p.gameId)) || p.injury) continue;
-    for (const [stat, d] of Object.entries(NBA_PROP_MODEL.dispersion)) {
-      if (!NBA_POSTING[stat]) continue;
+    for (const [stat, gap] of Object.entries(NBA_PICK_GAPS)) {
       const s = p.stats?.[stat], proj = num(s?.projection), line = num(s?.line);
-      if (proj === null || line === null) continue;
-      const over = chanceOver(line, proj, d), side = over >= 0.5 ? 'over' : 'under', chance = side === 'over' ? over : 1 - over;
-      if (chance < NBA_PROP_MODEL.threshold[stat]) continue;
+      if (proj === null || line === null || Math.abs(proj - line) < gap) continue;
+      const side = proj > line ? 'over' : 'under';
+      // A chance is shown only where it has been checked against results (rebounds, threes).
+      const d = NBA_PROP_MODEL.dispersion[stat], over = d ? calibratedOver(stat, chanceOver(line, proj, d)) : null;
       picks.push({ sport: 'NBA', market: `player_${stat}`, stat, player: p.name, playerId: String(p.id), team: p.team, opponent: p.opponent, model: NBA_PROP_MODEL.version,
-        gameId: String(p.gameId), kickoff: open.get(String(p.gameId)).start, date: page.date, side, line, projection: proj, chance: Math.round(Math.max(calibratedOver(stat, over), 1 - calibratedOver(stat, over)) * 100), strength: chance });
+        gameId: String(p.gameId), kickoff: open.get(String(p.gameId)).start, date: page.date, side, line, projection: proj,
+        chance: over === null ? null : Math.round((side === 'over' ? over : 1 - over) * 100), strength: Math.abs(proj - line) / gap });
     }
   }
   return picks.sort((a, b) => b.strength - a.strength).slice(0, limit);

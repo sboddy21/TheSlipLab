@@ -42,31 +42,28 @@ test('long slates split into several messages', () => {
   assert.equal(post.messages.join('').match(/@/g).length, 70);
 });
 
-test('NBA props: chance-based picks, no points props, labeled not yet proven', () => {
-  // The saved board predates lines being attached: set each line from the projection.
+test('NBA props: picks where the projection is far enough off the line (points 2, rebounds 1, threes 0.5), no assists', () => {
   const page = fx('nba_page.json');
-  // It also only has points: add rebounds/assists/threes for each player, some far from their line.
   page.players.forEach((p, i) => {
-    p.stats.points.line = Math.round(p.stats.points.projection) - 6.5; // points far below the line: still never picked
+    p.stats.points.line = Math.round(p.stats.points.projection) + (i % 2 ? 2.5 : 0.5); // every other player 2+ under the line
     p.stats.rebounds = { projection: 6 + (i % 3), line: i % 2 ? 9.5 : 6.5 };
     p.stats.assists = { projection: 4.2 + (i % 4), line: i % 2 ? 7.5 : 4.5 };
     p.stats.threes = { projection: 2.1 + (i % 2), line: 2.5 };
   });
-  const picks = M.nbaProps(page, at('2026-12-20T19:30:00Z'));
+  const picks = M.nbaProps(page, at('2026-12-20T19:30:00Z'), 200);
   assert.ok(picks.length > 0);
-  assert.ok(picks.every(p => p.stat !== 'points'), 'points lines are sharper than the model: never picked');
+  assert.ok(picks.every(p => p.stat !== 'assists'), 'assists: no edge at any gap');
+  assert.ok(picks.some(p => p.stat === 'points') && picks.some(p => p.stat === 'threes'));
   for (const p of picks) {
-    const over = M.chanceOver(p.line, p.projection, M.NBA_PROP_MODEL.dispersion[p.stat]);
-    assert.equal(p.side, over >= 0.5 ? 'over' : 'under');
-    assert.ok(Math.max(over, 1 - over) >= M.NBA_PROP_MODEL.threshold[p.stat] - 0.005, 'the bar is the raw chance');
-    assert.equal(p.stat, 'rebounds', 'assists and threes paused (Dec 27)');
-    const shown = 0.5 + 0.45 * (Math.max(over, 1 - over) - 0.5);
-    assert.equal(p.chance, Math.round(shown * 100), 'the posted chance is the calibrated one');
+    assert.ok(Math.abs(p.projection - p.line) >= M.NBA_PICK_GAPS[p.stat]);
+    assert.equal(p.side, p.projection > p.line ? 'over' : 'under');
+    if (p.stat === 'points') assert.equal(p.chance, null, 'no chance shown for points until it is checked');
+    else assert.ok(p.chance > 0 && p.chance < 100);
   }
-  const post = M.picksPost('NBA', picks, at('2026-12-20T19:30:00Z'));
+  const post = M.picksPost('NBA', picks.slice(0, 10), at('2026-12-20T19:30:00Z'));
   assert.match(post.messages[0], /Not yet proven/);
-  assert.match(post.messages[0], /% chance/);
   assert.doesNotMatch(post.messages.join(''), /\b(lock|guaranteed|edge|value)\b/i);
+  assert.doesNotMatch(post.messages.join(''), /null% chance/);
 });
 
 test('chance of going over matches the Poisson and negative binomial math', () => {
