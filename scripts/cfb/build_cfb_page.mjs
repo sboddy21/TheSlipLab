@@ -5,6 +5,7 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { farFromLine } from '../../website/lib/model-line.mjs';
+import { fetchAvailability, matchReports } from './availability.mjs';
 
 // Turning a projected margin into a win chance: in the 2025 walk-forward test
 // (814 games) actual margins missed the projection by 16 points (standard
@@ -78,7 +79,7 @@ export function backtestSummary(rows) {
   return { ...out, ...(spread ? { spread } : {}), ...(total ? { total } : {}) };
 }
 
-export function buildCfbPage({ board, picks, backtest, now = Date.now() }) {
+export function buildCfbPage({ board, picks, backtest, availability = new Map(), now = Date.now() }) {
   const decided = (picks?.picks || []).filter(pick => pick.result === 'win' || pick.result === 'loss');
   const graded = decided.filter(pick => !pick.flagged), flagged = decided.filter(pick => pick.flagged);
   const wins = graded.filter(pick => pick.result === 'win').length;
@@ -96,6 +97,7 @@ export function buildCfbPage({ board, picks, backtest, now = Date.now() }) {
         away: team('away'), home: team('home'),
         projection: p ? { homeScore: round1(p.homeScore), awayScore: round1(p.awayScore), margin: round1(p.margin), total: round1(p.total), homeWinChance: home, limited: p.dataQuality !== 'full',
           ratings: p.home && p.away ? { home: { offense: round1(p.home.offense), defense: round1(p.home.defense), games: p.home.games ?? null }, away: { offense: round1(p.away.offense), defense: round1(p.away.defense), games: p.away.games ?? null } } : null } : null,
+        ...(availability.get(String(game.id)) ? { availability: availability.get(String(game.id)) } : {}),
         line: market && (Number.isFinite(market.homeSpread) || Number.isFinite(market.total))
           ? { homeSpread: market.homeSpread ?? null, total: market.total ?? null, source: market.source || market.provider || '', lineSeenAt: game.oddsRetrievedAt || null } : null
       };
@@ -113,7 +115,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!board?.games) { console.log('College football page: no board, skipped'); process.exit(0); }
   const history = await read(new URL('../../data/cfb/live-history.json', import.meta.url), { games: [] });
   const picks = updatePicks(await read(new URL('cfb_picks.json', data), null), board.games, history.games);
-  const page = buildCfbPage({ board, picks, backtest: await read(new URL('cfb_backtest_predictions.json', data), null) });
+  const found = await fetchAvailability();
+  const availability = matchReports(found.reports, board.games);
+  console.log(`College football availability: ${found.note}, ${availability.size} matched to games`);
+  const page = buildCfbPage({ board, picks, backtest: await read(new URL('cfb_backtest_predictions.json', data), null), availability });
   for (const [file, payload] of [['cfb_picks.json', picks], ['cfb_page.json', page]]) {
     const target = new URL(file, data);
     await fs.writeFile(new URL(`${target.href}.tmp`), `${JSON.stringify(payload)}\n`);

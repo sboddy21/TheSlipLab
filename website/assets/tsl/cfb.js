@@ -27,6 +27,21 @@ export function gameState(game, now) {
   return Date.parse(game.kickoff) > now ? 'pre' : 'in';
 }
 
+// The CFP availability report on the card: who's out for each team, QBs first.
+const POSTED = iso => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+export function availabilityView(game) {
+  const a = game.availability;
+  if (!a) return null;
+  const side = s => {
+    const players = (a[s] || []).slice().sort((x, y) => (y.pos === 'QB') - (x.pos === 'QB'));
+    if (!players.length) return `${game[s].short}: nobody listed`;
+    const shown = players.slice(0, 5).map(p => `${p.pos ? `${p.pos} ` : ''}${p.name}${/^out$/i.test(p.status) ? '' : ` (${p.status.toLowerCase()})`}`);
+    return `${game[s].short}: ${shown.join(', ')}${players.length > 5 ? ` and ${players.length - 5} more` : ''}`;
+  };
+  const qbs = ['away', 'home'].flatMap(s => (a[s] || []).filter(p => p.pos === 'QB' && /^(out|doubtful)/i.test(p.status)).map(p => `${game[s].short} QB ${p.name}`));
+  return { title: `Official availability report${a.report ? ` (${a.report})` : ''}${a.postedAt ? `, posted ${POSTED(a.postedAt)} ET` : ''}`, lines: [side('away'), side('home')], qbOut: qbs };
+}
+
 export function gameView(game, now) {
   const state = gameState(game, now);
   const p = game.projection;
@@ -54,7 +69,8 @@ export function gameView(game, now) {
     favorite: favorite ? game[favorite].name : null, chance, projected, status, result,
     lines: [spreadText, line?.total != null ? `O/U ${line.total}` : null].filter(Boolean),
     disagreement: gap?.disagrees ? gap : null, limited: Boolean(p?.limited), hasLine: Boolean(line),
-    context: [game.neutral ? 'Neutral site' : null, game.venue, game.broadcast].filter(Boolean).join(' · ')
+    context: [game.neutral ? 'Neutral site' : null, game.venue, game.broadcast].filter(Boolean).join(' · '),
+    availability: state === 'post' ? null : availabilityView(game)
   };
 }
 
@@ -172,6 +188,8 @@ function gameCard(view) {
     view.result ? el('p', { class: 'tsl-text', text: view.result }) : null,
     view.limited && view.state === 'pre' ? el('p', { class: 'tsl-badge tsl-badge--warn', text: 'Limited data for one team: less reliable' }) : null,
     view.disagreement ? el('p', { class: 'tsl-badge tsl-badge--warn', text: farText(view) }) : null,
+    view.availability?.qbOut.length ? el('p', { class: 'tsl-badge tsl-badge--warn', text: `QB out: ${view.availability.qbOut.join(', ')}` }) : null,
+    view.availability ? el('div', { class: 'tsl-stack' }, [el('p', { class: 'tsl-label', text: view.availability.title }), ...view.availability.lines.map(line => el('p', { class: 'tsl-meta', text: line }))]) : null,
     view.context ? el('p', { class: 'tsl-fine', text: view.context }) : null,
     view.details ? details(view, view.details) : null
   ]);
