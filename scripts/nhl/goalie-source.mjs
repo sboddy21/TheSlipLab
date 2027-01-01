@@ -10,12 +10,31 @@ const STATUSES = { confirmed: 'confirmed', likely: 'likely', expected: 'likely',
 
 const decode = s => s.replace(/&amp;/g, '&').replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 export function pageLines(html) {
-  return decode(String(html || '').replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, '\n').replace(/<[^>]+>/g, '\n'))
+  return decode(String(html || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, '\n').replace(/<[^>]+>/g, '\n'))
     .split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
+// The page's own data (Next.js __NEXT_DATA__, checked Jan 1 2027): one row per
+// game with team codes, goalie names and a news status ("Confirmed", or none
+// yet, which the page shows as "Unconfirmed").
+export function parseNextData(html) {
+  const m = String(html || '').match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  let rows;
+  try { rows = JSON.parse(m[1])?.props?.pageProps?.data; } catch { return null; }
+  if (!Array.isArray(rows)) return null;
+  const status = s => STATUSES[String(s || 'unconfirmed').toLowerCase()] || 'unconfirmed';
+  return rows.filter(r => r.awayGoalieName && r.homeGoalieName && r.awayTeamAbbreviation && r.homeTeamAbbreviation).map(r => ({
+    away: r.awayTeamName, home: r.homeTeamName, awayCode: r.awayTeamAbbreviation, homeCode: r.homeTeamAbbreviation, start: r.dateGmt,
+    goalies: [{ name: r.awayGoalieName, status: status(r.awayNewsStrengthName) }, { name: r.homeGoalieName, status: status(r.homeNewsStrengthName) }] }));
+}
+
 // [{ away, home, start, goalies: [{ name, status }, { name, status }] }], away goalie first.
+// The page's data first; the visible text if that's missing.
 export function parseStartingGoalies(html) {
+  return parseNextData(html) || parseTextLayout(html);
+}
+function parseTextLayout(html) {
   const lines = pageLines(html), games = [];
   const iso = s => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s);
   for (let i = 0; i < lines.length - 1; i++) {
@@ -43,7 +62,7 @@ export function matchToSchedule(parsed, games) {
   // Same full name, or at least the same nickname ("Blues" is not "Blue Jackets").
   const sameTeam = (theirs, ours) => { const a = words(theirs), b = words(ours); return a.length > 0 && b.length > 0 && (a.join(' ') === b.join(' ') || a.at(-1) === b.at(-1)); };
   for (const p of parsed) {
-    const g = games.find(x => sameTeam(p.home, x.home.name) && sameTeam(p.away, x.away.name));
+    const g = games.find(x => (p.homeCode && p.homeCode === x.home.abbreviation && p.awayCode === x.away.abbreviation) || (sameTeam(p.home, x.home.name) && sameTeam(p.away, x.away.name)));
     if (!g) continue;
     out.set(g.away.abbreviation, p.goalies[0]);
     out.set(g.home.abbreviation, p.goalies[1]);

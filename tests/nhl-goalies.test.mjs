@@ -25,6 +25,21 @@ test('Daily Faceoff page: each game, away goalie first, with its status', () => 
   assert.equal(parseStartingGoalies('<p>page redesigned</p>').length, 0, 'a new layout reads as nothing, not garbage');
 });
 
+// Shape of the page's data as published (Jan 1 2027), trimmed to the fields we read.
+const NEXT = rows => `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { data: rows } } })}</script><span>Florida Panthers<!-- --> at <!-- -->Nashville Predators</span></html>`;
+test('Daily Faceoff data: team codes, names, Confirmed or not yet', () => {
+  const html = NEXT([
+    { awayTeamAbbreviation: 'FLA', homeTeamAbbreviation: 'NSH', awayTeamName: 'Florida Panthers', homeTeamName: 'Nashville Predators', dateGmt: '2027-01-01T19:00:00.000Z', awayGoalieName: 'Jacob Markstrom', homeGoalieName: 'Juuse Saros', awayNewsStrengthName: null, homeNewsStrengthName: null },
+    { awayTeamAbbreviation: 'MIN', homeTeamAbbreviation: 'PIT', awayTeamName: 'Minnesota Wild', homeTeamName: 'Pittsburgh Penguins', dateGmt: '2027-01-01T23:00:00.000Z', awayGoalieName: 'Jesper Wallstedt', homeGoalieName: 'Arturs Silovs', awayNewsStrengthName: 'Confirmed', homeNewsStrengthName: 'Likely' }]);
+  const games = parseStartingGoalies(html);
+  assert.deepEqual(games.map(g => g.goalies.map(x => `${x.name}:${x.status}`).join(' | ')), ['Jacob Markstrom:unconfirmed | Juuse Saros:unconfirmed', 'Jesper Wallstedt:confirmed | Arturs Silovs:likely']);
+  const map = matchToSchedule(games, [{ away: { name: 'Minnesota Wild', abbreviation: 'MIN' }, home: { name: 'Pittsburgh Penguins', abbreviation: 'PIT' } }]);
+  assert.deepEqual([map.get('MIN').status, map.get('PIT').name], ['confirmed', 'Arturs Silovs']);
+  // Without the data block, the text layout still reads (names split by <!-- --> comments).
+  const text = parseStartingGoalies('<span>Florida Panthers<!-- --> at <!-- -->Nashville Predators</span><span>2027-01-01T19:00:00.000Z</span><span>Jacob Markstrom</span><span>Unconfirmed</span><span>Juuse Saros</span><span>Confirmed</span>');
+  assert.deepEqual(text.map(g => [g.away, g.home, g.goalies[1].status]), [['Florida Panthers', 'Nashville Predators', 'confirmed']]);
+});
+
 test('the source never throws: a failed read falls back to our guess', async () => {
   const down = await fetchStartingGoalies('2027-01-01', [], async () => ({ ok: false, status: 403 }));
   assert.equal(down.goalies.size, 0); assert.match(down.note, /403/);
