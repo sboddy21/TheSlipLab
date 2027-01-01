@@ -1,0 +1,36 @@
+name: The Slip Lab NBA Props Lab
+# Tests the NBA props lab model against the saved sportsbook lines (run by
+# hand). Unlocks the graded history, writes only totals to
+# data/analysis/nba-props-vs-line.json and prints them in the log.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: nba-props-lab
+  cancel-in-progress: false
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TSL_DATA_KEY: ${{ secrets.TSL_DATA_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unlock member data
+        run: node scripts/data-vault.mjs unlock
+      - name: Check the lab math
+        run: node --test tests/nba-props-lab.test.mjs
+      - name: Test against the sportsbook lines
+        run: node scripts/analysis/nba-props-vs-line.mjs
+      - name: Save the totals
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/analysis/nba-props-vs-line.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record data samples"
+          node scripts/publish-refresh.mjs
