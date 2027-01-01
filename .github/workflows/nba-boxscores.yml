@@ -1,0 +1,37 @@
+name: The Slip Lab NBA Box Scores
+# Every player's minutes, points, rebounds, assists, threes and starts for each
+# finished NBA game, last season and this one (ESPN game summaries), for the
+# props model lab. Saves data/nba/boxscores.json (public box-score data). The
+# first runs backfill; after that it adds new games.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "53 9,15,21 * * *"
+permissions:
+  contents: write
+concurrency:
+  group: nba-boxscores
+  cancel-in-progress: false
+jobs:
+  boxscores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the box-score parsing
+        run: node --test tests/nba-boxscores.test.mjs
+      - name: Add finished games
+        env:
+          NBA_BOX_BUDGET: "450"
+        run: node scripts/nba/boxscores.mjs
+      - name: Commit box scores
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/nba/boxscores.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Record data samples"
+          node scripts/publish-refresh.mjs
