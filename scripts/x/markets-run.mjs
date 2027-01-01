@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import * as M from './markets.mjs';
 import { easternDate, easternParts } from './posts.mjs';
 import { NHL_API, normalizeGame } from '../nhl/core.mjs';
+import { saveCloses, CLOSE_WINDOW_MIN } from '../../website/lib/closing-lines.mjs';
 
 const root = new URL('../../', import.meta.url);
 const LEDGER = 'data/x/markets-ledger.json';
@@ -70,6 +71,20 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
     if (result && result !== 'void') { p.result = result; p.regradedAt = new Date(now).toISOString(); graded++; }
   }
 
+  // 1b) Price at close: save the market again for picks starting within the
+  // hour, every run, so the last save is the close (website/lib/closing-lines.mjs).
+  let closes = 0;
+  const soon = ledger.picks.filter(p => !p.result && Date.parse(p.kickoff) > now && Date.parse(p.kickoff) - now <= CLOSE_WINDOW_MIN * 60e3);
+  if (soon.length) {
+    const parsed = new Map();
+    for (const key of new Set(soon.filter(p => !p.market.startsWith('player_') && p.sport !== 'NHL').map(p => `${p.sport}|${p.date}`))) {
+      const [sport, date] = key.split('|');
+      try { for (const g of (await events(sport, date)).map(M.parseEvent).filter(Boolean)) parsed.set(g.id, g); }
+      catch (error) { log(`close ${sport} ${date}: ${error.message}`); }
+    }
+    closes = saveCloses(soon, { events: parsed, nbaPage: data.nbaPage, nflProps: data.nflProps, nhlBoard: data.nhlBoard }, now);
+  }
+
   // 2) Recaps, 08:00-22:00 ET.
   const out = [];
   const { minutes } = easternParts(now);
@@ -115,7 +130,7 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
     if (post.picks) ledger.picks.push(...post.picks.map(p => ({ ...p, postId: post.id })));
     sent.push(post.id);
   }
-  return { sent, graded, failures };
+  return { sent, graded, closes, failures };
 }
 
 export function discordSender(env = process.env, fetcher = fetch) {
@@ -144,7 +159,7 @@ async function main() {
   };
   const before = JSON.stringify(ledger);
   const result = await runMarkets({ now, ledger, data, events: espnEvents(), finalsNhl: nhlFinals(), send: discordSender(env) });
-  console.log(`Markets: sent ${result.sent.join(', ') || 'nothing'}; graded ${result.graded}`);
+  console.log(`Markets: sent ${result.sent.join(', ') || 'nothing'}; graded ${result.graded}; closing prices saved ${result.closes}`);
   if (JSON.stringify(ledger) !== before) {
     await fs.mkdir(new URL('data/x/', root), { recursive: true });
     await fs.writeFile(new URL(LEDGER, root), `${JSON.stringify(ledger, null, 1)}\n`);

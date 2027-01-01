@@ -90,6 +90,25 @@ export function renderModels(m) {
   $('modelsNote').textContent = `Track record updated ${when(m.recordAt)}; accuracy checks ran ${when(m.checkedAt)}.${m.comingBack.length ? ` Coming back: ${m.comingBack.join(', ')}.` : ''}`;
 }
 
+const sign = n => (n > 0 ? `+${n}` : String(n));
+const wonText = w => (w.n ? `${w.won}% of ${w.n}` : '—');
+const posted = (v, price) => (v === null || v === undefined ? '—' : price && v > 0 ? `+${v}` : String(v));
+export function renderLines(c) {
+  const o = c.overall;
+  const moved = o.toward + o.away;
+  $('linesBadge').replaceWith(Object.assign(badge(moved < 100 ? ['', `${moved} moved so far`] : o.towardRate >= 52 ? ['good', `${o.towardRate}% our way`] : o.towardRate <= 48 ? ['bad', `${o.towardRate}% our way`] : ['warn', `${o.towardRate}% our way`]), { id: 'linesBadge' }));
+  $('linesKpis').replaceChildren(
+    kpi(o.picks, 'Picks with a closing price'), kpi(o.towardRate === null ? '—' : `${o.towardRate}%`, 'Of moves that came our way'),
+    kpi(`${o.toward} / ${o.away} / ${o.same}`, 'Our way / against / no move'), kpi(c.waiting, 'Upcoming picks waiting for a close'));
+  $('linesMarkets').replaceChildren(...c.byMarket.map(m => el('tr', {}, [
+    el('th', { scope: 'row', text: m.name }), el('td', { class: 'tsl-cell-num', text: String(m.picks) }),
+    el('td', { class: 'tsl-cell-num', text: `${m.toward}${m.towardRate === null ? '' : ` (${m.towardRate}%)`}` }), el('td', { class: 'tsl-cell-num', text: String(m.away) }),
+    el('td', { class: 'tsl-cell-num', text: wonText(m.wonWhenToward) }), el('td', { class: 'tsl-cell-num', text: wonText(m.wonWhenAway) })])));
+  $('linesBiggest').replaceChildren(...(c.biggest.length ? c.biggest.map(b => el('li', { text: `${b.sport} ${b.date} · ${b.pick}: ${posted(b.posted, b.isPrice)} at post, ${posted(b.closed, b.isPrice)} at close (${sign(b.move.delta)}${b.move.unit === 'pts' ? ' pts' : ' pts of win chance'} ${b.move.dir === 'toward' ? 'our way' : 'against'}) · ${b.result}` }))
+    : [el('li', { text: 'No closing prices yet. They start with the next picks posted.' })]));
+  $('linesNote').textContent = `Around 100 moves before reading much into it; above 52% our way over a few hundred is a good sign, near 50% means the market already knew what the model knows. Closing price saved within 15 minutes of the start. Updated ${when(c.generatedAt)}.`;
+}
+
 export function renderGrowth(g) {
   const r = g.referrals;
   $('growthKpis').replaceChildren(
@@ -103,8 +122,9 @@ export function renderGrowth(g) {
 
 async function loadBot() { try { renderBot(await api('/api/admin-report?section=bot')); } catch (e) { $('botProblems').replaceChildren(el('li', { text: e.message })); } }
 async function loadModels() { try { renderModels(await api('/api/admin-report?section=models')); } catch (e) { $('modelsAlerts').replaceChildren(el('li', { text: e.message })); } }
+async function loadLines() { try { renderLines(await api('/api/admin-report?section=lines')); } catch (e) { $('linesBiggest').replaceChildren(el('li', { text: e.message })); } }
 async function loadGrowth() { try { renderGrowth(await api('/api/admin-report?section=growth')); } catch (e) { $('growthKpis').replaceChildren(el('p', { class: 'tsl-text', text: e.message })); } }
-const loadAll = () => { loadHealth(); loadMoney(); loadBot(); loadModels(); loadGrowth(); };
+const loadAll = () => { loadHealth(); loadMoney(); loadBot(); loadModels(); loadLines(); loadGrowth(); };
 
 async function loadHealth() { try { renderHealth(await api('/api/admin-report?section=health')); } catch (e) { $('healthProblems').replaceChildren(el('li', { text: e.message })); } }
 async function loadMoney() { try { renderMoney(await api('/api/admin-report?section=money')); } catch (e) { $('moneyKpis').replaceChildren(el('p', { class: 'tsl-text', text: e.message })); } }

@@ -5,6 +5,7 @@
 //   ?section=bot     X and Discord posts today, the week, skipped or failed posts
 //   ?section=models  track record and daily accuracy checks per sport
 //   ?section=growth  referrals, alerts and daily emails
+//   ?section=lines   price at post vs price at close for every posted pick
 //   POST ?section=member {email}  one member's account and billing (email in the body, not the URL)
 import { authenticatedUser, supabaseConfig } from './member-data.mjs';
 import { allUsers, isAdmin, supabase } from './funnel-report.mjs';
@@ -15,6 +16,7 @@ import { buildMoney, memberLookup } from '../lib/admin-money.mjs';
 import { buildBot } from '../lib/admin-bot.mjs';
 import { buildModels } from '../lib/admin-models.mjs';
 import { buildGrowth } from '../lib/admin-growth.mjs';
+import { buildClosing } from '../lib/closing-lines.mjs';
 import { targets, recoveryFiles } from '../../scripts/refresh-watchdog.mjs';
 
 const REPO = 'sboddy21/TheSlipLab';
@@ -91,6 +93,7 @@ export function createAdminReportHandler({ fetcher = fetch, user = authenticated
         const [record, quality] = await Promise.all([read('track_record.json').catch(() => null), read('quality_report.json').catch(() => null)]);
         return json(response, 200, buildModels({ record, quality, now: now() }));
       }
+      if (section === 'lines') return json(response, 200, buildClosing({ ledger: await raw('data/x/markets-ledger.json', fetcher, now()), now: now() }));
       if (section === 'growth') {
         const [accounts, referrals, preferences] = await Promise.all([cached('users', 60_000, users), table(tables.referrals).catch(() => []), table(tables.preferences).catch(() => [])]);
         return json(response, 200, buildGrowth({ referrals, users: accounts, preferences, now: now() }));
