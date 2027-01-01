@@ -96,6 +96,11 @@ export function linesPost(sport, games, now) {
 const MARKET_NAMES = { spread: 'Spread', total: 'Total', moneyline: 'Winner', player_points: 'Points', player_rebounds: 'Rebounds', player_assists: 'Assists', player_threes: 'Threes', player_pass_yds: 'Passing yards', player_rush_yds: 'Rushing yards', player_receptions: 'Receptions', player_pass_tds: 'Passing TDs', player_reception_yds: 'Receiving yards' };
 // Only markets with a strong graded record are "proven"; the rest say so.
 export const PROVEN = new Set(['NCAAM:moneyline']);
+// Paused Jan 1 2027 until the models know who's playing: NHL totals (no
+// starting goalies yet) and college football spreads and totals (team scores
+// only; the closing line did better in 2024 and 2025). Winner picks and props go on.
+export const PAUSED = new Set(['NHL:total', 'CFB:spread', 'CFB:total']);
+export const notPaused = p => !PAUSED.has(`${p.sport}:${p.market}`);
 export const marketKey = p => `${p.sport}:${p.market.startsWith('player_') ? 'props' : p.market}`;
 const provenLabel = keys => (keys.every(k => PROVEN.has(k)) ? 'Proven market: graded all season.' : 'Not yet proven: every pick is graded here tomorrow, wins and misses.');
 

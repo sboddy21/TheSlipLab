@@ -116,7 +116,7 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
         : sport === 'NCAAM' ? M.ncaamPicks(data.ncaamBoard, games, now)
         : sport === 'CFB' ? M.cfbPicks(data.cfbBoard, games, now)
         : []; // NFL props post per kickoff time, above.
-      const post = M.picksPost(sport, picks, now);
+      const post = M.picksPost(sport, picks.filter(M.notPaused), now);
       if (post) out.push(post);
     }
   }

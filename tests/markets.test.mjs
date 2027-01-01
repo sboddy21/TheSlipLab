@@ -143,3 +143,15 @@ test('a failed message is retried next run, and webhooks are checked', async () 
   await discordSender({ DISCORD_WEBHOOK_PICKS: 'https://discord.com/api/webhooks/1/a' }, async (u, init) => { body = JSON.parse(init.body); return { ok: true, status: 204 }; })('picks', 'hello');
   assert.deepEqual(body, { content: 'hello', allowed_mentions: { parse: [] }, flags: 4 });
 });
+
+test('paused markets: NHL totals and college football spreads and totals are not posted', async () => {
+  assert.equal(M.notPaused({ sport: 'NHL', market: 'total' }), false);
+  assert.equal(M.notPaused({ sport: 'CFB', market: 'spread' }), false);
+  assert.equal(M.notPaused({ sport: 'CFB', market: 'moneyline' }), true);
+  assert.equal(M.notPaused({ sport: 'NCAAM', market: 'spread' }), true);
+  const ledger = { posts: [], picks: [] };
+  const cfb = fx('cfb_board.json');
+  const pre = cfb.games.map(g => event({ id: String(g.id), date: g.date, home: g.home.location, away: g.away.location, spread: -7, total: 50 }));
+  await runMarkets({ now: at('2026-12-26T13:30:00Z'), ledger, data: { cfbBoard: cfb }, events: async (sport, date) => (sport === 'CFB' && date === '2026-12-26' ? pre : []), finalsNhl: async () => new Map(), send: async () => {}, log: () => {} });
+  assert.ok(ledger.picks.length && ledger.picks.every(p => p.market === 'moneyline'));
+});
