@@ -60,3 +60,23 @@ test('the markets runner saves closes, and the admin summary reads them', async 
   assert.equal(c.byMarket.length, 2);
   assert.match(c.biggest[0].pick, /BYU @ UGA/);
 });
+
+test('paused markets: picked and graded privately, never in the Discord record', async () => {
+  const M = await import('../scripts/x/markets.mjs');
+  const board = { sport: 'NHL', date: '2027-01-01', generatedAt: '2027-01-01T18:00:00Z', games: [{ gameId: 5, state: 'FUT', startTimeUTC: '2027-01-01T23:00:00Z', marketTotal: 6, projectedTotal: 6.6, away: { abbrev: 'MIN' }, home: { abbrev: 'PIT' } }] };
+  const ledger = { posts: [{ id: 'picks:NHL:2026-12-30', kind: 'picks', sport: 'NHL', date: '2026-12-30' }], picks: [{ sport: 'NHL', market: 'total', side: 'over', line: 6, matchup: 'A @ B', projection: 6.5, postId: 'picks:NHL:2026-12-30', result: 'win', date: '2026-12-30' }] };
+  const nhlEvent = { id: '9', date: '2027-01-01T23:00:00Z', status: { type: { state: 'pre', completed: false, name: 'STATUS_SCHEDULED' } }, competitions: [{ competitors: [{ homeAway: 'home', score: '0', team: { id: 'PIT', abbreviation: 'PIT' } }, { homeAway: 'away', score: '0', team: { id: 'MIN', abbreviation: 'MIN' } }] }] };
+  const sent = [];
+  const args = { now: Date.parse('2027-01-01T20:00:00Z'), ledger, data: { nhlBoard: board }, events: async (sport) => (sport === 'NHL' ? [nhlEvent] : []), finalsNhl: async () => new Map(), send: async (c, m) => sent.push(m), log: () => {} };
+  const r = await runMarkets(args);
+  assert.equal(r.shadowed, 1);
+  assert.ok(!r.sent.some(id => id.startsWith('picks:NHL')), 'no public NHL picks post');
+  assert.equal(ledger.picks.filter(p => p.shadow).length, 1);
+  assert.equal((await runMarkets({ ...args, now: args.now + 15 * 60e3 })).shadowed, 0, 'once a day');
+  ledger.picks.find(p => p.shadow).result = 'loss';
+  // The public recap of Dec 30 counts only the posted pick.
+  assert.match(M.recapPost(ledger.posts[0], ledger.picks).messages.join('\n'), /Total: 1-0/);
+  const c = buildClosing({ ledger });
+  assert.deepEqual(c.shadow.map(x => [x.name, x.win, x.loss]), [['NHL Total', 0, 1]]);
+  assert.equal(c.overall.picks, 0, 'shadow picks stay out of the posted numbers');
+});

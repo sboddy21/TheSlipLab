@@ -106,6 +106,8 @@ export function renderLines(c) {
     el('td', { class: 'tsl-cell-num', text: wonText(m.wonWhenToward) }), el('td', { class: 'tsl-cell-num', text: wonText(m.wonWhenAway) })])));
   $('linesBiggest').replaceChildren(...(c.biggest.length ? c.biggest.map(b => el('li', { text: `${b.sport} ${b.date} · ${b.pick}: ${posted(b.posted, b.isPrice)} at post, ${posted(b.closed, b.isPrice)} at close (${sign(b.move.delta)}${b.move.unit === 'pts' ? ' pts' : ' pts of win chance'} ${b.move.dir === 'toward' ? 'our way' : 'against'}) · ${b.result}` }))
     : [el('li', { text: 'No closing prices yet. They start with the next picks posted.' })]));
+  $('linesShadow').replaceChildren(...((c.shadow || []).length ? c.shadow.map(x => el('li', { text: `${x.name} (paused, since ${x.since}): ${x.win}-${x.loss}${x.push ? `-${x.push}` : ''}${x.winRate == null ? '' : ` (${x.winRate}%)`}, ${x.picks} picked · line moved our way ${x.towardRate == null ? '—' : `${x.towardRate}%`} of ${x.toward + x.away}` }))
+    : [el('li', { text: 'Nothing paused is being tracked yet. It starts with the next NHL or college football slate.' })]));
   $('linesNote').textContent = `Around 100 moves before reading much into it; above 52% our way over a few hundred is a good sign, near 50% means the market already knew what the model knows. Closing price saved within 15 minutes of the start. Updated ${when(c.generatedAt)}.`;
 }
 

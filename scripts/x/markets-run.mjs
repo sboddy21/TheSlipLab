@@ -96,6 +96,7 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
   }
 
   // 3) Today's lines and picks, per sport, inside each sport's window.
+  let shadowed = 0;
   const today = easternDate(now);
   for (const slot of M.nflPropSlots(data.nflProps, now)) {
     const id = `picks:NFL:${today}:${slot}`;
@@ -118,6 +119,14 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
         : []; // NFL props post per kickoff time, above.
       const post = M.picksPost(sport, picks.filter(M.notPaused), now);
       if (post) out.push(post);
+      // Paused markets are still picked and graded, privately (Jan 1 2027): a
+      // "shadow" record on the admin page decides when they come back.
+      const shadow = picks.filter(p => !M.notPaused(p)), shadowId = `shadow:${sport}:${today}`;
+      if (shadow.length && !done.has(shadowId)) {
+        ledger.posts.push({ id: shadowId, sport, kind: 'shadow', date: today, postedAt: new Date(now).toISOString() });
+        ledger.picks.push(...shadow.map(({ strength, ...p }) => ({ ...p, postId: shadowId, shadow: true })));
+        done.add(shadowId); shadowed += shadow.length;
+      }
     }
   }
 
@@ -130,7 +139,7 @@ export async function runMarkets({ now, ledger, data, events, finalsNhl, send, l
     if (post.picks) ledger.picks.push(...post.picks.map(p => ({ ...p, postId: post.id })));
     sent.push(post.id);
   }
-  return { sent, graded, closes, failures };
+  return { sent, graded, closes, shadowed, failures };
 }
 
 export function discordSender(env = process.env, fetcher = fetch) {
@@ -159,7 +168,7 @@ async function main() {
   };
   const before = JSON.stringify(ledger);
   const result = await runMarkets({ now, ledger, data, events: espnEvents(), finalsNhl: nhlFinals(), send: discordSender(env) });
-  console.log(`Markets: sent ${result.sent.join(', ') || 'nothing'}; graded ${result.graded}; closing prices saved ${result.closes}`);
+  console.log(`Markets: sent ${result.sent.join(', ') || 'nothing'}; graded ${result.graded}; closing prices saved ${result.closes}; paused picks tracked privately ${result.shadowed}`);
   if (JSON.stringify(ledger) !== before) {
     await fs.mkdir(new URL('data/x/', root), { recursive: true });
     await fs.writeFile(new URL(LEDGER, root), `${JSON.stringify(ledger, null, 1)}\n`);

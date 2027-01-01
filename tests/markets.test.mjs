@@ -114,8 +114,10 @@ test('full flow: lines and picks posted once, graded the next day, recap with a 
   let r = await runMarkets({ now: day1, ledger, data: { cfbBoard: cfb }, events, finalsNhl: async () => new Map(), send, log: () => {} });
   assert.deepEqual(r.sent, ['lines:CFB:2026-12-26', 'picks:CFB:2026-12-26']);
   assert.deepEqual(sent.map(s => s.channel), ['lines', 'picks']);
+  const posted = () => ledger.picks.filter(p => !p.shadow);
   const picks = ledger.picks.length;
-  assert.ok(picks > 0 && ledger.picks.every(p => p.postId === 'picks:CFB:2026-12-26' && !p.result));
+  assert.ok(posted().length > 0 && posted().every(p => p.postId === 'picks:CFB:2026-12-26' && !p.result));
+  assert.ok(ledger.picks.filter(p => p.shadow).every(p => p.postId === 'shadow:CFB:2026-12-26' && p.market !== 'moneyline'), 'paused spreads/totals tracked privately');
   r = await runMarkets({ now: day1 + 15 * 60e3, ledger, data: { cfbBoard: cfb }, events, finalsNhl: async () => new Map(), send, log: () => {} });
   assert.deepEqual(r.sent, [], 'never posted twice');
   // Next morning: finals in.
@@ -137,7 +139,7 @@ test('a failed message is retried next run, and webhooks are checked', async () 
   const events = async (sport, date) => (sport === 'CFB' && date === '2026-12-26' ? pre : []);
   const r = await runMarkets({ now: at('2026-12-26T13:30:00Z'), ledger, data: { cfbBoard: cfb }, events, finalsNhl: async () => new Map(), send: async () => { throw new Error('Discord answered 500'); }, log: () => {} });
   assert.equal(r.failures.length, 2);
-  assert.equal(ledger.posts.length, 0);
+  assert.equal(ledger.posts.filter(p => p.kind !== 'shadow').length, 0, 'nothing counted as posted');
   await assert.rejects(discordSender({ DISCORD_WEBHOOK_URL: 'https://evil.example/x' })('lines', 'hi'), /No Discord webhook/);
   let body;
   await discordSender({ DISCORD_WEBHOOK_PICKS: 'https://discord.com/api/webhooks/1/a' }, async (u, init) => { body = JSON.parse(init.body); return { ok: true, status: 204 }; })('picks', 'hello');
@@ -153,5 +155,5 @@ test('paused markets: NHL totals and college football spreads and totals are not
   const cfb = fx('cfb_board.json');
   const pre = cfb.games.map(g => event({ id: String(g.id), date: g.date, home: g.home.location, away: g.away.location, spread: -7, total: 50 }));
   await runMarkets({ now: at('2026-12-26T13:30:00Z'), ledger, data: { cfbBoard: cfb }, events: async (sport, date) => (sport === 'CFB' && date === '2026-12-26' ? pre : []), finalsNhl: async () => new Map(), send: async () => {}, log: () => {} });
-  assert.ok(ledger.picks.length && ledger.picks.every(p => p.market === 'moneyline'));
+  assert.ok(ledger.picks.length && ledger.picks.filter(p => !p.shadow).every(p => p.market === 'moneyline'));
 });

@@ -93,9 +93,20 @@ function summarize(rows) {
   return { picks: n, toward, away, same: n - moved, towardRate: rate(toward, moved), wonWhenToward: settled('toward'), wonWhenAway: settled('away') };
 }
 
+export function shadowRecord(picks) {
+  const out = new Map();
+  for (const p of picks) {
+    const k = `${p.sport} ${marketName(p)}`, x = out.get(k) || out.set(k, { name: k, picks: 0, win: 0, loss: 0, push: 0, toward: 0, away: 0, since: p.date }).get(k);
+    x.picks++; if (x[p.result] !== undefined) x[p.result]++;
+    const m = lineMove(p); if (m?.dir === 'toward') x.toward++; if (m?.dir === 'away') x.away++;
+    if (p.date < x.since) x.since = p.date;
+  }
+  return [...out.values()].map(x => ({ ...x, winRate: rate(x.win, x.win + x.loss), towardRate: rate(x.toward, x.toward + x.away) }));
+}
+
 // The admin page's section.
 export function buildClosing({ ledger = null, now = Date.now() } = {}) {
-  const picks = ledger?.picks || [];
+  const all = ledger?.picks || [], picks = all.filter(p => !p.shadow);
   const rows = picks.filter(p => p.result !== 'void').map(p => ({ p, move: lineMove(p) })).filter(r => r.move);
   const group = key => {
     const out = new Map();
@@ -108,6 +119,8 @@ export function buildClosing({ ledger = null, now = Date.now() } = {}) {
     waiting: picks.filter(p => !p.result && !p.close && Date.parse(p.kickoff) > now).length,
     overall: summarize(rows),
     bySport: group(p => p.sport),
+    // Paused markets, picked and graded privately: wins and losses, and the line moves.
+    shadow: shadowRecord(all.filter(p => p.shadow)),
     byMarket: group(p => `${p.sport} ${marketName(p)}`),
     biggest: [...rows].filter(r => r.move.dir !== 'same').sort((a, b) => Math.abs(b.move.delta) - Math.abs(a.move.delta)).slice(0, 8).map(({ p, move }) => ({
       sport: p.sport, date: p.date, pick: p.player ? `${p.player} ${p.side} ${p.stat}` : `${p.side === 'home' ? p.home : p.side === 'away' ? p.away : p.side} ${marketName(p).toLowerCase()} (${p.matchup})`,

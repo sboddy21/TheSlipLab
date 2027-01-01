@@ -320,6 +320,7 @@ const pctText = r => (r.win + r.loss ? ` (${Math.round((r.win / (r.win + r.loss)
 export function recapPost(post, allPicks) {
   const S = SPORTS[post.sport];
   const base = `picks:${post.sport}:${post.date}`; // one recap per day, across NFL kickoff-time posts
+  allPicks = allPicks.filter(p => !p.shadow); // paused markets' private record never shows in Discord
   const day = allPicks.filter(p => p.postId === base || String(p.postId).startsWith(`${base}:`));
   if (!day.length || day.some(p => !p.result)) return null;
   const mark = r => ({ win: '✅', loss: '❌', push: '➖', void: '➖' }[r]);
