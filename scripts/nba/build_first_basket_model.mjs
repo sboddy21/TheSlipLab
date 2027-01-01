@@ -25,17 +25,44 @@ async function scheduleIds(year) {
   const schedules = await mapLimit(TEAMS, 10, team => fetchJson(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${team}/schedule?season=${year}`).catch(() => null));
   return [...new Set(schedules.flatMap(data => data?.events || []).filter(event => event?.seasonType?.type === 2 && event?.competitions?.[0]?.status?.type?.completed).map(event => String(event.id || "")).filter(Boolean))];
 }
-function selectCandidates(pool, profiles) {
+// Jan 1 2027, two fixes:
+// 1. The NBA's box score (confirmed starters) uses NBA player ids; our history
+//    uses ESPN's. Players are matched to their history by name, then carry the
+//    ESPN id, so a confirmed lineup keeps every player's record (before this,
+//    confirmed games fell back to about 10% for everyone).
+// 2. Projected starters (before lineups are posted) are the team's starters
+//    from its most recent games, not its most starts ever: on 2,900 saved
+//    team-games the last game's starters got 83.5% of starters right, against
+//    64.6% for most starts ever.
+const plainName = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, "").replace(/[^a-z]/g, "");
+export function historyIndex(historyGames) {
+  const byName = new Map(), starts = new Map();
+  for (const game of historyGames) for (const s of game.starters || []) {
+    byName.set(plainName(s.player), String(s.playerId));
+    const list = starts.get(String(s.playerId)) || starts.set(String(s.playerId), []).get(String(s.playerId));
+    list.push(String(game.date));
+  }
+  return { byName, starts };
+}
+export function selectCandidates(pool, profiles, historyGames = []) {
+  const index = historyIndex(historyGames);
   const grouped = new Map();
   for (const player of pool.players || []) {
     if (String(player.status).toUpperCase() === "OUT") continue;
+    const known = profiles.players.has(String(player.playerId)) ? String(player.playerId) : index.byName.get(plainName(player.player));
+    const id = known || String(player.playerId);
     const teamId = String(player.teamId || ""); if (!grouped.has(teamId)) grouped.set(teamId, []);
-    grouped.get(teamId).push({ ...player, historicalStarts: profiles.players.get(String(player.playerId))?.starterGames || 0, lineupStatus: player.starter && player.starterKnown ? "CONFIRMED" : "PROJECTED" });
+    grouped.get(teamId).push({ ...player, playerId: id, sourcePlayerId: String(player.playerId), starts: index.starts.get(id) || [], historicalStarts: profiles.players.get(id)?.starterGames || 0, lineupStatus: player.starter && player.starterKnown ? "CONFIRMED" : "PROJECTED" });
   }
   return [...grouped.values()].flatMap(rows => {
     const confirmed = rows.filter(row => row.lineupStatus === "CONFIRMED");
-    return confirmed.length === 5 ? confirmed : rows.sort((a, b) => b.historicalStarts - a.historicalStarts).slice(0, 5).map(row => ({ ...row, lineupStatus: "PROJECTED" }));
-  });
+    if (confirmed.length === 5) return confirmed;
+    // The team's last five game dates in our history, newest first.
+    const dates = [...new Set(rows.flatMap(row => row.starts))].sort().reverse().slice(0, 5);
+    const score = row => [Number(row.starts.includes(dates[0])), dates.filter(d => row.starts.includes(d)).length, row.historicalStarts];
+    const better = (a, b) => { const x = score(a), y = score(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; };
+    return rows.sort(better).slice(0, 5).map(row => ({ ...row, lineupStatus: "PROJECTED" }));
+  }).map(({ starts, ...row }) => row);
 }
 function lastFiveFirstBasket(historyGames, playerId) {
   const games = historyGames.filter(game => (game.starters || []).some(starter => String(starter.playerId) === String(playerId))).slice(-5).reverse();
@@ -60,7 +87,7 @@ async function main() {
   const ids = (await Promise.all(years.map(scheduleIds))).flat().filter(id => !known.has(id));
   const additions = (await mapLimit(ids, 12, async id => { try { return parseFirstBasketGame(await fetchJson(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${id}`)); } catch { return null; } })).filter(Boolean);
   const historyGames = [...cache.games, ...additions].sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-1600);
-  const profiles = buildFirstBasketProfiles(historyGames); const candidates = selectCandidates(pool, profiles);
+  const profiles = buildFirstBasketProfiles(historyGames); const candidates = selectCandidates(pool, profiles, historyGames);
   const validation = backtestFirstBasketModel(historyGames);
   const generatedAt = new Date().toISOString();
   const previous = read(OUT, null);
