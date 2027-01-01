@@ -67,12 +67,12 @@ export function gradeReceiving(snapshots = [], games = []) {
   return { graded: misses.length, typicalMiss: misses.length ? round1(misses.reduce((a, b) => a + b, 0) / misses.length) : null };
 }
 
-export function buildNflPage({ td, receiving, schedule, weather, results, history, props, now = Date.now() }) {
+export function buildNflPage({ td, receiving, schedule, weather, results, history, props, injuries = null, now = Date.now() }) {
   const week = Number(td?.week);
   const weatherById = new Map((weather?.games || []).map(row => [String(row.gameId), row.forecast || null]));
   const weekGames = (schedule?.games || []).filter(game => Number(game.week) === week && Number(game.seasonType) === 2);
   // Model winner, spread and total next to ESPN's line (Dec 27 2026), and the season test.
-  const model = gameProjections(schedule, new Set(weekGames.map(g => String(g.gameId))), now);
+  const model = gameProjections(schedule, new Set(weekGames.map(g => String(g.gameId))), now, { history, injuries });
   const games = weekGames.map(game => {
     const forecast = weatherById.get(String(game.gameId));
     const m = model.byId.get(String(game.gameId)) || {};
@@ -122,10 +122,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     td, receiving: await read(new URL('nfl_receiving_yards_board.json', data), {}), schedule: await read(new URL('nfl_schedule.json', data), {}),
     weather: await read(new URL('nfl_weather.json', data), {}), results: await read(new URL('nfl_results_tracking.json', data), {}),
     history: await read(new URL('../../data/nfl/current_usage_games.json', import.meta.url), {}),
-    props: await read(new URL('nfl_props.json', data), null)
+    props: await read(new URL('nfl_props.json', data), null),
+    injuries: await read(new URL('nfl_injuries.json', data), null)
   });
   const target = new URL('nfl_page.json', data);
   await fs.writeFile(new URL(`${target.href}.tmp`), `${JSON.stringify(page)}\n`);
   await fs.rename(new URL(`${target.href}.tmp`), target);
   console.log(`NFL page: week ${page.week}, ${page.games.length} games, ${page.touchdowns.length} TD, ${page.receiving.length} receiving`);
+  const qbNotes = page.games.flatMap(g => ['away', 'home'].map(side => g.projection?.qbs?.[side] && `${g[side].abbreviation} ${g.projection.qbs[side].name}: ${g.projection.qbs[side].status}${g.projection.qbs[side].out ? ' (projection adjusted)' : ''}`)).filter(Boolean);
+  console.log(`NFL QBs on the injury report: ${qbNotes.length ? qbNotes.join('; ') : 'none'}`);
 }

@@ -109,13 +109,66 @@ export function testSummary(rows, season) {
 }
 
 // Everything the page needs for this week's games, keyed by game id, and the test.
-export function gameProjections(schedule, weekGameIds, now = Date.now()) {
+export function gameProjections(schedule, weekGameIds, now = Date.now(), { history = null, injuries = null } = {}) {
   const games = ratingGames(schedule);
   const fit = fitBefore(games, now + 86_400_000); // every game finished before now
+  const qbs = usualQbs(history, now);
   const out = new Map();
   for (const g of games) {
     if (!weekGameIds.has(g.id)) continue;
-    out.set(g.id, { projection: g.completed ? null : project(g, fit), line: g.market });
+    const projection = g.completed ? null : withQbs(project(g, fit), qbReport(g.home.id, qbs, injuries), qbReport(g.away.id, qbs, injuries));
+    out.set(g.id, { projection, line: g.market });
   }
   return { byId: out, test: testSummary(walkForward(games), schedule?.season ?? null), homeEdge: fit ? round1(fit.homeAdvantage) : null };
+}
+
+// ---------------------------------------------------------------- starting QB
+// Jan 1 2027. When a team's usual QB is ruled out (injury report: Out,
+// Doubtful or injured reserve), the projection drops. Measured on this season:
+// in 54 team-games started by a backup QB (weeks 4-17), teams finished 3.9
+// points worse than this model projected, and those games totaled about 3
+// fewer points than the others (relative to the projection). Used slightly
+// rounded down for the small sample: 3.5 points off the margin, 2.5 off the
+// total, per team starting a backup.
+export const QB_OUT = { margin: 3.5, total: 2.5 };
+const OUT_STATUSES = /^(out|doubtful|injured reserve|ir|pup|suspended|did not participate - out)/i;
+
+// The team's usual QB: most starts (most passes thrown) in its last 6 games.
+export function usualQbs(history, beforeDate = Infinity) {
+  const games = (history?.games || []).filter(g => Date.parse(g.gameDate) < beforeDate).sort((a, b) => Date.parse(b.gameDate) - Date.parse(a.gameDate));
+  const teams = new Map();
+  for (const g of games) {
+    const byTeam = new Map();
+    for (const p of g.players || []) if (p.passAttempts > (byTeam.get(p.team)?.passAttempts || 0)) byTeam.set(p.team, p);
+    for (const [team, p] of byTeam) {
+      const t = teams.get(team) || teams.set(team, { games: 0, starts: new Map(), names: new Map() }).get(team);
+      if (t.games >= 6) continue;
+      t.games++; t.starts.set(p.playerId, (t.starts.get(p.playerId) || 0) + 1); t.names.set(p.playerId, p.name);
+    }
+  }
+  const out = new Map();
+  for (const [team, t] of teams) {
+    const ranked = [...t.starts].sort((a, b) => b[1] - a[1]);
+    out.set(team, { id: ranked[0][0], name: t.names.get(ranked[0][0]), starts: ranked[0][1], of: t.games, next: ranked[1] ? { id: ranked[1][0], name: t.names.get(ranked[1][0]) } : null });
+  }
+  return out;
+}
+
+// { name, status, out, next } for the team's usual QB, or null when he isn't listed.
+export function qbReport(team, qbs, injuries) {
+  const qb = qbs.get(team);
+  if (!qb) return null;
+  const entry = (injuries?.injuries || []).find(i => String(i.playerId) === String(qb.id) || (i.team === team && i.playerName === qb.name));
+  if (!entry) return null;
+  return { name: qb.name, status: entry.status, detail: [entry.type, entry.detail].filter(Boolean).join(' · ') || null, out: OUT_STATUSES.test(String(entry.status || '')), next: qb.next?.name || null };
+}
+
+// The projection with any ruled-out QB taken off.
+export function withQbs(projection, home, away) {
+  if (!projection) return projection;
+  const h = home?.out ? 1 : 0, a = away?.out ? 1 : 0;
+  if (!h && !a) return { ...projection, qbs: home || away ? { home: home || null, away: away || null } : undefined };
+  const margin = projection.margin - QB_OUT.margin * h + QB_OUT.margin * a, total = projection.total - QB_OUT.total * (h + a);
+  return { ...projection, margin: round1(margin), total: round1(total), homeScore: round1((total + margin) / 2), awayScore: round1((total - margin) / 2),
+    homeWinChance: round1(homeWinChance(margin) * 1000) / 1000, qbs: { home: home || null, away: away || null }, beforeQbs: { margin: projection.margin, total: projection.total } };
 }

@@ -123,6 +123,14 @@ export function lineText(game) {
   return [spread, l.total != null ? `O/U ${l.total}` : null].filter(Boolean);
 }
 
+// "BAL QB Lamar Jackson: Out (ankle). Tyler Huntley likely starts; projection adjusted."
+export function qbNotes(game) {
+  const q = game.projection?.qbs;
+  if (!q) return [];
+  return ['away', 'home'].map(side => q[side] && { out: q[side].out, text: `${game[side].abbreviation} QB ${q[side].name}: ${q[side].status}${q[side].detail ? ` (${q[side].detail})` : ''}.${q[side].out ? `${q[side].next ? ` ${q[side].next} likely starts;` : ''} projection lowered ${QB_NOTE}.` : ' Projection assumes he plays.'}` }).filter(Boolean);
+}
+const QB_NOTE = 'by 3.5 points (what backup QBs cost teams this season)';
+
 export function gameDetails(game) {
   const p = game.projection;
   if (!p) return null;
@@ -226,6 +234,7 @@ function gameCard(game, now) {
       pre && lines.length ? el('p', { class: 'tsl-game__lines' }, lines.flatMap((line, i) => (i ? [el('br'), line] : [line]))) : null
     ]),
     pre && game.projection ? el('p', { class: 'tsl-text', text: `Projected: ${game.away.abbreviation} ${whole(game.projection.awayScore)}, ${game.home.abbreviation} ${whole(game.projection.homeScore)}` }) : null,
+    ...(pre ? qbNotes(game).map(n => el('p', {}, [n.out ? el('span', { class: 'tsl-badge tsl-badge--warn', text: 'QB out' }) : null, n.out ? ' ' : null, el('span', { class: 'tsl-meta', text: n.text })])) : []),
     pre ? el('dl', { class: 'tsl-kv' }, [
       el('div', {}, [el('dt', { text: 'Weather' }), el('dd', { text: game.indoor ? 'Indoors' : weather || '—' })]),
       ...top.map(r => el('div', {}, [el('dt', { text: `${r.name} (${r.team})` }), el('dd', { text: `${Math.round(r.chance)}% to score` })]))
