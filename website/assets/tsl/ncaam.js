@@ -54,9 +54,16 @@ export function gameView(game, board, now) {
     pick: moneyline?.probability != null ? { team: moneyline.selection, probability: moneyline.probability, eligible: Boolean(game.prediction?.eligible), why: moneyline.why } : null,
     reads: reads.filter(read => read.market !== 'moneyline'),
     lines, disagreement: gap?.disagrees ? gap : null,
+    missing: upcoming ? missingText(game) : null,
     context: [game.neutral ? 'Neutral court' : game.conferenceGame ? 'Conference game' : 'Non-conference', game.venue, game.broadcast].filter(Boolean).join(' · '),
     teams: [game.away, game.home].map(team => ({ name: team.shortName || team.name, record: team.record || '', ppg: team.stats?.avgPoints ?? null }))
   };
+}
+
+// "Missing lately: J. Smith (UCLA), out 3 straight, 18% of scoring"
+export function missingText(game) {
+  const rows = [['away', game.away], ['home', game.home]].flatMap(([side, team]) => (game.missing?.[side] || []).map(p => `${p.name} (${abbr(team)}), out ${p.missed} straight, ${Math.round(p.pointsShare * 100)}% of scoring`));
+  return rows.length ? `Missing lately: ${rows.join('; ')}` : null;
 }
 
 export function filterGames(views, filter) {
@@ -96,6 +103,7 @@ function gameCard(view) {
       ]))) : null,
       el('dl', { class: 'tsl-kv' }, view.teams.map(team => el('div', {}, [el('dt', { text: team.name }), el('dd', { text: [team.record, team.ppg != null ? `${team.ppg} PPG` : ''].filter(Boolean).join(' · ') || '—' })]))),
       el('p', { class: 'tsl-meta', text: view.context }),
+      view.missing ? el('p', { class: 'tsl-fine', text: 'Missing lately comes from box scores: regulars who sat out the team\'s last two or more games. It doesn\'t change the pick.' }) : null,
       view.pick?.eligible && view.state === 'pre' ? el('div', { class: 'tsl-stack' }, [
         el('button', { class: 'tsl-btn', type: 'button', 'data-ai-game': view.id, text: 'Get the AI matchup read' }),
         el('div', { class: 'tsl-stack', 'data-ai-out': view.id, 'aria-live': 'polite' })
@@ -109,6 +117,7 @@ function gameCard(view) {
       lines.length ? el('p', { class: 'tsl-game__lines' }, lines.flatMap((line, i) => (i ? [el('br'), line] : [line]))) : null
     ]),
     view.disagreement ? el('p', { class: 'tsl-badge tsl-badge--warn', text: `Model and betting line disagree: line implies ${pct(view.disagreement.market)} for ${view.pick.team}` }) : null,
+    view.missing ? el('p', { class: 'tsl-meta', text: view.missing }) : null,
     details
   ]);
 }

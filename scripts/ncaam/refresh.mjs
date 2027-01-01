@@ -7,6 +7,23 @@ const directory = new URL('../../website/data/', import.meta.url);
 async function read(name, fallback) { try { return JSON.parse(await fs.readFile(new URL(name, directory), 'utf8')); } catch { return fallback; } }
 async function write(name, data) { const target = new URL(name, directory); await fs.writeFile(new URL(target.href + '.tmp'), JSON.stringify(data, null, 2) + '\n'); await fs.rename(new URL(target.href + '.tmp'), target); }
 import { fetchScoreboard } from './scoreboard.mjs';
+import { teamLogs } from './boxscores.mjs';
+import { missingPlayers } from '../../website/lib/missing-players.mjs';
+
+// "Missing lately" on each game (Jan 1 2027): regulars out of the team's last 2+
+// games, from saved box scores. Information only: tested on 1,232 games, it
+// didn't improve the winner chances, so it never changes them.
+export const MISSING_SHOWN = { minMissed: 2, minPointsShare: 0.08, perTeam: 3 };
+export function missingLately(logs, game, date) {
+  const side = team => missingPlayers(logs, String(team.id), date).missing
+    .filter(p => p.missed >= MISSING_SHOWN.minMissed && p.pointsShare >= MISSING_SHOWN.minPointsShare)
+    .slice(0, MISSING_SHOWN.perTeam).map(p => ({ name: p.name, missed: p.missed, pointsShare: p.pointsShare }));
+  const away = side(game.away), home = side(game.home);
+  return away.length || home.length ? { away, home } : null;
+}
+async function boxLogs() {
+  try { return teamLogs(JSON.parse(await fs.readFile(new URL('../../data/ncaam/boxscores.json', import.meta.url), 'utf8'))); } catch { return []; }
+}
 export async function refresh(date = easternDate()) {
   const now = Date.now(), generatedAt = new Date(now).toISOString();
   const previous = await read('ncaam_results.json', { games: [] });
@@ -23,6 +40,8 @@ export async function refresh(date = easternDate()) {
     model = result.model;
     for (const game of joined) game.prediction = result.forecasts.get(game.id);
   } catch (error) { model.reason = error.message; }
+  const logs = await boxLogs();
+  for (const game of joined) { const missing = missingLately(logs, game, date); if (missing) game.missing = missing; }
   const canonical = { events: games.map(g => ({ id: g.id, home: g.home.name, away: g.away.name, kickoff: g.kickoff })), quotes: joined.flatMap(g => g.quotes.map(q => ({ ...q, providerEventId: g.id }))) };
   const errors = [...catalog.errors];
   // Re-check unfinished games from the past week only; postponed or cancelled

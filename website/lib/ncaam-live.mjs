@@ -55,7 +55,8 @@ export async function loadNcaamLiveBoard(readPublished, { now = Date.now(), read
     return {
       ...game,
       quotes: mergeGameQuotes(game, [...quotes, ...scoreboardQuotes(event, live.observedAt, now)]),
-      ...(matched && canPredict && saved.prediction ? { prediction: saved.prediction } : {})
+      ...(matched && canPredict && saved.prediction ? { prediction: saved.prediction } : {}),
+      ...(matched && saved.missing ? { missing: saved.missing } : {})
     };
   }).filter(Boolean);
 
