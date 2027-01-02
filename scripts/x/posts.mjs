@@ -424,16 +424,40 @@ export function receiptLine(recap, today) {
   return null;
 }
 
+// One sheet section per recap, every pick with its result: hits and misses.
+function receiptSection(r, today) {
+  const img = Array.isArray(r.image) ? null : r.image;
+  const mark = m => (m === true ? '✅ ' : m === false ? '❌ ' : '➖ ');
+  const label = { nba: 'NBA points', nhl: 'NHL goals', nfl: 'NFL TDs', ncaam: 'College hoops', cfb: 'College football' }[String(r.id).split('-recap:')[0]] || r.sport;
+  const late = r.date && r.date !== previousDate(today) ? ` (${shortDate(r.date)})` : '';
+  if (img?.rows?.length) return { heading: `${label}${late} · ${String(img.title).replace(' winners right', ' right')}`, lines: img.rows.map(row => ({ text: `${'mark' in row ? mark(row.mark) : ''}${row.name}${row.meta ? ` (${row.meta})` : ''}`, right: (row.values || []).join(' → '), tone: row.mark === false ? 'bad' : undefined })) };
+  const lines = String(r.text).split('\n').filter(l => /^(✅|❌|➖|Ticket #)/.test(l)).map(l => ({ text: l }));
+  return lines.length ? { heading: receiptLine(r, today) ?? r.sport, lines } : null;
+}
+
 export function dailyReceipts(recaps, now) {
   const today = easternDate(now);
   const rank = r => (String(r.id).startsWith('nba-parlay-recap:') ? 9 : RECEIPT_ORDER.indexOf(r.sport) + 1 || 8);
   const list = (recaps || []).map(r => ({ r, line: receiptLine(r, today) })).filter(x => x.line).sort((a, b) => rank(a.r) - rank(b.r));
   if (!list.length) return null;
-  const images = list.flatMap(x => (Array.isArray(x.r.image) ? x.r.image : [x.r.image])).filter(Boolean).slice(0, 4);
+  // Images: each recap's own card while they fit in X's four; past that, the
+  // rest share one combined sheet, so no sport's results are left out (Jan 1 2027).
+  const own = list.map(x => (Array.isArray(x.r.image) ? x.r.image : [x.r.image]).filter(Boolean));
+  let images = own.flat();
+  if (images.length > 4) {
+    const keep = [];
+    let i = 0;
+    while (i < list.length && keep.length + own[i].length <= 3) keep.push(...own[i++]);
+    const sections = list.slice(i).map(x => receiptSection(x.r, today)).filter(Boolean);
+    images = [...keep, { kind: 'sheet', sport: 'ALL', title: 'Graded', subtitle: `Every pick, hits and misses · ${shortDate(previousDate(today))}`, sections, footer: 'Every pick graded the next morning, misses included.' }];
+  }
+  // Text: one line per sport, never dropped. Too long for X: shorter lines, then a shorter close.
   const head = `🧾 Last night's receipts`;
-  const tail = 'Misses included. Full record in bio.';
-  let lines = list.map(x => x.line);
-  const build = ls => `${head}\n\n${ls.join('\n')}\n\n${tail}`;
-  while (lines.length > 1 && xLength(build(lines)) > 280) lines = lines.slice(0, -1);
-  return { id: `receipts:${today}`, sport: 'ALL', kind: 'receipts', date: today, covers: list.map(x => x.r.id), text: build(lines), image: images };
+  const build = (ls, tail) => `${head}\n\n${ls.join('\n')}\n\n${tail}`;
+  const short = l => l.replace('NBA scoring projections', 'NBA points').replace('NHL top 5 goal picks', 'NHL goal picks').replace('NFL Touchdown AI top 3', 'NFL TD picks').replace('College hoops top 5', 'College hoops').replace('average miss ', 'miss ').replace(' winners right', ' right');
+  const lines = list.map(x => x.line);
+  let text = build(lines, 'Misses included. Full record in bio.');
+  if (xLength(text) > 280) text = build(lines.map(short), 'Misses included. Full record in bio.');
+  if (xLength(text) > 280) text = build(lines.map(short), 'Misses included.');
+  return { id: `receipts:${today}`, sport: 'ALL', kind: 'receipts', date: today, covers: list.map(x => x.r.id), text, image: images };
 }

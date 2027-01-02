@@ -15,10 +15,19 @@ export function perGame(value, games) {
   return games > 0 ? Number(value || 0) / games : 0;
 }
 
+// Goals per game is shrunk toward what the player's shots would score at the
+// league shooting rate, worth GOAL_PRIOR_GAMES games. A skater with 1 goal in
+// 1 game no longer shows 41% (Noah Gregor, Jason Polin, Dec 2026). Tested on
+// 19,387 skater-games this season: Brier 0.1259 -> 0.1238 (Jan 1 2027).
+export const GOAL_RAW_MODEL = 'shrink20', GOAL_PRIOR_GAMES = 20, LEAGUE_SHOOTING = 0.114;
+export function goalsPerGame(goals, shots, games) {
+  return games > 0 ? (Number(goals || 0) + GOAL_PRIOR_GAMES * perGame(shots, games) * LEAGUE_SHOOTING) / (games + GOAL_PRIOR_GAMES) : 0;
+}
+
 export function projectionFor(player) {
   const games = Number(player.gamesPlayed || 0);
   const shots = perGame(player.shots, games);
-  const goals = perGame(player.goals, games);
+  const goals = goalsPerGame(player.goals, player.shots, games);
   const assists = perGame(player.assists, games);
   const toi = Number(player.timeOnIcePerGame || 0) / 60;
   const roleFactor = clamp(0.88 + (toi - 15) * 0.012, 0.82, 1.12);

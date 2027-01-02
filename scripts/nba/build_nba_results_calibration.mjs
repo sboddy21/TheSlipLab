@@ -34,7 +34,7 @@ function projectionRows(payloads) {
   })).filter(row => MARKETS.every(market => finite(row.projections[market])));
 }
 
-export function updateTracking({ games, pool, points, rebounds, assists, threes, lines, history, playerHistory = { players: [] }, backfill = null }, now = Date.now()) {
+export function updateTracking({ games, pool, points, rebounds, assists, threes, lines, history, playerHistory = { players: [] }, backfill = null, boxScores = null }, now = Date.now()) {
   const output = structuredClone(history || { sport: "NBA", version: "1.0", snapshots: [] });
   if (!Array.isArray(output.snapshots)) output.snapshots = [];
   const projections = projectionRows({ points, rebounds, assists, threes });
@@ -83,6 +83,7 @@ export function updateTracking({ games, pool, points, rebounds, assists, threes,
     list.push(log);
     logsByPlayer.set(String(row.playerId), list);
   }
+  const boxIndex = boxLogs(boxScores);
   const SAME_GAME_MS = 6 * 3600_000;
   const poolByKey = new Map((pool.players || []).map(player => [`${player.gameId}:${player.playerId}`, player]));
   for (const snapshot of output.snapshots) {
@@ -99,7 +100,10 @@ export function updateTracking({ games, pool, points, rebounds, assists, threes,
     const log = logs.find(row => Math.abs(Date.parse(row.gameDate) - tip) < SAME_GAME_MS);
     // Later games logged but not this one: the player did not play.
     const laterOnly = !log && logs.some(row => Date.parse(row.gameDate) > tip + 2 * SAME_GAME_MS);
-    const historicalPlayer = log ? { played: Number(log.minutes) > 0, boxScore: log } : laterOnly ? { played: false } : null;
+    // Box scores (data/nba/boxscores.json, collected 3 times a day) grade the
+    // next morning; the player game logs can lag two days (Jan 1 2027).
+    const box = !log ? boxIndex.get(`${boxName(snapshot.player || snapshot.playerName)}|${etDate(tip)}`) : null;
+    const historicalPlayer = log ? { played: Number(log.minutes) > 0, boxScore: log } : box ? { played: true, boxScore: box } : laterOnly ? { played: false } : null;
     if ((!game || Number(game.gameStatus) !== 3) && !historicalPlayer) continue;
     if (!snapshot.frozenPregame || !Number.isFinite(Date.parse(snapshot.capturedAt)) || Date.parse(snapshot.capturedAt) >= Date.parse(snapshot.gameTimeUTC)) continue;
     const player = historicalPlayer || poolByKey.get(key);
@@ -276,6 +280,22 @@ function write(name, payload) {
   fs.renameSync(temporary, target);
 }
 
+const boxName = name => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, "").replace(/[^a-z]/g, "");
+const etDate = ms => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
+// ESPN box scores by "name|date". Only players who played are in them. Rows:
+// [id, name, team, min, pts, reb, ast, fg3, starter]. A name twice on one date is left out.
+export function boxLogs(boxScores) {
+  const index = new Map(), seen = new Set();
+  const games = Array.isArray(boxScores?.games) ? boxScores.games : Object.values(boxScores?.games || {});
+  for (const g of games) for (const [, name, , min, pts, reb, ast, fg3] of g.p || []) {
+    const key = `${boxName(name)}|${g.date}`;
+    if (seen.has(key)) { index.delete(key); continue; }
+    seen.add(key);
+    index.set(key, { gameDate: g.date, minutes: min, points: pts, rebounds: reb, assists: ast, threesMade: fg3 });
+  }
+  return index;
+}
+
 // results-recovery.json: box scores (from the site's own saved ESPN game logs)
 // for projections the old game-ID matching never graded. Used once; harmless after.
 function recoveryRows() {
@@ -294,7 +314,8 @@ function main() {
     threes: read("nba_threes"),
     lines: read("nba_market_lines"),
     history: readOr("nba_projection_history", { sport: "NBA", version: "1.0", snapshots: [] }),
-    backfill: loadBackfill(recoveryRows())
+    backfill: loadBackfill(recoveryRows()),
+    boxScores: (() => { try { return JSON.parse(fs.readFileSync(new URL("../../data/nba/boxscores.json", import.meta.url), "utf8")); } catch { return null; } })()
   });
   const calibration = buildCalibration(history, games.date, Date.now(), readOr("nba_model_backtest", { markets: {} }));
   const results = buildResults(history, calibration, games.date);

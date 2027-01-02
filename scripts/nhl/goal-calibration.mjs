@@ -12,6 +12,7 @@
 // otherwise the raw chance is shown, as before.
 import fs from 'node:fs';
 import { fitPlatt, applyCalibration } from '../ncaam/calibration.mjs';
+import { GOAL_RAW_MODEL } from './core.mjs';
 
 export const CALIBRATION_FILE = new URL('./goal-calibration.json', import.meta.url);
 export const TEST_NIGHTS = 7, MIN_TRAIN = 1000, MIN_TEST = 300;
@@ -22,7 +23,8 @@ export function loadGoalCalibration() {
 
 // raw: 0-1. Returns the corrected chance, or raw if no accepted correction.
 export function correctGoalProbability(raw, calibration) {
-  if (!calibration?.accepted || !Number.isFinite(raw)) return raw;
+  // A correction fitted on another raw model's chances doesn't apply (Jan 1 2027: shrinkage).
+  if (!calibration?.accepted || calibration.rawModel !== GOAL_RAW_MODEL || !Number.isFinite(raw)) return raw;
   return applyCalibration(Math.min(0.95, Math.max(0.01, raw)), calibration);
 }
 
@@ -31,7 +33,7 @@ export function correctGoalProbability(raw, calibration) {
 export function gradedGoalRows(snapshots) {
   const rows = [];
   for (const s of snapshots || []) {
-    if (s.status !== 'graded' || !s.actual) continue;
+    if (s.status !== 'graded' || !s.actual || s.projections?.rawModel !== GOAL_RAW_MODEL) continue;
     const p = Number.isFinite(s.projections?.goalProbabilityRaw) ? s.projections.goalProbabilityRaw : s.projections?.goalModel ? null : s.projections?.goalProbability;
     if (Number.isFinite(p)) rows.push({ date: s.date, p, y: Number(s.actual.scored) > 0 ? 1 : 0 });
   }
@@ -46,7 +48,7 @@ export function fitGoalCalibration(rows, fittedAt = new Date().toISOString()) {
   const nights = [...new Set(rows.map(r => r.date))].sort();
   const cut = nights.at(-TEST_NIGHTS - 1);
   const train = rows.filter(r => r.date <= cut), test = rows.filter(r => r.date > cut);
-  const base = { version: 'nhl-goal-platt1', fittedAt, accepted: false };
+  const base = { version: 'nhl-goal-platt2', rawModel: GOAL_RAW_MODEL, fittedAt, accepted: false };
   if (!cut || train.length < MIN_TRAIN || test.length < MIN_TEST) return { ...base, reason: `Not enough graded skaters yet (train ${train.length}, test ${test.length})` };
   const { a, b } = fitPlatt(train.map(r => ({ p: Math.min(0.95, Math.max(0.01, r.p)), y: r.y })));
   const f = p => applyCalibration(Math.min(0.95, Math.max(0.01, p)), { a, b });

@@ -24,7 +24,9 @@ import { LIVE_LIMIT, liveFirstBasketPosts, loadLiveFirstBaskets, weeklyTool, goa
 export const DAILY_LIMIT = 12, EXTRA_LIMIT = 9;
 export const LIMITS = { X: { daily: DAILY_LIMIT, extras: EXTRA_LIMIT, perRun: 1 }, Discord: { daily: 30, extras: 30, perRun: 3 } };
 const RECAP_DAYS = 3;
-export const RECEIPTS_FROM = 10.5 * 60;
+export const RECEIPTS_FROM = 10.5 * 60, RECEIPTS_LATEST = 12 * 60;
+// Discord-only picks count in the X receipts from this slate on (earlier ones were never promised there).
+const PICK_SOURCES_FROM = '2027-01-01';
 const root = new URL('../../', import.meta.url);
 const readJson = async (path, fallback = null) => { try { return JSON.parse(await fs.readFile(new URL(path, root), 'utf8')); } catch { return fallback; } };
 
@@ -41,15 +43,25 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
   const live = liveToday < (channel === 'X' ? LIVE_LIMIT : 30) ? liveFirstBasketPosts(data.nbaLive, now).find(p => !posted.has(p.id)) : null;
   if (live) return live;
   const postedToday = todays.length - liveToday;
-  if (postedToday >= limit.daily) return null;
   const fresh = post => (post && !posted.has(post.id) ? P.datedRecap(post, now) : null);
+  // First Basket Cheatsheet: every NBA day, even past the daily limit. Dec 28
+  // and 29 it waited behind the extras cap and its window closed (Jan 1 2027).
+  const firstBasket = fresh(S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now));
+  if (postedToday >= limit.daily) return firstBasket;
   const { minutes } = P.easternParts(now);
   const candidates = [], recaps = [];
   // Backup goalie confirmed: goes first, it only matters before puck drop (Jan 1 2027).
   const alertsToday = todays.filter(p => p.kind === 'alert').length;
   if (alertsToday < (channel === 'X' ? GOALIE_ALERT_LIMIT : 10)) candidates.push(...goalieAlerts(data.nhlBoard, now).filter(p => !posted.has(p.id)).slice(0, 1));
+  if (firstBasket) candidates.push(firstBasket);
+  // X receipts grade every sport's picks, including the ones posted only on
+  // Discord (NHL and college hoops picks), so data.pickPosts holds both ledgers.
+  const own = new Set(ledger.posts.map(p => p.id));
+  const pickPosts = channel === 'X' && data.pickPosts ? [...ledger.posts, ...new Map(data.pickPosts.filter(p => !own.has(p.id) && p.date >= PICK_SOURCES_FROM).map(p => [p.id, p])).values()] : ledger.posts;
+  const yesterday = P.easternDate(now - 86_400_000);
+  let waiting = 0;
   if (minutes >= 8 * 60 && minutes <= 22 * 60) {
-    const recent = ledger.posts.filter(p => p.kind === 'tonight' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
+    const recent = pickPosts.filter(p => p.kind === 'tonight' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const original of recent) {
       const recap = original.sport === 'NBA' ? P.nbaRecap(original, data.nbaHistory)
         : original.sport === 'NHL' ? P.nhlRecap(original, data.nhlResults)
@@ -58,6 +70,7 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
         : original.sport === 'CFB' ? P.cfbRecap(original, data.cfbFinals) : null;
       const ready = fresh(recap);
       if (ready) recaps.push({ ...ready, quote: original.tweetId });
+      else if (!recap && original.date === yesterday) waiting++;
     }
     const tickets = ledger.posts.filter(p => p.kind === 'parlay' && Date.parse(p.postedAt) > now - RECAP_DAYS * 86_400_000);
     for (const date of new Set(tickets.map(t => t.date))) {
@@ -74,19 +87,20 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
   }
   // X: the graded recaps go out together as one "receipts" post a day, from
   // RECEIPTS_FROM ET (Dec 30 2026: single-sport recaps averaged about 70 views
-  // each). A recap graded after it waits for the next day's receipts.
-  // Discord keeps one post per recap.
+  // each). If last night's picks aren't all graded yet it waits, until
+  // RECEIPTS_LATEST at most (Jan 1 2027). A recap graded after that goes in
+  // the next day's receipts, marked with its date. Discord keeps one post per recap.
   if (channel === 'X') {
-    const receipts = minutes >= RECEIPTS_FROM ? P.dailyReceipts(recaps, now) : null;
+    const due = minutes >= RECEIPTS_FROM && (!waiting || minutes >= RECEIPTS_LATEST);
+    const receipts = due ? P.dailyReceipts(recaps, now) : null;
     if (receipts && !posted.has(receipts.id)) candidates.push(receipts);
   } else candidates.push(...recaps);
   // Discord only since Dec 31 2026 (X export, Dec 25-31): the college hoops
   // picks (about 110 views), the Monday scoreboard (59) and the "who gets the
   // points" roundup (about 105; the single-player "X is OUT" post does better).
-  const xToo = channel === 'X' ? [] : [P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now)];
-  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), P.nhlTonight(data.nhlBoard, now), ...xToo,
-    // First basket was the best X post type (Dec 2026), so it no longer waits behind the extras cap.
-    S.nbaFirstBasket(data.nbaFirstBasket, data.nbaPage, now),
+  // The NHL goal-scorer post too since Jan 1 2027 (owner: no routine NHL goal posts on X).
+  const xToo = channel === 'X' ? [] : [P.nbaWhosOut(data.nbaCards, data.nbaPage, now), P.ncaamToday(data.ncaamBoard, now), P.weeklyScoreboard(data.track, now), P.nhlTonight(data.nhlBoard, now)];
+  candidates.push(...[P.nflTouchdowns(data.nflTd, now), P.cfbToday(data.cfbBoard, now), P.nbaTonight(data.nbaPage, now), ...xToo,
     // Fridays: a betting-math card worth saving (Dec 31 2026).
     weeklyTool(ledger, now)].filter(fresh));
   if (postedToday < limit.extras) {
@@ -97,7 +111,7 @@ export function choosePost({ ledger, data, now, channel = 'X', onSkip }) {
       // X keeps NFL's vulnerable-defense post (587 views) and drops the NBA/NHL ones
       // (33-124) and the NHL top-15 image, which repeats the goal-chances post (42-86).
       ...(channel === 'X' ? [] : [S.nhlTopGoals(data.nhlBoard, now)]),
-      S.nbaPlayerCards(data.nbaCards, data.nbaPage, data.nbaLines, now, data.nbaHeat), S.nhlPlayerCards(data.nhlCards, now, data.nhlHeat),
+      S.nbaPlayerCards(data.nbaCards, data.nbaPage, data.nbaLines, now, data.nbaHeat), ...(channel === 'X' ? [] : [S.nhlPlayerCards(data.nhlCards, now, data.nhlHeat)]),
       ...(channel === 'X' ? ['NFL'] : ['NBA', 'NHL', 'NFL']).map(sport => S.vulnerablePost(sport, { NBA: data.nbaCards, NHL: data.nhlCards, NFL: data.nflCards }[sport], now)),
       ...(channel === 'Discord' ? S.standouts({ cards: data.nbaCards, page: data.nbaPage, lines: data.nbaLines, board: data.nhlBoard, ledger, now }) : [])].filter(fresh)
       // X: one lotto ticket a day, not two.
@@ -245,6 +259,7 @@ async function main() {
   const empty = () => ({ schemaVersion: 1, posts: [] });
   const ledgers = Object.fromEntries(await Promise.all(CHANNELS.map(async c => [c.name, await readJson(c.ledger, empty())])));
   const data = await loadData({ posts: Object.values(ledgers).flatMap(l => l.posts) }, now);
+  data.pickPosts = Object.values(ledgers).flatMap(l => l.posts);
   if (dry) {
     const ledger = ledgers.X;
     let post = choosePost({ ledger, data, now });
